@@ -30,10 +30,30 @@ TIME = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 SALE_FIELDS = ('units_sold', 'available_portions', 'stockout_flag', 'promo', 'price_kzt')
 Count = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 Flag = Literal[0, 1]
+KITCHEN_COUNTS = ('opening_portions', 'prepared_portions', 'leftover_portions',
+                  'waste_portions', 'staff_portions', 'other_out_portions')
+WASTE_REASONS = ('overproduction', 'expired', 'quality', 'preparation_error', 'other')
 
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra='forbid')
+
+
+class KitchenEntry(_Strict):
+    """Measured cooked portions, separate from ingredient stock and model inputs.
+
+    All quantities remain optional in a draft. An absent entry means unmeasured,
+    while six explicit zeroes represent a measured zero-flow day for this meal.
+    """
+    opening_portions: Count | None = None
+    prepared_portions: Count | None = None
+    leftover_portions: Count | None = None
+    waste_portions: Count | None = None
+    staff_portions: Count | None = None
+    other_out_portions: Count | None = None
+    waste_reason: Literal['overproduction', 'expired', 'quality', 'preparation_error', 'other'] | None = None
+    waste_note: str | None = Field(default=None, max_length=500)
+    other_out_reason: str | None = Field(default=None, max_length=500)
 
 
 class Line(_Strict):
@@ -46,6 +66,7 @@ class Line(_Strict):
     replenished_time: str | None = Field(default=None, max_length=5)
     promo: Flag | None = None
     price_kzt: str | None = Field(default=None, max_length=32)
+    kitchen: KitchenEntry | None = None
 
 
 class DraftInput(_Strict):
@@ -105,7 +126,7 @@ def _sales_on(db, organization_id, branch_id, day):
     return {str(r.data['meal_id']): r for r in rows if r.data.get('date') == day and str(r.data.get('branch_id')) == str(branch_id)}
 
 
-def _check_lines(lines, menu_ids):
+def _check_lines(lines, menu_ids, is_open=None):
     seen, problems = set(), []
     for line in lines:
         if line.meal_id not in menu_ids:
@@ -113,6 +134,8 @@ def _check_lines(lines, menu_ids):
         if line.meal_id in seen:
             problems.append({'meal_id': line.meal_id, 'code': 'MEAL_DUPLICATE'})
         seen.add(line.meal_id)
+        if line.kitchen is not None and (line.state != 'sold' or is_open != 1):
+            problems.append({'meal_id': line.meal_id, 'code': 'KITCHEN_REQUIRES_OFFERED_DAY'})
         values = [getattr(line, field) for field in SALE_FIELDS] + [line.stockout_time, line.replenished_time]
         if line.state == 'not_offered' and any(value is not None for value in values):
             problems.append({'meal_id': line.meal_id, 'code': 'NOT_OFFERED_WITH_VALUES'})
@@ -133,6 +156,37 @@ def _check_lines(lines, menu_ids):
         raise DayCloseError('DAY_LINES_INVALID', 'Кейбір тағам жолдары жарамсыз.', 422, problems)
 
 
+def kitchen_completeness(line):
+    """Return missing fields and invalid conditions without imputing any quantities."""
+    kitchen = line.get('kitchen')
+    if kitchen is None:
+        return [], []
+    missing = ['kitchen.' + key for key in KITCHEN_COUNTS if kitchen.get(key) is None]
+    invalid = []
+    waste, other = kitchen.get('waste_portions'), kitchen.get('other_out_portions')
+    reason, note = kitchen.get('waste_reason'), (kitchen.get('waste_note') or '').strip()
+    other_reason = (kitchen.get('other_out_reason') or '').strip()
+    if waste is not None and waste > 0:
+        if not reason:
+            missing.append('kitchen.waste_reason')
+        elif reason == 'other' and len(note) < 3:
+            missing.append('kitchen.waste_note')
+    elif waste == 0 and (reason is not None or note):
+        invalid.append({'code': 'KITCHEN_REASON_WITHOUT_WASTE'})
+    if other is not None and other > 0 and len(other_reason) < 3:
+        missing.append('kitchen.other_out_reason')
+    elif other == 0 and other_reason:
+        invalid.append({'code': 'KITCHEN_REASON_WITHOUT_OTHER_OUT'})
+    if all(kitchen.get(key) is not None for key in KITCHEN_COUNTS) and line.get('units_sold') is not None:
+        incoming = kitchen['opening_portions'] + kitchen['prepared_portions']
+        outgoing = line['units_sold'] + sum(kitchen[key] for key in
+            ('leftover_portions', 'waste_portions', 'staff_portions', 'other_out_portions'))
+        if incoming != outgoing:
+            invalid.append({'code': 'KITCHEN_BALANCE_MISMATCH', 'incoming_portions': incoming,
+                            'outgoing_portions': outgoing, 'difference_portions': incoming - outgoing})
+    return missing, invalid
+
+
 def completeness(closure, menu):
     """What is still missing before the day can be recorded; nothing is guessed."""
     names = {str(row['meal_id']): row.get('meal_name') for row in menu}
@@ -140,7 +194,9 @@ def completeness(closure, menu):
         return {'complete': False, 'is_open_known': False, 'missing': [], 'unmarked': sorted(names), 'invalid': [],
                 'counts': {'meals': len(names), 'sold': 0, 'not_offered': 0, 'unmarked': len(names)}}
     if closure.is_open == 0:
-        return {'complete': True, 'is_open_known': True, 'missing': [], 'unmarked': [], 'invalid': [],
+        invalid = [{'meal_id': line['meal_id'], 'meal_name': names.get(line['meal_id']),
+                    'code': 'KITCHEN_REQUIRES_OFFERED_DAY'} for line in closure.lines if line.get('kitchen') is not None]
+        return {'complete': not invalid, 'is_open_known': True, 'missing': [], 'unmarked': [], 'invalid': invalid,
                 'counts': {'meals': len(names), 'sold': 0, 'not_offered': 0, 'unmarked': 0}}
     lines = {line['meal_id']: line for line in closure.lines}
     missing, unmarked, invalid, sold, offered = [], [], [], 0, 0
@@ -148,12 +204,17 @@ def completeness(closure, menu):
         line = lines.get(meal_id) or {}
         if line.get('state') == 'not_offered':
             offered += 1
+            if line.get('kitchen') is not None:
+                invalid.append({'meal_id': meal_id, 'meal_name': name, 'code': 'KITCHEN_REQUIRES_OFFERED_DAY'})
         elif line.get('state') == 'sold':
             sold += 1
             fields = [field for field in SALE_FIELDS if line.get(field) is None]
+            kitchen_missing, kitchen_invalid = kitchen_completeness(line)
+            fields.extend(kitchen_missing)
+            invalid.extend({'meal_id': meal_id, 'meal_name': name, **issue} for issue in kitchen_invalid)
             if fields:
                 missing.append({'meal_id': meal_id, 'meal_name': name, 'fields': fields})
-            elif line['units_sold'] > line['available_portions']:
+            if line.get('units_sold') is not None and line.get('available_portions') is not None and line['units_sold'] > line['available_portions']:
                 invalid.append({'meal_id': meal_id, 'meal_name': name, 'code': 'SALES_EXCEED_AVAILABLE'})
         else:
             unmarked.append(meal_id)
@@ -186,6 +247,16 @@ def csv_text(rows):
 
 def _digest(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()
+
+
+def _draft_payload(data):
+    # Preserve pre-extension request hashes and responses for retried legacy commands.
+    # Optional kitchen=None has exactly the same semantics as an omitted measurement.
+    payload = data.model_dump(mode='json')
+    for line in payload['lines']:
+        if line['kitchen'] is None:
+            del line['kitchen']
+    return payload
 
 
 def register_day_close_routes(app, *, current, get_db, roles, branch_access, fail, audit):
@@ -263,17 +334,18 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
     @app.put('/api/v1/day-close')
     def save_draft(data: DraftInput, idempotency_key: str | None = Header(None), user=Depends(current), db=Depends(get_db)):
         roles(user, 'admin', 'manager');branch_access(db, user, data.branch_id);require_key(idempotency_key)
-        digest = _digest({'action': 'draft', **data.model_dump(mode='json')})
+        payload = _draft_payload(data)
+        digest = _digest({'action': 'draft', **payload})
         replay = receipt(db, user, idempotency_key, digest)
         if replay is not None:
             return replay
         try:
             policy = day_policy(db, user.organization_id)
             check_day(policy, data.business_date)
-            _check_lines(data.lines, {str(row['meal_id']) for row in _menu(db, user.organization_id)})
+            _check_lines(data.lines, {str(row['meal_id']) for row in _menu(db, user.organization_id)}, data.is_open)
         except DayCloseError as exc:
             problem(exc)
-        day, lines = data.business_date.isoformat(), [line.model_dump() for line in data.lines]
+        day, lines = data.business_date.isoformat(), payload['lines']
         key = (user.organization_id, data.branch_id, day)
         try:
             if data.expected_version == 0:
@@ -372,7 +444,11 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
                 raise DayCloseError('STALE_VERSION', 'Жоба өзгерген. Жаңартып, қайта тексеріңіз.', 409)
             audit(db, user, 'day_close.closed', f'{data.branch_id}:{day}', data.branch_id,
                   {'business_date': day, 'version': data.expected_version + 1, 'is_open': closure.is_open, **counts,
-                   'not_offered': state['counts']['not_offered'], 'batch_ids': batches, 'reason': reason})
+                   'not_offered': state['counts']['not_offered'], 'batch_ids': batches, 'reason': reason,
+                   'kitchen': [{'meal_id': line['meal_id'], 'meal_name': next((row.get('meal_name') for row in menu
+                                     if str(row['meal_id']) == line['meal_id']), None),
+                                'units_sold': line['units_sold'], **line['kitchen']}
+                               for line in closure.lines if line.get('kitchen') is not None]})
             db.flush();db.expire_all()
             result = {**view(db, user, data.branch_id, data.business_date, policy), 'recorded_counts': counts}
             from .forecast_review import capture_day_snapshot

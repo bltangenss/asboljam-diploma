@@ -25,6 +25,8 @@ from .db import AuthSession, Audit, Forecast, Idempotency, ImportBatch, Job, Log
 from .places_api import register_place_routes
 from .demo_data import register_demo_routes
 from .day_close import register_day_close_routes
+from .kitchen_losses import register_kitchen_loss_routes
+from .cost_insights import register_cost_insight_routes
 from .working_plan import register_working_plan_routes
 from .workday_tasks import register_workday_task_routes
 from .forecast_review import register_forecast_review_routes
@@ -295,6 +297,8 @@ def create_app(database_url=None):
                           metadata=metadata, secure=secure)
     register_demo_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_day_close_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
+    register_kitchen_loss_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
+    register_cost_insight_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     register_working_plan_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, scoped=scoped)
     register_workday_task_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_forecast_review_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
