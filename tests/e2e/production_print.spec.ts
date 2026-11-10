@@ -75,7 +75,7 @@ test('asynchronous print return retains the saved snapshot until delayed afterpr
 
 test('print dialog error is visible and does not lock later attempts',async({page})=>{
  await install(page,{mode:'throws'});await page.emulateMedia({media:'print'});const button=page.getByRole('button',{name:buttonName(),exact:true});await button.click();await expect.poll(async()=>(await captures(page)).length).toBe(1);await cleaned(page);
- await expect(page.getByRole('alert')).toContainText('Не удалось открыть окно печати');await expect(button).toBeEnabled();await button.click();await expect.poll(async()=>(await captures(page)).length).toBe(2);await cleaned(page);
+ await expect(page.locator('.production-print-action').getByRole('alert')).toContainText('Не удалось открыть окно печати');await expect(button).toBeEnabled();await button.click();await expect.poll(async()=>(await captures(page)).length).toBe(2);await cleaned(page);
 });
 
 test('unsaved forecast has no cooking print action',async({page})=>{
@@ -93,6 +93,6 @@ for(const zones of [{frozenZone:'Invalid/Zone',organizationZone:'Asia/Tokyo',exp
 test('snapshot copy failure releases print ownership for a later attempt',async({page})=>{
  await install(page);await page.emulateMedia({media:'print'});
  await page.evaluate(()=>{const original=JSON.parse;JSON.parse=()=>{throw new Error('Artificial snapshot failure')};try{const button=Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(node=>node.textContent?.includes('Распечатать план приготовления'))!;button.click()}finally{JSON.parse=original}});
- await expect(page.getByRole('alert')).toContainText('Не удалось открыть окно печати');await cleaned(page);expect(await captures(page)).toEqual([]);
+ await expect(page.locator('.production-print-action').getByRole('alert')).toContainText('Не удалось открыть окно печати');await cleaned(page);expect(await captures(page)).toEqual([]);
  await page.getByRole('button',{name:buttonName(),exact:true}).click();await expect.poll(async()=>(await captures(page)).length).toBe(1);await cleaned(page);
 });

@@ -47,7 +47,7 @@ export function FactorCatalogue(c:Context){
  const canImport=c.dataContext?.operations_enabled===true&&['admin','manager'].includes(c.user.role);
  return <section className="factor-catalogue" aria-labelledby="factor-catalogue-title">
   <div className="factor-catalogue-head">
-   <div><h2 id="factor-catalogue-title">{copy('Болжам факторлары · 20 датасет','Факторы прогноза · 20 датасетов')}</h2>
+   <div><h2 id="factor-catalogue-title">{copy('Болжам факторлары · 20 фактор','Факторы прогноза · 20 факторов')}</h2>
     <p>{copy('Сатылымнан бөлек болжамға әсер ететін, алдын ала белгілі деректер. Факторлы модель болжам күніне мәні бар және оқу күндерінің кемінде 90%-ын қамтитын факторды ғана қолданады.','Заранее известные данные, которые влияют на продажи помимо их истории. Модель с факторами берёт фактор, только если у него есть значение на день прогноза и покрыто не меньше 90% дней обучения.')}</p></div>
    {canImport&&<button className="button secondary" onClick={()=>c.go('/imports?kind=day_factors')}>{copy('Факторлар CSV жүктеу','Загрузить CSV факторов')}<ArrowRight size={16}/></button>}
   </div>

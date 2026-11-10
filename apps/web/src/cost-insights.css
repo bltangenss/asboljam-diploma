@@ -1,0 +1,70 @@
+.cost-insights{max-width:1240px;margin:0 auto;min-width:0}
+.cost-context{display:flex;gap:16px;flex-wrap:wrap;color:var(--p-muted);font-size:13px;margin:-10px 0 24px}
+.cost-context span:first-child{color:var(--p-ink);font-weight:600}
+.cost-date-form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin:0 0 20px}
+.cost-date-form label{display:grid;gap:6px;min-width:180px}
+.cost-date-form p{flex:1;min-width:220px;max-width:540px;margin:0 0 5px 6px;color:var(--p-muted);font-size:12px;line-height:1.5}
+.cost-basis{display:flex;gap:12px;align-items:flex-start;padding:16px 18px;background:var(--p-soft);border:1px solid var(--p-line);border-radius:14px;margin-bottom:18px}
+.cost-basis>svg{flex-shrink:0;margin-top:2px;color:var(--p-action)}
+.cost-basis strong{font-weight:600;font-size:14px}
+.cost-basis p{font-size:12px;line-height:1.6;margin:6px 0 0;color:var(--p-ink-2)}
+.cost-demo{font-size:12px;color:var(--p-muted);margin:12px 0}
+.cost-coverage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--p-line);border-bottom:1px solid var(--p-line);margin:18px 0 24px;padding:22px 0;gap:24px}
+.cost-coverage>div+div{border-left:1px solid var(--p-line);padding-left:24px}
+.cost-coverage dt{font-size:12px;color:var(--p-ink-2);line-height:1.5}
+.cost-coverage dd{font-size:32px;font-weight:600;letter-spacing:-.035em;margin:7px 0 0;font-variant-numeric:tabular-nums}
+.cost-coverage dd span{font-size:18px;color:var(--p-muted);font-weight:450;letter-spacing:0}
+.cost-list-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:24px}
+.cost-list-heading h2{margin:0}
+.cost-list-heading input{width:260px;max-width:100%}
+.cost-list-help{font-size:12px;color:var(--p-muted);margin:10px 0 18px}
+.cost-meals{display:grid;gap:12px}
+.cost-meal{border:1px solid var(--p-line);border-radius:14px;min-width:0;background:#fff;overflow:hidden}
+.cost-meal>summary{list-style:none;display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(110px,1fr)) 18px;gap:20px;align-items:start;cursor:pointer;padding:20px}
+.cost-meal>summary::-webkit-details-marker,.cost-scenario>summary::-webkit-details-marker{display:none}
+.cost-meal>summary:hover{background:var(--p-soft)}
+.cost-meal[open]>summary{border-bottom:1px solid var(--p-line)}
+.cost-meal-name{display:grid;gap:8px;min-width:0}
+.cost-meal-name>strong{font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere}
+.cost-meal-name>span{font-size:11px;line-height:1.5}
+.cost-complete{color:var(--p-muted)}
+.cost-unknown,.cost-price-missing{color:var(--p-warn)}
+.cost-meal-number{display:grid;gap:6px;min-width:0}
+.cost-meal-number>span{font-size:11px;color:var(--p-muted);line-height:1.45}
+.cost-meal-number>strong{font-size:17px;line-height:1.4;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cost-meal-number>small{font-size:10px;color:var(--p-muted);line-height:1.4}
+.cost-chevron{margin-top:4px;color:var(--p-muted);transition:transform .15s}
+.cost-meal[open]>summary>.cost-chevron{transform:rotate(180deg)}
+.cost-meal-warning{border-color:#f5dbb7}
+.cost-negative>strong,.cost-negative>span{color:var(--p-bad)}
+.cost-meal-body{padding:4px 20px 20px}
+.cost-recipe-version,.cost-missing-hint{font-size:12px;line-height:1.7;margin:16px 0;color:var(--p-ink-2);overflow-wrap:anywhere}
+.cost-missing-hint .text-button{font-size:12px;margin-left:4px}
+.cost-ingredients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;list-style:none;padding:0;margin:0}
+.cost-ingredients>li{padding:16px 0;border-top:1px solid var(--p-line);min-width:0}
+.cost-ingredient-main{display:flex;align-items:start;justify-content:space-between;gap:12px;font-size:13px}
+.cost-ingredient-main strong{font-weight:600;overflow-wrap:anywhere}
+.cost-ingredient-main span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.cost-ingredients p{font-size:12px;margin:7px 0 0;line-height:1.65;color:var(--p-ink-2);overflow-wrap:anywhere}
+.cost-ingredients p.cost-price-missing{color:var(--p-warn)}
+.cost-ingredients p.cost-offer-details,.cost-method-note{color:var(--p-muted);font-size:11px}
+.cost-method-note{padding-top:12px;border-top:1px solid var(--p-line);line-height:1.7;margin:0}
+.cost-next-actions{display:flex;gap:24px;flex-wrap:wrap;margin:24px 0}
+.cost-empty{padding:36px 20px;text-align:center;border:1px dashed var(--p-line-strong);border-radius:14px;color:var(--p-muted);margin:20px 0}
+.cost-empty>svg{margin:0 auto 10px;color:var(--p-muted)}
+.cost-empty h2{color:var(--p-ink);font-size:18px}
+.cost-empty p{font-size:13px}
+.cost-loading{padding:36px 20px;color:var(--p-muted);text-align:center}
+.cost-scenario{border-top:1px solid var(--p-line);margin-top:20px}
+.cost-scenario>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:18px 0 0;color:var(--p-action);font-size:13px;font-weight:600}
+.cost-scenario>div>p{font-size:12px;color:var(--p-ink-2);margin:12px 0}
+.cost-scenario-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:18px 0 10px}
+.cost-scenario-inputs label{display:flex;flex-direction:column;gap:7px;font-size:12px;min-width:0}
+.cost-scenario-inputs input{min-width:0;width:100%}
+.cost-scenario .cost-scenario-helper{font-size:11px;color:var(--p-muted)}
+.cost-scenario-result{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;background:var(--p-soft);border-radius:12px;padding:16px;margin-top:16px}
+.cost-scenario-result>span{font-size:13px;line-height:1.5}
+.cost-scenario-result>strong{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cost-scenario-result>small{grid-column:1/-1;font-size:11px;color:var(--p-muted);line-height:1.6}
+@media(max-width:1000px){.cost-meal>summary{grid-template-columns:minmax(150px,1.4fr) repeat(3,minmax(90px,1fr)) 16px;gap:12px;padding:16px}.cost-meal-number>strong{font-size:15px}}
+@media(max-width:700px){.cost-meal>summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;position:relative;padding:18px 16px}.cost-meal-name{grid-column:1/-1;padding-right:28px}.cost-meal-number:nth-of-type(4){grid-column:1/-1;border-top:1px solid var(--p-line);padding-top:12px}.cost-meal-number:nth-of-type(4)>span{font-size:12px}.cost-chevron{position:absolute;right:16px;top:20px}.cost-meal-body{padding:4px 16px 16px}.cost-ingredients{grid-template-columns:1fr}.cost-coverage{gap:12px;padding:18px 0}.cost-coverage>div+div{padding-left:12px}.cost-coverage dt{font-size:11px}.cost-coverage dd{font-size:26px}.cost-coverage dd span{font-size:15px}.cost-list-heading{align-items:stretch;gap:14px}.cost-list-heading label,.cost-list-heading input{width:100%}.cost-date-form{align-items:flex-end}.cost-date-form label{flex:1;min-width:150px}.cost-date-form p{flex-basis:100%;min-width:0;margin:0}.cost-basis{padding:14px;gap:10px}.cost-scenario-inputs{grid-template-columns:1fr}.cost-scenario-result{grid-template-columns:1fr}.cost-scenario-result>strong{font-size:24px}.cost-next-actions{flex-direction:column;align-items:flex-start;gap:16px}}

@@ -38,7 +38,7 @@ async function install(page:Page,options:{mode?:'lost'|'conflict';role?:string;l
   if(path==='/production-plans')json={items:[production],total:1};
   if(path==='/production-plans/'+productionId)json=production;
   if(path==='/working-plan')json={version:state.version,selection:state.selection,history:state.selection?[state.selection]:[]};
-  if(path==='/dashboard')json={as_of:'2025-12-31',data_origin:'SYNTHETIC',inventory_known:true,inventory_date:target,latest_forecast:forecast,latest_plans:[],warnings:[],history:[],top_meals:[],sold_portions:15,revenue:10000};
+  if(path==='/dashboard')json={as_of:'2025-12-31',data_origin:'SYNTHETIC',inventory_known:true,inventory_date:target,latest_forecast:forecast,latest_plans:[],warnings:[{code:'EXPIRING_LOTS',count:2}],history:[],top_meals:[],sold_portions:15,revenue:10000};
   if(path==='/forecast-review')json=review;
   if(path==='/forecast-review/history/old-review')json={...day,closure_version:1,fact_fingerprint:'old-fingerprint',rows:[{...fact,actual_units:0,delta:15,fact_status:'closed'}],snapshot:{id:'old-review',version:1}};
   if(path==='/workday-tasks')json={branch_id:'1',business_date:target,...origin,items:[{id:'close-task',code:'DAY_NEEDS_CLOSE',priority:1,branch_id:'1',business_date:target,action_url:'/day-close?date='+target,details:{status:'missing',date:target,version:0},viewed:state.viewed,expires_at:null}],readiness:{sales:{status:'unconfirmed',date:target},closure:{status:'missing',date:target,version:0},history:{status:'available',ready_meals:1,required_days:84},recipes:{status:'available',date:target},inventory:{status:'available',date:target},forecast:{status:'unchanged',date:target}}};
@@ -48,33 +48,39 @@ async function install(page:Page,options:{mode?:'lost'|'conflict';role?:string;l
 }
 const planUrl='/forecasts/'+forecastId+'?production_plan_id='+productionId;
 const working=(page:Page)=>page.getByTestId('working-plan');
-async function explainSelection(page:Page){await working(page).getByLabel('Причина выбора',{exact:true}).selectOption('expected_attendance');await working(page).getByLabel('Поясните решение',{exact:true}).fill('Ожидаем гостей по предварительной записи')}
+async function explainSelection(page:Page){await working(page).getByRole('combobox',{name:'Причина выбора',exact:true}).selectOption('expected_attendance');await working(page).getByRole('textbox',{name:'Поясните решение',exact:true}).fill('Ожидаем гостей по предварительной записи')}
 test('working selection lost reply keeps exact command through global navigation and never changes procurement',async({page})=>{
  const state=await install(page,{mode:'lost'});await page.goto(planUrl);await explainSelection(page);
  await working(page).getByRole('button',{name:'Этот вариант используем в работе',exact:true}).click();
  await expect(working(page).getByRole('button',{name:'Повторить и проверить выбор',exact:true})).toBeVisible();
- await page.locator('.app-nav .app-nav-item').first().click();await expect(page.getByRole('dialog')).toBeVisible();await expect(page.getByRole('dialog').getByRole('button',{name:'Отменить изменения и перейти',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Остаться в плане',exact:true}).click();
+ await page.locator('.app-nav .app-nav-item').first().click();await expect(page.getByRole('dialog')).toBeVisible();await expect(page.getByRole('dialog').getByRole('button',{name:'Отменить изменения и перейти',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Остаться на странице',exact:true}).click();
  await working(page).getByRole('button',{name:'Повторить и проверить выбор',exact:true}).click();await expect(working(page)).toContainText('Этот вариант используется в работе');
  expect(state.posts).toHaveLength(2);expect(state.posts[1]).toEqual(state.posts[0]);expect(state.posts.every(post=>post.path==='/working-plan')).toBe(true);
 });
 test('concurrent working selection reloads version and requires a new explicit decision',async({page})=>{
  const state=await install(page,{mode:'conflict'});await page.goto(planUrl);await explainSelection(page);await working(page).getByRole('button',{name:'Этот вариант используем в работе',exact:true}).click();
- await expect(working(page)).toContainText('Другой пользователь изменил рабочий план');await expect(working(page).getByLabel('Поясните решение',{exact:true})).toHaveValue('Ожидаем гостей по предварительной записи');
+ await expect(working(page)).toContainText('Другой пользователь изменил рабочий план');await expect(working(page).getByRole('textbox',{name:'Поясните решение',exact:true})).toHaveValue('Ожидаем гостей по предварительной записи');
  await working(page).getByRole('button',{name:'Этот вариант используем в работе',exact:true}).click();await expect(working(page)).toContainText('Этот вариант используется в работе');
  expect(state.posts).toHaveLength(2);expect(state.posts[0].body.expected_version).toBe(0);expect(state.posts[1].body.expected_version).toBe(1);expect(state.posts[1].key).not.toBe(state.posts[0].key);
 });
 test('analyst sees working selection state without a write form',async({page})=>{
- const state=await install(page,{role:'analyst'});await page.goto(planUrl);await expect(working(page)).toContainText('Рабочий вариант на этот день ещё не выбран');await expect(working(page).getByLabel('Причина выбора',{exact:true})).toHaveCount(0);expect(state.posts).toEqual([]);
+ const state=await install(page,{role:'analyst'});await page.goto(planUrl);await expect(working(page)).toContainText('Рабочий вариант на этот день ещё не выбран');await expect(working(page).getByRole('combobox',{name:'Причина выбора',exact:true})).toHaveCount(0);expect(state.posts).toEqual([]);
 });
 test('review keeps missing fact unknown, separates demo and exposes old correction snapshot',async({page})=>{
  const state=await install(page);await page.goto('/dashboard');const review=page.getByTestId('forecast-review');await expect(review).toContainText('SYNTHETIC / TEST');await review.locator('summary').filter({hasText:'Сравнить блюда и период'}).click();
  await expect(review).toContainText('Нет строки продаж');const table=review.locator('table').first();await expect(table.locator('tbody tr').first().locator('td').nth(3)).toHaveText('—');
- await review.getByLabel('Версия сверки',{exact:true}).selectOption('old-review');await expect(review).toContainText('Версия закрытия: 1');await expect(table.locator('tbody tr').first().locator('td').nth(3)).toHaveText('0');expect(state.posts).toEqual([]);
+ await review.getByRole('combobox',{name:'Версия сверки',exact:true}).selectOption('old-review');await expect(review).toContainText('Версия закрытия: 1');await expect(table.locator('tbody tr').first().locator('td').nth(3)).toHaveText('0');expect(state.posts).toEqual([]);
  await review.getByRole('button',{name:'Сохранить текущую сверку',exact:true}).click();await expect(review).toContainText('Сверка сохранена');expect(state.posts).toHaveLength(1);expect(state.posts[0].path).toBe('/forecast-review/refresh');
 });
 test('task read receipt is explicit, survives refresh and does not resolve the cause',async({page})=>{
  const state=await install(page);await page.goto('/dashboard');const tasks=page.getByTestId('workday-tasks');await expect(tasks.getByTestId('task-DAY_NEEDS_CLOSE')).toHaveCount(1);expect(state.posts).toEqual([]);
  await tasks.getByRole('button',{name:'Отметить просмотренным',exact:true}).click();await expect(tasks).toContainText('Просмотрено, причина ещё есть');await tasks.getByRole('button',{name:'Обновить',exact:true}).click();await expect(tasks.getByTestId('task-DAY_NEEDS_CLOSE')).toHaveCount(1);await expect(tasks).toContainText('Просмотрено, причина ещё есть');expect(state.posts).toHaveLength(1);
+ await expect(page.locator('.day-task-list')).toHaveCount(0);
+ await page.route('**/api/v1/workday-tasks?**',route=>route.fulfill({status:503,json:{detail:{code:'TEMPORARILY_UNAVAILABLE'}}}));
+ await tasks.getByRole('button',{name:'Обновить',exact:true}).click();await expect(page.locator('.day-attention')).toContainText('Задачи дня не загрузились');
+ await expect(page.locator('.day-task-list')).toContainText('По срезу на 01.01.2026');
+ await page.unroute('**/api/v1/workday-tasks?**');await page.locator('.day-attention').getByRole('button',{name:'Повторить',exact:true}).click();
+ await expect(tasks).toContainText('Просмотрено, причина ещё есть');await expect(page.locator('.day-task-list')).toHaveCount(0);expect(state.posts).toHaveLength(1);
 });
 test('saved baseline explanation uses original dates and mobile KK layout has no page overflow',async({page})=>{
  await install(page,{lang:'kk'});await page.setViewportSize({width:390,height:844});await page.goto(planUrl);await page.getByTestId('forecast-explanation').locator('summary').first().click();await expect(page.getByTestId('forecast-explanation')).toContainText('25.12.2025');
@@ -84,10 +90,15 @@ test('saved baseline explanation uses original dates and mobile KK layout has no
 test('HGB explanation displays saved zero and missing features distinctly without reading current sales',async({page})=>{
  await install(page);const salesReads:string[]=[];page.on('request',request=>{if(new URL(request.url()).pathname==='/api/v1/sales')salesReads.push(request.url())});
  await page.route('**/api/v1/forecasts/'+forecastId,route=>route.fulfill({json:{...forecast,model:'hist_gradient_boosting',metadata:{...forecast.metadata,features:['lag_1','promo','temperature_forecast_c']},explanation:{source:'saved_job_snapshot',model:'hist_gradient_boosting',origin:'2025-12-31',target_date:target,rows:[{meal_id:'meal-a',basis:null,history:[{date:'2025-12-31',units_sold:0}],features:{lag_1:0,promo:0,temperature_forecast_c:null}}]}}}));
+ await page.route('**/api/v1/sales?**',route=>route.fulfill({json:{items:[{branch_id:'1',meal_id:'meal-a',date:'2025-12-31',units_sold:999}],total:1}}));
  await page.goto(planUrl);const explanation=page.getByTestId('forecast-explanation');await explanation.locator('summary').first().click();await explanation.getByText('Сохранённые значения, использованные в расчёте',{exact:true}).click();
  const table=explanation.locator('table').first();await expect(table.getByRole('row').filter({hasText:'Продажи 1 день назад'}).locator('td').nth(1)).toHaveText('0');await expect(table.getByRole('row').filter({hasText:'temperature_forecast_c'}).locator('td').nth(1)).toHaveText('—');expect(salesReads).toEqual([]);await expect(explanation).toContainText('не доказывает его причинное влияние');
+ await page.locator('.planning-chart-disclosure>summary').click();await expect(page.locator('[data-series="observed"]')).toHaveCount(1);expect(salesReads.length).toBeGreaterThan(0);
+ await expect(page.locator('[data-series="observed"]')).toHaveAttribute('aria-label',/999/);const readsAfterOpen=salesReads.length;
+ await page.keyboard.press('Escape');await expect(table.getByRole('row').filter({hasText:'Продажи 1 день назад'}).locator('td').nth(1)).toHaveText('0');
+ await page.locator('.planning-chart-disclosure>summary').click();await expect(page.locator('[data-series="observed"]')).toBeVisible();expect(salesReads).toHaveLength(readsAfterOpen);
 });
 test('working reason draft can only be discarded explicitly before leaving the saved variant',async({page})=>{
- const state=await install(page);await page.goto(planUrl);await explainSelection(page);await page.locator('.app-nav .app-nav-item').first().click();await expect(page.getByRole('dialog')).toContainText('Несохранённые изменения');await page.getByRole('button',{name:'Остаться в плане',exact:true}).click();await expect(working(page).getByLabel('Поясните решение',{exact:true})).toHaveValue('Ожидаем гостей по предварительной записи');
+ const state=await install(page);await page.goto(planUrl);await explainSelection(page);await page.locator('.app-nav .app-nav-item').first().click();await expect(page.getByRole('dialog')).toContainText('Несохранённые изменения');await page.getByRole('button',{name:'Остаться на странице',exact:true}).click();await expect(working(page).getByRole('textbox',{name:'Поясните решение',exact:true})).toHaveValue('Ожидаем гостей по предварительной записи');
  await page.locator('.app-nav .app-nav-item').first().click();await page.getByRole('button',{name:'Отменить изменения и перейти',exact:true}).click();await expect(page).toHaveURL(/\/dashboard$/);expect(state.posts).toEqual([]);
 });

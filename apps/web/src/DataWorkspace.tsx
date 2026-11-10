@@ -6,6 +6,8 @@ export default function DataWorkspace(c:Context){
  const writable=c.dataContext?.operations_enabled===true;
  const sales=writable&&['admin','manager'].includes(c.user.role),stock=writable&&['admin','manager','warehouse'].includes(c.user.role);
  const tasks=[
+  {title:copy('Асүйдегі шығынды тексеру','Проверить потери на кухне'),text:copy('Есептен шығару себептері, тағамдар және есепке алынбаған күндер.','Причины списаний, блюда и дни без измерений.'),icon:History,path:'/kitchen-losses',allowed:['admin','manager','analyst'].includes(c.user.role)},
+  {title:copy('Рецепт құнын тексеру','Проверить стоимость рецептов'),text:copy('Ағымдағы жеткізуші бағалары бойынша ингредиенттер және баға сценарийі.','Ингредиенты по текущим предложениям поставщиков и сценарий цены.'),icon:TrendingUp,path:'/cost-insights',allowed:true},
   {title:copy('Сатылымды қосу','Добавить продажи'),text:copy('Әр тағам бойынша күнделікті сатылым. Болжам үшін кемінде 84 үздіксіз күн қажет.','Продажи по блюдам за каждый день. Для прогноза нужны минимум 84 дня подряд.'),icon:FileInput,path:'/imports?kind=daily_sales',allowed:sales},
   {title:copy('Саналған қалдықты қосу','Добавить посчитанные остатки'),text:copy('Жоспардың нақты күніне барлық қажетті ингредиенттер мен партиялар. Жоқ жол нөл емес.','Все нужные ингредиенты и партии на точную дату плана. Отсутствующая строка — не ноль.'),icon:Package,path:'/imports?kind=inventory_lots',allowed:stock},
   {title:copy('Деректерді түзету','Исправить данные'),text:copy('Сатылым, күнтізбе немесе қалдықтағы бар жазбаны себебін көрсетіп түзетіңіз.','Исправьте существующие продажи, календарь или остатки с указанием причины.'),icon:PenLine,path:'/imports?kind='+(sales?'daily_sales':'inventory_lots')+'&mode=correction',allowed:sales||stock},

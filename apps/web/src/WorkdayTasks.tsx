@@ -19,17 +19,25 @@ const texts:Record<string,[string,string,string,string]>={
 const readinessLabels:Record<string,[string,string,string]>={sales:['Сатылым','Продажи','/sales'],closure:['Күнді жабу','Закрытие дня','/day-close'],history:['Тарих','История','/sales'],recipes:['Рецепттер','Рецептуры','/recipes'],inventory:['Қалдықтар','Остатки','/inventory'],forecast:['Болжам','Прогноз','/forecasts']};
 const statusLabels:Record<string,[string,string]>={complete:['Толық','Полные'],available:['Бар','Есть'],closed:['Жабық','Закрыт'],unchanged:['Өзгермеген','Не изменились'],unconfirmed:['Расталмаған','Не подтверждены'],incomplete:['Толық емес','Неполные'],missing:['Жоқ','Нет'],draft:['Жоба','Черновик'],reopened:['Қайта ашылған','Открыт повторно'],changed:['Өзгерген','Изменились'],unknown:['Белгісіз','Неизвестно']};
 
-export default function WorkdayTasks(c:Context){
- return <TaskWorkspace key={JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch])} context={c}/>;
+export type TaskAvailability={scope:string;available:boolean};
+export const workdayTaskScope=(c:Context)=>JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,c.revision]);
+
+export default function WorkdayTasks(c:Context&{onAvailability?:(state:TaskAvailability)=>void}){
+ return <TaskWorkspace key={workdayTaskScope(c)} context={c} onAvailability={c.onAvailability}/>;
 }
 
-function TaskWorkspace({context:c}:{context:Context}){
+function TaskWorkspace({context:c,onAvailability}:{context:Context;onAvailability?:(state:TaskAvailability)=>void}){
  const kk=c.lang==='kk',w=(kz:string,ru:string)=>kk?kz:ru;
  const [revision,reload]=useState(0),[busy,setBusy]=useState(''),[error,setError]=useState(''),[viewed,setViewed]=useState<Set<string>>(new Set());
  const mounted=useRef(true),pending=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const state=useWorkdayData(c,c.branch?'/workday-tasks?branch_id='+encodeURIComponent(c.branch):null,revision);
  const data=state.data?.branch_id===c.branch&&Array.isArray(state.data.items)?state.data:null;
+ const availabilityScope=workdayTaskScope(c),available=!!data;
+ useEffect(()=>{
+  onAvailability?.({scope:availabilityScope,available});
+  return()=>onAvailability?.({scope:availabilityScope,available:false});
+ },[availabilityScope,available,onAvailability]);
  async function acknowledge(id:string){
   if(pending.current||!c.online)return;pending.current=true;setBusy(id);setError('');const csrf=api.csrf;
   try{

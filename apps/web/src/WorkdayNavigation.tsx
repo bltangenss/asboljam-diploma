@@ -10,7 +10,7 @@ export const workdaySections=[
  {key:'forecasts',label:['Болжам','Прогноз'],icon:TrendingUp,routes:['forecasts','recipes']},
  {key:'inventory',label:['Қойма','Склад'],icon:Package,routes:['inventory']},
  {key:'procurement',label:['Сатып алу','Закупки'],icon:ShoppingBasket,routes:['procurement','suppliers']},
- {key:'data',label:['Деректер','Данные'],icon:Database,routes:['data','sales','imports','reports']},
+ {key:'data',label:['Деректер','Данные'],icon:Database,routes:['data','sales','imports','reports','kitchen-losses','cost-insights']},
 ];
 export const managementSection={key:'settings',label:['Профиль','Профиль'],icon:UserRound,routes:['profile','settings','audit']};
 export function sectionGroup(section:string){return [...workdaySections,managementSection].find(group=>group.routes.includes(section));}
@@ -25,7 +25,7 @@ export function SectionNavigation({context:c,section}:{context:Context;section:s
  const links:Record<string,[string,string,string][]>= {
   forecasts:[['forecasts','Болжам және дайындау','Прогноз и приготовление'],['recipes','Тағамдар мен рецепттер','Блюда и рецепты']],
   procurement:[['procurement','Сатып алу жоспары','План закупки'],['suppliers','Жеткізушілер және бағалар','Поставщики и цены']],
-  data:[['data','Деректерді қосу','Добавить данные'],['sales','Сатылым','Продажи'],['imports','CSV және түзетулер','CSV и исправления'],['reports','Болжам дәлдігі','Точность прогноза']],
+  data:[['data','Деректерді қосу','Добавить данные'],['sales','Сатылым','Продажи'],['kitchen-losses','Асүйдегі шығын','Потери на кухне'],['cost-insights','Рецепт құны','Стоимость рецептов'],['imports','CSV және түзетулер','CSV и исправления'],['reports','Болжам дәлдігі','Точность прогноза']],
   settings:[['profile','Мекеме профилі','Профиль заведения'],['audit','Әрекеттер журналы','Журнал действий']],
  };
  const children=group&&links[group.key];

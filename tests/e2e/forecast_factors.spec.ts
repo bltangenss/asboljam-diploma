@@ -49,7 +49,7 @@ test('the profile lists the twenty datasets with branch coverage and empty ones 
  // Automatic day factors are background information, folded in the establishment profile.
  await expect(page.locator('.profile-factors')).not.toHaveAttribute('open','');
  await page.locator('.profile-factors>summary').click();
- const section=page.getByRole('region',{name:'Факторы прогноза · 20 датасетов',exact:true});
+ const section=page.getByRole('region',{name:'Факторы прогноза · 20 факторов',exact:true});
  await expect(section.locator('.factor-group li')).toHaveCount(20);
  await expect(section.locator('.factor-summary')).toContainText('14 загружено · 3 из истории продаж · 3 ждут данных');
  await expect(section.locator('li',{hasText:'Фактор station_trains'})).toContainText('Нет данных');
@@ -64,7 +64,7 @@ test('the profile lists the twenty datasets with branch coverage and empty ones 
 test('forecast shows the factors it used, those it skipped and its target-day assumptions',async({page})=>{
  await install(page);await page.goto('/forecasts');
  await page.locator('.planning-options>summary').click();
- await expect(page.getByLabel('Модель',{exact:true}).locator('option')).toHaveText(['Такой же день прошлой недели','Среднее за последние 28 дней','Модель на истории продаж · HGB','Модель с факторами · HGB + 20 датасетов']);
+ await expect(page.getByLabel('Модель',{exact:true}).locator('option')).toHaveText(['Такой же день прошлой недели','Среднее за последние 28 дней','Модель на истории продаж · HGB','Модель с факторами · HGB + 20 факторов']);
  await page.keyboard.press('Escape');
  await page.goto('/forecasts/factor-forecast');
  const chip=page.locator('.forecast-factors-disclosure');

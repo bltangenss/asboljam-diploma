@@ -48,7 +48,7 @@ async function install(page:Page,mode:'success'|'lost'|'pending'='success',lang:
 }
 const editor=(page:Page)=>page.getByTestId('production-editor');
 const guard=(page:Page)=>page.getByRole('dialog',{name:/Несохранённые изменения|Проверьте результат сохранения|Сақталмаған өзгерістер/});
-const stay=(page:Page)=>guard(page).getByRole('button',{name:'Остаться в плане',exact:true});
+const stay=(page:Page)=>guard(page).getByRole('button',{name:'Остаться на странице',exact:true});
 const discard=(page:Page)=>guard(page).getByRole('button',{name:'Отменить изменения и перейти',exact:true});
 const today=(page:Page)=>page.locator('.app-nav .app-nav-item:visible, .sidebar.open .nav-item').first();
 const branch=(page:Page)=>page.getByLabel('Филиал',{exact:true});
@@ -123,7 +123,7 @@ test('mobile drawer hands focus to guard dialog and Escape keeps the draft',asyn
 test('dirty beforeunload is protected and Kazakh dialog is readable',async({page})=>{
  await install(page,'success','kk');await page.goto(detail);await page.getByTestId('production-planning').getByRole('spinbutton').fill('12');
  expect(await page.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented})).toBe(true);
- await today(page).click();await expect(page.getByRole('dialog',{name:'Сақталмаған өзгерістер',exact:true})).toBeVisible();await page.getByRole('button',{name:'Жоспарда қалу',exact:true}).click();
+ await today(page).click();await expect(page.getByRole('dialog',{name:'Сақталмаған өзгерістер',exact:true})).toBeVisible();await page.getByRole('button',{name:'Осы бетте қалу',exact:true}).click();
 });
 
 test('legacy entry without router index is restored without overwriting its state',async({page})=>{
@@ -146,7 +146,7 @@ test('transient Back query cannot replace a copied draft during an unrelated rer
  await page.evaluate(()=>{const original=history.go.bind(history);(window as any).__releaseBounce=null;history.go=(delta?:number)=>{if(delta&&delta>0)(window as any).__releaseBounce=()=>original(delta);else original(delta)}});
  await page.goBack();await expect.poll(()=>page.evaluate(()=>typeof (window as any).__releaseBounce)).toBe('function');await expect(page).toHaveURL(new RegExp(detail+'$'));await page.locator('.app-header .language').click();
  await expect(page.getByLabel('Сақталған нұсқа',{exact:true})).toHaveValue('saved-guard');await expect(editor(page).getByLabel('Нұсқа атауы',{exact:true})).toHaveValue('Сохранить этот черновик');await expect(page.getByTestId('production-planning').getByRole('spinbutton')).toHaveValue('25');
- await page.evaluate(()=>(window as any).__releaseBounce());await expect(page).toHaveURL(/production_plan_id=saved-guard$/);await expect(page.getByRole('dialog',{name:'Сақталмаған өзгерістер',exact:true})).toBeVisible();await page.getByRole('button',{name:'Жоспарда қалу',exact:true}).click();await expect(editor(page).getByLabel('Нұсқа атауы',{exact:true})).toHaveValue('Сохранить этот черновик');
+ await page.evaluate(()=>(window as any).__releaseBounce());await expect(page).toHaveURL(/production_plan_id=saved-guard$/);await expect(page.getByRole('dialog',{name:'Сақталмаған өзгерістер',exact:true})).toBeVisible();await page.getByRole('button',{name:'Осы бетте қалу',exact:true}).click();await expect(editor(page).getByLabel('Нұсқа атауы',{exact:true})).toHaveValue('Сохранить этот черновик');
 });
 
 test('forced session cleanup during Back restitution clears the editor before restoring the address',async({page})=>{

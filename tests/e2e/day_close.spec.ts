@@ -76,8 +76,9 @@ test('a retry after a lost answer reuses the key and a conflict asks for a reaso
  await page.getByRole('button',{name:'Проверить'}).click();
  const review=page.locator('.day-close-review');
  await review.getByRole('button',{name:'Закрыть день'}).click();
- await expect(review.getByRole('alert')).toBeVisible();
- await review.getByRole('button',{name:'Закрыть день'}).click();
+ await expect(page.locator('.day-close-uncertain')).toBeVisible();
+ await expect(review.getByRole('button',{name:'Закрыть день'})).toBeDisabled();
+ await page.getByRole('button',{name:'Повторить и проверить сохранение',exact:true}).click();
  await expect(review).toContainText('сохранено 30 → введено 31');
  const fix=review.getByRole('button',{name:'Исправить и закрыть'});
  await expect(fix).toBeDisabled();

@@ -47,7 +47,9 @@ export function SheetClose({close,lang}:{close:()=>void;lang:Lang}){
 }
 // A toolbar chip whose content opens as a sheet. Chips sharing a `group` behave like tabs:
 // opening one closes the other (native exclusive <details name>). Callers key it by record id.
-export function SheetDetails({className,summary,lang,group,children}:{className?:string;summary:ReactNode;lang:Lang;group?:string;children:ReactNode}){
- const[isOpen,setOpen]=useState(false),close=()=>setOpen(false);
- return <details className={className} name={group} open={isOpen} onToggle={event=>setOpen(event.currentTarget.open)}><summary>{summary}</summary>{isOpen&&<SheetBackdrop close={close}/>}<div className="sheet"><SheetClose close={close} lang={lang}/>{children}</div></details>;
+export function SheetDetails({className,summary,lang,group,children,lazy=false}:{className?:string;summary:ReactNode;lang:Lang;group?:string;children:ReactNode;lazy?:boolean}){
+ const[isOpen,setOpen]=useState(false),[activated,setActivated]=useState(false),close=()=>setOpen(false);
+ // Defer optional data reads until requested, then retain the mounted content so
+ // closing and reopening the sheet keeps its selection and loaded data.
+ return <details className={className} name={group} open={isOpen} onToggle={event=>{const value=event.currentTarget.open;setOpen(value);if(value)setActivated(true)}}><summary>{summary}</summary>{isOpen&&<SheetBackdrop close={close}/>}<div className="sheet"><SheetClose close={close} lang={lang}/>{(!lazy||activated)&&children}</div></details>;
 }
