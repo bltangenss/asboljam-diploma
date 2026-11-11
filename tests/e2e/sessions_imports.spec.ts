@@ -147,19 +147,26 @@ for (const trigger of ['protected read','logout'] as const) {
 
 test('a delayed 401 from an old session cannot sign out the new login',async({page})=>{
   const started=deferred(), release=deferred();
-  let held=false;
+  let held=false,expireOnInventory=false;
   const auth=await installApi(page,async(route,path)=>{
-    if(path!=='/sales'||held)return false;
+    // Sales loads multiple resources. Expire at the selected protected read,
+    // not before the click, so an unrelated pending read cannot skip that step.
+    if(path==='/inventory'&&expireOnInventory){expireOnInventory=false;auth.authenticated=false}
+    // Hold the table read; the separate history scan is intentionally aborted
+    // when leaving Sales and cannot exercise a delivered late response.
+    if(path!=='/sales'||new URL(route.request().url()).searchParams.get('limit')!=='50'||held)return false;
     held=true; started.resolve(); await release.promise;
     await route.fulfill({status:401,json:{detail:{code:'AUTH_REQUIRED',message:'Expired old session'}}});
     return true;
   });
   await page.goto('/'); await expectDashboard(page);
   await navigateTo(page,'sales');
-  await started.promise; auth.authenticated=false;
+  await started.promise; expireOnInventory=true;
   await page.locator('.app-header').getByRole('button',{name:'Қойма',exact:true}).click();
   await signInAgain(page);
-  const completed=page.waitForEvent('requestfinished',request=>new URL(request.url()).pathname==='/api/v1/sales');
+  const completed=page.waitForResponse(response=>{
+    const url=new URL(response.url());return url.pathname==='/api/v1/sales'&&url.searchParams.get('limit')==='50'&&response.status()===401;
+  });
   release.resolve(); await completed; await settleBrowser(page);
   await expectDashboard(page);
   await expect(page).toHaveURL(/\/dashboard$/);
