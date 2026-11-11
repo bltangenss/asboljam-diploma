@@ -85,6 +85,8 @@ test('empty administrator imports the first branch without fabricated data or an
  await expect(page.getByLabel('Бөлімше',{exact:true})).toHaveCount(0);await expect(page.locator('.cabinet-name')).toHaveText('First synthetic branch');
  await expect(page.locator('.cabinet-name')).toBeVisible();
  await expect.poll(()=>state.sessionReads).toBe(startupReads+1);
+ // Initial branch selection must not remount the completed import and hide its receipt.
+ await expect(page.getByText('Деректер транзакциямен импортталды',{exact:true})).toBeVisible();
  expect(state.requests.filter(item=>item.path==='/session/login')).toEqual([]);
  await page.locator('.app-header').getByRole('button',{name:'Бүгін',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Бүгін',exact:true})).toBeVisible();

@@ -43,7 +43,6 @@ export function Sales(c:Context){
   </section><p className="reference-footnote">{kk?'Сатылымды импорттау қойма қалдығын автоматты өзгертпейді.':'Импорт продаж не меняет остатки на складе автоматически.'}</p>
  </div>;
 }
-export {default as Imports} from './Imports';
 
 export function Reports(c:Context){
  const {t,branch,revision,refresh,go,lang}=c,kk=lang==='kk',state=useData(`/reports?branch_id=${encodeURIComponent(branch)}`,revision);

@@ -1,0 +1,5 @@
+.route-module-state{min-height:240px;max-width:720px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:16px;padding:32px 0}
+.route-module-state h1{font-size:26px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.route-module-state p{margin:0;line-height:1.6;color:var(--muted)}
+.route-module-actions{display:flex;gap:12px;flex-wrap:wrap}
+@media(max-width:600px){.route-module-state{min-height:220px;padding:24px 0}.route-module-state h1{font-size:23px}.route-module-actions{width:100%}.route-module-actions .button{flex:1;white-space:normal}}

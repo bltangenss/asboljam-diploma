@@ -1,23 +1,30 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import './route-styles';
+import {lazy,useEffect,useRef,useState,type FormEvent} from 'react';
 import {CalendarDays,ChevronDown,Eye,EyeOff,FlaskConical,LogOut,MapPin,Menu,Search,ShieldCheck,ShoppingBasket,TrendingUp,UserRound,WifiOff,ArrowRight,X,Store} from 'lucide-react';
 import {CommandPalette} from './CommandPalette';
 import Register from './Register';
-import Profile from './Profile';
-import DayClose from './DayClose';
-import KitchenLosses from './KitchenLosses';
-import CostInsights from './CostInsights';
-import ExpiryActions from './ExpiryActions';
+import RouteModule from './RouteModule';
 import {BRAND,Logo} from './Logo';
 import {api,words,items,date,shiftDate,workspaceData,ErrorBox,type Lang,type Row,type Context,type WorkspaceSettings,type WorkspaceDataContext} from './shared';
 import Dashboard from './Dashboard';
-import DataWorkspace from './DataWorkspace';
 import {workdaySections,managementSection,sectionGroup,SectionNavigation} from './WorkdayNavigation';
 import Onboarding from './Onboarding';
-import {Sales,Imports,Reference,Reports} from './DataPages';
-import {Forecasts,Procurement} from './Planning';
 import {usePlanningScrollRestoration} from './planningNavigation';
 import {NavigationGuardDialog,useGuardedNavigation} from './navigationGuard';
 import type {User} from '../../../packages/api-client';
+
+const Profile=lazy(()=>import('./Profile'));
+const DayClose=lazy(()=>import('./DayClose'));
+const KitchenLosses=lazy(()=>import('./KitchenLosses'));
+const CostInsights=lazy(()=>import('./CostInsights'));
+const ExpiryActions=lazy(()=>import('./ExpiryActions'));
+const DataWorkspace=lazy(()=>import('./DataWorkspace'));
+const Imports=lazy(()=>import('./Imports'));
+const Sales=lazy(()=>import('./DataPages').then(module=>({default:module.Sales})));
+const Reference=lazy(()=>import('./DataPages').then(module=>({default:module.Reference})));
+const Reports=lazy(()=>import('./DataPages').then(module=>({default:module.Reports})));
+const Forecasts=lazy(()=>import('./Planning').then(module=>({default:module.Forecasts})));
+const Procurement=lazy(()=>import('./Planning').then(module=>({default:module.Procurement})));
 
 export default function App() {
  const [lang,setLang]=useState<Lang>(localStorage.getItem('asboljam-language')==='ru'?'ru':'kk');
@@ -213,7 +220,8 @@ export default function App() {
     {authError&&<ErrorBox error={authError} t={t} retry={()=>{setAuthError(null);ctx.refresh()}}/>}
     {currentContext?.dates_editable&&dataContext?.branch_id===branch&&section==='inventory'&&<div className="filters"><label>{t('inventoryDate')}<select aria-label={t('inventoryDate')} value={inventoryDate} onChange={event=>ctx.setInventoryDate(event.target.value)}>{!inventoryDate&&<option value="">{t('snapshotMissing')}</option>}{currentContext.inventory_dates.map(value=><option key={value} value={value}>{date(value)}</option>)}</select></label></div>}
     <SectionNavigation context={ctx} section={section}/>
-    {content}
+    <RouteModule scopeKey={JSON.stringify([user.organization_id,user.id,user.role,unscoped?null:branch,section])} lang={lang} online={online}
+     home={()=>go('/dashboard')} reload={()=>navigation.request(()=>window.location.reload())}>{content}</RouteModule>
     <footer><span>{BRAND}<span className="footer-dot">·</span>{kk?'Ертеңгі сұранысты бүгін біліңіз':'Знайте завтрашний спрос сегодня'}</span><span>{!online&&<><WifiOff size={14}/>{kk?'Желі жоқ':'Нет сети'}<span className="footer-dot">·</span></>}{globalContext?.data_origin??'—'}</span></footer>
    </main>
    <nav className="bottom-nav" aria-label={kk?'Жылдам навигация':'Быстрая навигация'}>{workdaySections.filter(({key})=>key!=='data').map(({key,label,icon:Icon})=><button aria-current={activeGroup===key?'page':undefined} className={activeGroup===key?'active':''} key={key} onClick={()=>go('/'+key)}><Icon size={20}/><span>{label[kk?0:1]}</span></button>)}<button onClick={()=>setDrawer(true)}><Menu size={20}/><span>{kk?'Тағы':'Ещё'}</span></button></nav>
