@@ -19,8 +19,9 @@ const texts:Record<string,[string,string,string,string]>={
 const readinessLabels:Record<string,[string,string,string]>={sales:['Сатылым','Продажи','/sales'],closure:['Күнді жабу','Закрытие дня','/day-close'],history:['Тарих','История','/sales'],recipes:['Рецепттер','Рецептуры','/recipes'],inventory:['Қалдықтар','Остатки','/inventory'],forecast:['Болжам','Прогноз','/forecasts']};
 const statusLabels:Record<string,[string,string]>={complete:['Толық','Полные'],available:['Бар','Есть'],closed:['Жабық','Закрыт'],unchanged:['Өзгермеген','Не изменились'],unconfirmed:['Расталмаған','Не подтверждены'],incomplete:['Толық емес','Неполные'],missing:['Жоқ','Нет'],draft:['Жоба','Черновик'],reopened:['Қайта ашылған','Открыт повторно'],changed:['Өзгерген','Изменились'],unknown:['Белгісіз','Неизвестно']};
 
-export type TaskAvailability={scope:string;available:boolean};
-export const workdayTaskScope=(c:Context)=>JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,c.revision]);
+export type FirstHistoryReadiness={requiredDays:number;readyMeals:number;totalMeals:number};
+export type TaskAvailability={scope:string;available:boolean;firstHistory?:FirstHistoryReadiness};
+export const workdayTaskScope=(c:Context)=>JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,c.revision,c.dataContext?.data_origin,c.dataContext?.business_date]);
 
 export default function WorkdayTasks(c:Context&{onAvailability?:(state:TaskAvailability)=>void}){
  return <TaskWorkspace key={workdayTaskScope(c)} context={c} onAvailability={c.onAvailability}/>;
@@ -34,10 +35,14 @@ function TaskWorkspace({context:c,onAvailability}:{context:Context;onAvailabilit
  const state=useWorkdayData(c,c.branch?'/workday-tasks?branch_id='+encodeURIComponent(c.branch):null,revision);
  const data=state.data?.branch_id===c.branch&&Array.isArray(state.data.items)?state.data:null;
  const availabilityScope=workdayTaskScope(c),available=!!data;
+ const historyTask=data?.items.find((item:Row)=>item.code==='HISTORY_INCOMPLETE');
+ const requiredDays=historyTask?.details?.required_days,readyMeals=historyTask?.details?.ready_meals,totalMeals=historyTask?.details?.total_meals;
+ const firstHistoryKnown=data?.business_date===c.dataContext?.business_date&&data?.readiness?.history?.status==='incomplete'&&
+  Number.isInteger(requiredDays)&&requiredDays===84&&Number.isInteger(readyMeals)&&Number.isInteger(totalMeals)&&totalMeals>0&&readyMeals>=0&&readyMeals<totalMeals;
  useEffect(()=>{
-  onAvailability?.({scope:availabilityScope,available});
+  onAvailability?.({scope:availabilityScope,available,...(firstHistoryKnown?{firstHistory:{requiredDays,readyMeals,totalMeals}}:{})});
   return()=>onAvailability?.({scope:availabilityScope,available:false});
- },[availabilityScope,available,onAvailability]);
+ },[availabilityScope,available,firstHistoryKnown,requiredDays,readyMeals,totalMeals,onAvailability]);
  async function acknowledge(id:string){
   if(pending.current||!c.online)return;pending.current=true;setBusy(id);setError('');const csrf=api.csrf;
   try{

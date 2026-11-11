@@ -1,0 +1,15 @@
+.today-page .first-week-actions{display:block;padding:22px;border:1px solid var(--border);border-radius:16px;background:var(--surface);margin-bottom:20px}
+.first-week-focus{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.first-week-focus>div{min-width:0;max-width:750px}
+.today-page .first-week-focus h2{margin:6px 0 10px;font-size:1.4rem}
+.first-week-focus p,.first-week-tools p,.first-week-history{line-height:1.55;color:var(--muted)}
+.first-week-focus p{margin:0}
+.first-week-focus>.button{flex-shrink:0}
+.first-week-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;list-style:none;padding:18px 0;margin:18px 0 0;border-top:1px solid var(--border)}
+.first-week-tools li{min-width:0}
+.first-week-tools .text-button{max-width:100%;text-align:left;white-space:normal}
+.first-week-tools .text-button svg{flex-shrink:0}
+.first-week-tools p{font-size:.86rem;margin:7px 0 0}
+.first-week-history{margin:0;border-top:1px solid var(--border);padding-top:14px;font-size:.87rem}
+@media(max-width:1000px){.first-week-focus{align-items:flex-start;flex-direction:column;gap:16px}}
+@media(max-width:640px){.today-page .first-week-actions{padding:17px}.today-page .first-week-focus h2{font-size:1.2rem}.first-week-focus>.button{width:100%;white-space:normal}.first-week-tools{grid-template-columns:1fr;gap:16px}.first-week-focus>.button svg{flex-shrink:0}}

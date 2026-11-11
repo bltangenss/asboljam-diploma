@@ -6,6 +6,7 @@ import GetStarted,{cabinetIsEmpty} from './GetStarted';
 import ForecastReview from './ForecastReview';
 import WorkdayTasks,{workdayTaskScope,type TaskAvailability} from './WorkdayTasks';
 import {useWorkdayData} from './workdayData';
+import FirstWeekActions from './FirstWeekActions';
 
 export default function Dashboard(c:Context){
  const {t,branch,branchName,go,refresh,lang}=c;
@@ -29,6 +30,9 @@ export default function Dashboard(c:Context){
  const stockMatches=Boolean(target&&(c.dataContext?.inventory_dates.includes(target)||(d.inventory_known&&d.inventory_date===target)));
  const canOperate=c.dataContext?.operations_enabled===true&&['admin','manager'].includes(c.user.role);
  const source=d.data_origin??c.dataContext?.data_origin,synthetic=source==='SYNTHETIC',usage=c.dataContext?.usage_mode;
+ const today=c.dataContext?.business_date;
+ const todayCloseUrl=source==='REAL'&&today?'/day-close?date='+encodeURIComponent(today):'/day-close';
+ const firstHistory=canOperate&&source==='REAL'&&today&&!forecast&&tasksAvailable?taskAvailability?.firstHistory:undefined;
  const stockUrl=invalidProduction?procurementUrl:forecastCurrent?'/inventory?forecast='+encodeURIComponent(forecast.id)+productionSuffix:'/inventory';
  const stockImportUrl=invalidProduction?procurementUrl:forecastCurrent?'/imports?kind=inventory_lots&return=inventory&return_branch='+encodeURIComponent(branch)+'&forecast='+encodeURIComponent(forecast.id)+productionSuffix:'/imports?kind=inventory_lots';
  const predictions:Row[]=forecastCurrent&&Array.isArray(forecast?.predictions)?forecast.predictions:[];
@@ -72,8 +76,8 @@ export default function Dashboard(c:Context){
  if(cabinetIsEmpty(c)&&canOperate&&c.dataContext?.data_origin==='SYNTHETIC')return <div className="today-page"><GetStarted {...c}/></div>;
  return <div className="today-page">
   <header className="day-header">
-   <div><h1>{copy('Бүгін','Сегодня')}</h1><p className="day-context"><CalendarDays size={15}/><strong>{synthetic?copy('Оқу күні','Учебный день'):copy('Есептеу күні','День расчёта')} · {date(target)}</strong><span>{branchName||t('branch')+' '+branch}</span>{!source&&<span>{copy('Дерек көзі белгісіз','Источник неизвестен')}</span>}</p></div>
-   {canOperate&&<button className="button secondary day-close-entry" onClick={()=>go('/day-close')}><Lock size={16}/>{copy('Күнді жабу','Закрыть день')}</button>}
+   <div><h1>{copy('Бүгін','Сегодня')}</h1><p className="day-context"><CalendarDays size={15}/><strong>{synthetic?copy('Оқу күні','Учебный день'):firstHistory?copy('Ауысым күні','Дата смены'):copy('Есептеу күні','День расчёта')} · {date(firstHistory?today:target)}</strong><span>{branchName||t('branch')+' '+branch}</span>{!source&&<span>{copy('Дерек көзі белгісіз','Источник неизвестен')}</span>}</p></div>
+   {canOperate&&<button className="button secondary day-close-entry" onClick={()=>go(todayCloseUrl)}><Lock size={16}/>{source==='REAL'&&today?copy('Бүгінгі күнді жабу','Закрыть сегодня'):copy('Күнді жабу','Закрыть день')}</button>}
    {c.dataContext?.dates_editable&&<label className="dashboard-date">{copy('Қаралатын қор кесіндісі','Просматриваемый срез остатков')}<select value={c.inventoryDate} onChange={event=>c.setInventoryDate(event.target.value)}>{!c.inventoryDate&&<option value="">{t('snapshotMissing')}</option>}{c.dataContext.inventory_dates.map(value=><option key={value} value={value}>{date(value)}</option>)}</select></label>}
   </header>
   {synthetic&&<p className="today-source-note" role="note"><Database size={15}/>{copy('Бұл — жасанды деректердегі оқу сценарийі. Күндер нақты күнтізбелік бүгінге ауыстырылмайды.','Это учебный сценарий на синтетических данных. Даты не переносятся на сегодняшнее число.')}</p>}
@@ -81,16 +85,17 @@ export default function Dashboard(c:Context){
   <DataState state={state} t={t} retry={refresh}>
    <section className="day-attention" aria-labelledby="day-attention-title">
     <h2 id="day-attention-title" className="day-section-title">{copy('Назар аударуды қажет етеді','Требует внимания')}</h2>
+    {firstHistory&&<FirstWeekActions context={c} history={firstHistory}/>}
     {['admin','manager','analyst'].includes(c.user.role)&&<WorkdayTasks {...c} onAvailability={setTaskAvailability}/>}
-    <section className="next-action day-focus" aria-labelledby="next-action-title">
+    {!firstHistory&&<section className="next-action day-focus" aria-labelledby="next-action-title">
      <div className="day-focus-copy"><span className="eyebrow">{current===5?copy('КҮН ДАЙЫН','ДЕНЬ ГОТОВ'):copy('КЕЛЕСІ ҚАДАМ','СЛЕДУЮЩИЙ ШАГ')} · {next.step}</span><h2 id="next-action-title">{next.title}</h2><p>{next.body}</p>
       {planCurrent&&production&&<p className="day-basis" data-testid="today-production-basis">{copy('Дайындау жоспары бойынша','По плану приготовления')}: <strong>{production.name||'—'}</strong>. {copy('Мөлшерді басқарушы таңдаған.','Объёмы выбраны управляющим.')} <button className="text-button" onClick={()=>go('/forecasts/'+encodeURIComponent(production.forecast_id)+'?production_plan_id='+encodeURIComponent(production.id))}>{copy('Порцияларды қарау','Посмотреть порции')}<ArrowRight size={15}/></button></p>}
      </div>
      <div className="day-focus-action"><Button onClick={()=>go(next.url)}><NextIcon size={18}/>{next.label}<ArrowRight size={17}/></Button><span className="next-action-foot">{copy('Соңғы шешімді адам қабылдайды.','Последнее решение принимает человек.')}</span></div>
-    </section>
+    </section>}
     {(c.user.role==='warehouse'||!tasksAvailable)&&listed.length>0&&<ul className="day-task-list">{listed.map(task=><li key={task.key} className={task.warning?'day-task is-warning':'day-task'}><span className="day-task-icon" aria-hidden="true">{task.warning?<AlertTriangle size={16}/>:<ClipboardCheck size={16}/>}</span><div><h3>{task.title}</h3><p>{task.body}</p></div><button className="text-button" onClick={()=>go(task.url)}>{task.label}<ArrowRight size={15}/></button></li>)}</ul>}
    </section>
-   <section className="day-work" aria-labelledby="day-work-title">
+   {!firstHistory&&<section className="day-work" aria-labelledby="day-work-title">
     <h2 id="day-work-title" className="day-section-title">{copy('Дайындаудан сатып алуға дейін','От приготовления к закупке')}<span>{date(target)}</span></h2>
     <ol className="day-pipeline">
      {steps.map((step,index)=>{const number=index+1,state=step.done?'done':number===current?'current':'waiting';return <li key={step.key} className={'day-step day-step-'+step.key+' is-'+state+(step.warning?' has-warning':'')} aria-current={number===current?'step':undefined}>
@@ -101,7 +106,7 @@ export default function Dashboard(c:Context){
      </li>})}
     </ol>
     <dl className="day-data-dates"><div><dt>{copy('Соңғы сатылым','Последние продажи')}</dt><dd>{hasSales?date(d.as_of):t('noSalesHistory')}</dd></div><div><dt>{copy('Қаралатын қор кесіндісі','Просматриваемый срез остатков')}</dt><dd>{d.inventory_known?date(d.inventory_date):t('snapshotMissing')}</dd></div><div><dt>{copy('Соңғы болжам күні','Дата последнего прогноза')}</dt><dd>{date(forecast?.target_date)}</dd></div></dl>
-   </section>
+   </section>}
    <ForecastReview {...c}/>
    <section className="day-recap" aria-labelledby="today-analytics-title">
     <div className="day-recap-head"><h2 id="today-analytics-title">{copy('Соңғы белгілі күн','Последний известный день')}</h2><span>{salesCaption}</span><button className="text-button" onClick={()=>go('/sales')}>{copy('Талдау','Анализ')}<ArrowUpRight size={15}/></button></div>
