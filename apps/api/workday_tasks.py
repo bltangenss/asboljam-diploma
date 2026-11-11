@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .data_policy import DEMO_ORIGIN, DEMO_TARGET, business_clock, policy_context
 from .day_close import completeness, sales_rows
+from .day_finalization import FinalizationError, capture_finalization_dependency, current_finalization
 from .db import DayClosure, Forecast, NotificationReceipt, Plan, RecipeActivation, now
 from .engine import history_coverage
 from .importing import rows_for
@@ -33,10 +34,26 @@ def _hash(value):
 def workday_tasks(db, user, branch_id):
     context = policy_context(db, user.organization_id)
     synthetic = context['data_origin'] == 'SYNTHETIC'
-    business_day = date.fromisoformat(DEMO_TARGET) if synthetic else business_clock(context)[1]
+    instant, business_day = (None, date.fromisoformat(DEMO_TARGET)) if synthetic else business_clock(context)
     close_day = business_day if synthetic else business_day - timedelta(days=1)
     target = business_day.isoformat()
     origin = DEMO_ORIGIN if synthetic else close_day.isoformat()
+    finalization = None
+    blocked_finalization = None
+    if not synthetic:
+        known_finalization = current_finalization(db, user.organization_id, branch_id, business_day.isoformat())
+        try:
+            finalization = capture_finalization_dependency(db, user.organization_id, branch_id,
+                business_day.isoformat(), as_of_utc=instant.isoformat())
+        except FinalizationError as exc:
+            if known_finalization is not None:
+                blocked_finalization = exc.code
+        if finalization:
+            close_day, origin = business_day, business_day.isoformat()
+            target = (business_day + timedelta(days=1)).isoformat()
+    planning_context = {'origin': origin, 'target_date': target,
+        'finalization_id': finalization['id'] if finalization else None,
+        'mode': 'service_end_declared' if finalization else 'calendar_elapsed'}
     expires_at = None if synthetic else datetime.combine(business_day + timedelta(days=1), time.min,
         ZoneInfo(context['timezone'])).astimezone(timezone.utc).isoformat()
     org = user.organization_id
@@ -66,8 +83,13 @@ def workday_tasks(db, user, branch_id):
         Forecast.branch_id == branch_id, Forecast.result['target_date'].as_string() == target)
         .order_by(Forecast.created_at.desc(), Forecast.id.desc()).limit(1))
     fresh = input_freshness(db, org, forecast.result.get('input_lineage')) if forecast else 'missing'
+    relevant_dates = {target, business_day.isoformat()}
+    affected_target = (business_day + timedelta(days=1)).isoformat() if blocked_finalization else None
+    if affected_target:
+        relevant_dates.add(affected_target)
     plans = list(db.scalars(select(Plan).where(Plan.organization_id == org, Plan.branch_id == branch_id,
-        Plan.result['target_date'].as_string() == target).order_by(Plan.created_at.desc(), Plan.id.desc())))
+        Plan.result['target_date'].as_string().in_(relevant_dates))
+        .order_by(Plan.created_at.desc(), Plan.id.desc())))
     recipes = rows_for(db, org, 'recipes')
     recipe_status = 'available'
     active = db.scalar(select(RecipeActivation.id).where(RecipeActivation.organization_id == org,
@@ -105,6 +127,19 @@ def workday_tasks(db, user, branch_id):
     if closure_status != 'closed':
         add('DAY_NEEDS_CLOSE', 1, '/day-close?date=' + close_day.isoformat(), readiness['closure'],
             [readiness['closure'], _hash(facts)], close_day.isoformat())
+    if blocked_finalization:
+        today_closure = db.get(DayClosure, (org, branch_id, business_day.isoformat()))
+        details = {'status': today_closure.status if today_closure else 'missing', 'date': business_day.isoformat(),
+            'version': today_closure.version if today_closure else 0, 'finalization_status': blocked_finalization}
+        add('DAY_NEEDS_CLOSE', 1, '/day-close?date=' + business_day.isoformat(), details, day=business_day.isoformat())
+        affected = db.scalar(select(Forecast).where(Forecast.organization_id == org,
+            Forecast.branch_id == branch_id, Forecast.result['target_date'].as_string() == affected_target)
+            .order_by(Forecast.created_at.desc(), Forecast.id.desc()).limit(1))
+        if affected:
+            affected_freshness = input_freshness(db, org, affected.result.get('input_lineage'))
+            if affected_freshness != 'unchanged':
+                add('FORECAST_STALE', 1, '/forecasts/' + affected.id, {'freshness': affected_freshness},
+                    [affected.id, affected_freshness], day=affected_target)
     if not history_ready:
         add('HISTORY_INCOMPLETE', 1, '/sales', {'required_days': coverage['required_days'],
             'ready_meals': coverage['ready_meals'], 'total_meals': len(meal_ids)}, readiness['history'])
@@ -116,17 +151,20 @@ def workday_tasks(db, user, branch_id):
         add('FORECAST_STALE', 1, '/forecasts/' + forecast.id, {'freshness': fresh}, [forecast.id, fresh])
     for plan in plans:
         plan_freshness = input_freshness(db, org, plan.result.get('input_lineage'))
+        plan_day = plan.result.get('target_date', target)
         if plan.status == 'ready':
             add('PROCUREMENT_NEEDS_DECISION', 2, '/procurement/' + plan.id,
-                {'plan_id': plan.id, 'freshness': plan_freshness}, [plan.id, plan.version, plan_freshness])
+                {'plan_id': plan.id, 'freshness': plan_freshness}, [plan.id, plan.version, plan_freshness], day=plan_day)
         if plan.status != 'rejected' and plan.result.get('shortage_count', 0) > 0:
             add('PROCUREMENT_SHORTAGE', 3, '/procurement/' + plan.id,
-                {'count': plan.result['shortage_count'], 'freshness': plan_freshness}, [plan.id, plan.version, plan_freshness])
-    expiring = [row for row in lots if row['expiry_date'] <= (business_day + timedelta(days=2)).isoformat()
+                {'count': plan.result['shortage_count'], 'freshness': plan_freshness}, [plan.id, plan.version, plan_freshness], day=plan_day)
+    operational_lots = lots if target == business_day.isoformat() else [row for row in rows_for(db, org, 'inventory_lots', branch_id)
+        if row['snapshot_date'] == business_day.isoformat()]
+    expiring = [row for row in operational_lots if row['expiry_date'] <= (business_day + timedelta(days=2)).isoformat()
                 and Decimal(row['on_hand_qty']) > 0]
     if expiring:
-        add('LOTS_EXPIRING', 4, '/inventory', {'count': len(expiring), 'snapshot_date': target},
-            sorted((row['ingredient_id'], row['lot_id'], row['expiry_date'], row['on_hand_qty']) for row in expiring))
+        add('LOTS_EXPIRING', 4, '/inventory', {'count': len(expiring), 'snapshot_date': business_day.isoformat()},
+            sorted((row['ingredient_id'], row['lot_id'], row['expiry_date'], row['on_hand_qty']) for row in expiring), day=business_day.isoformat())
     if forecast and fresh == 'unchanged':
         add('FORECAST_READY', 5, '/forecasts/' + forecast.id, {'forecast_id': forecast.id}, forecast.id)
     viewed = set(db.scalars(select(NotificationReceipt.notification_key).where(
@@ -134,7 +172,7 @@ def workday_tasks(db, user, branch_id):
         NotificationReceipt.user_id == user.id)))
     for item in items:
         item['viewed'] = item['id'] in viewed
-    return {'branch_id': branch_id, 'business_date': target, 'data_origin': context['data_origin'],
+    return {'branch_id': branch_id, 'business_date': business_day.isoformat(), 'planning_context': planning_context, 'data_origin': context['data_origin'],
             'usage_mode': context['usage_mode'], 'items': sorted(items, key=lambda item: (item['priority'], item['code'])),
             'readiness': readiness, 'readiness_notice': 'Data availability is not model confidence or permission to approve procurement.'}
 

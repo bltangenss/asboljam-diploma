@@ -396,6 +396,55 @@ class DayClosure(Base):
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     __table_args__ = (CheckConstraint("status in ('draft','closed')", name='ck_day_closure_status'),
                       CheckConstraint('version >= 1', name='ck_day_closure_version'))
+class DayFinalization(Base):
+    """Immutable evidence of one REAL closure version; revocation is set only once."""
+    __tablename__ = 'day_finalizations'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(64))
+    branch_id: Mapped[str] = mapped_column(String(64))
+    business_date: Mapped[str] = mapped_column(String(10))
+    closure_version: Mapped[int] = mapped_column(Integer)
+    mode: Mapped[str] = mapped_column(String(32))
+    declared_by: Mapped[str] = mapped_column(String(64))
+    declared_at_utc: Mapped[str] = mapped_column(String(64))
+    timezone: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_context: Mapped[dict] = mapped_column(JSON)
+    sealed_sales: Mapped[list] = mapped_column(JSON)
+    sealed_closure: Mapped[dict] = mapped_column(JSON)
+    sales_sha256: Mapped[str] = mapped_column(String(64))
+    closure_sha256: Mapped[str] = mapped_column(String(64))
+    revoked_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    __table_args__ = (
+        UniqueConstraint('organization_id', 'branch_id', 'business_date', 'closure_version', name='uq_day_finalization_version'),
+        Index('ix_day_finalization_scope', 'organization_id', 'branch_id', 'business_date'),
+        CheckConstraint('closure_version >= 2', name='ck_day_finalization_version'),
+        CheckConstraint("mode IN ('calendar_elapsed','service_end_declared')", name='ck_day_finalization_mode'),
+        CheckConstraint("mode != 'service_end_declared' OR (reason IS NOT NULL AND length(reason) >= 3)", name='ck_day_finalization_reason'),
+        CheckConstraint('(revoked_at IS NULL AND revoked_by IS NULL AND revoked_reason IS NULL) OR '
+                        '(revoked_at IS NOT NULL AND revoked_by IS NOT NULL AND revoked_reason IS NOT NULL)', name='ck_day_finalization_revocation'),
+    )
+
+
+@event.listens_for(DayFinalization, 'before_update')
+def _immutable_finalization(_mapper, _connection, target):
+    from sqlalchemy import inspect
+    state = inspect(target)
+    changed = {key for key in state.attrs.keys() if state.attrs[key].history.has_changes()}
+    revocation = {'revoked_at', 'revoked_by', 'revoked_reason'}
+    if changed - revocation or changed and (changed != revocation or any(
+            state.attrs[key].history.deleted and state.attrs[key].history.deleted[0] is not None
+            or getattr(target, key) is None for key in revocation)):
+        raise ValueError('Day finalization evidence is immutable; revocation may only be set once')
+
+
+@event.listens_for(DayFinalization, 'before_delete')
+def _retain_finalization(_mapper, _connection, _target):
+    raise ValueError('Day finalization evidence cannot be deleted')
+
+
 class Audit(Base):
     __tablename__ = 'audit_events'
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

@@ -27,6 +27,8 @@ from .demo_data import register_demo_routes
 from .day_close import register_day_close_routes
 from .kitchen_losses import register_kitchen_loss_routes
 from .cost_insights import register_cost_insight_routes
+from .pos_import import register_pos_import_routes
+from .expiry_actions import register_expiry_action_routes
 from .working_plan import register_working_plan_routes
 from .workday_tasks import register_workday_task_routes
 from .forecast_review import register_forecast_review_routes
@@ -79,6 +81,7 @@ class ImportInput(StrictModel):
 class ForecastInput(StrictModel):
     branch_id: str
     origin: date | None = None
+    expected_finalization_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,64}$')
     model: Literal['seasonal_naive_7','rolling_mean_28','hist_gradient_boosting','hist_gradient_boosting_factors'] = 'seasonal_naive_7'
 class ProcurementInput(StrictModel):
     branch_id: str
@@ -164,7 +167,7 @@ def result_metadata(result):
             'scenario_date': SCENARIO if origin == 'SYNTHETIC' else None}
 def plan_json(plan, freshness_cache=None):
     lineage=plan.result.get('input_lineage')
-    result={key:value for key,value in plan.result.items() if key!='input_lineage'}
+    result=public_document({key:value for key,value in plan.result.items() if key!='input_lineage'})
     if result.get('production_plan_evidence') is not None:
         result['production_plan_evidence']=public_document(result['production_plan_evidence'])
     return {**result, **result_metadata(result), 'id':plan.id,'run_id':plan.id,'branch_id':plan.branch_id,'forecast_id':plan.forecast_id,'version':plan.version,'status':plan.status,'created_at':plan.created_at,
@@ -172,7 +175,7 @@ def plan_json(plan, freshness_cache=None):
             'input_provenance':input_provenance(plan.organization_id,lineage)}
 def forecast_json(forecast, freshness_cache=None):
     lineage=forecast.result.get('input_lineage')
-    result={key:value for key,value in forecast.result.items() if key!='input_lineage'}
+    result=public_document({key:value for key,value in forecast.result.items() if key!='input_lineage'})
     return {**result, **result_metadata(result), 'id':forecast.id,'run_id':forecast.id,'branch_id':forecast.branch_id,'created_at':forecast.created_at,
             'input_freshness':input_freshness(object_session(forecast),forecast.organization_id,lineage,state_cache=freshness_cache),
             'input_provenance':input_provenance(forecast.organization_id,lineage)}
@@ -202,7 +205,8 @@ def create_app(database_url=None):
             # The normal Pydantic response includes input values. Passwords stay private.
             return JSONResponse({'detail': {'code': 'PASSWORD_INVALID',
                 'message': 'Құпиясөз өрістерін тексеріңіз: қазіргі 1–1024, жаңа 12–1024 таңба.'}}, 422)
-        if request.url.path in {'/api/v1/session/login','/api/v1/auth/token','/api/v1/auth/refresh','/api/v1/users','/api/v1/register'}:
+        if request.url.path in {'/api/v1/session/login','/api/v1/auth/token','/api/v1/auth/refresh','/api/v1/users','/api/v1/register',
+                                '/api/v1/imports/pos/inspect','/api/v1/imports/pos/preview'}:
             return JSONResponse({'detail': {'code': 'VALIDATION_ERROR',
                 'message': 'Сұрау өрістерін тексеріңіз.'}}, 422)
         return await request_validation_exception_handler(request, exc)
@@ -299,6 +303,8 @@ def create_app(database_url=None):
     register_day_close_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_kitchen_loss_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_cost_insight_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
+    register_pos_import_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
+    register_expiry_action_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     register_working_plan_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, scoped=scoped)
     register_workday_task_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_forecast_review_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
@@ -522,7 +528,8 @@ def create_app(database_url=None):
     @app.post('/api/v1/forecasts',status_code=202,response_model=QueuedResponse)
     def create_forecast(data:ForecastInput,request:Request,user=Depends(current),db=Depends(get_db)):
         roles(user,'admin','manager');branch_access(db,user,data.branch_id)
-        context=execution_context(db,user.organization_id,data.branch_id,data.origin.isoformat() if data.origin else None)
+        context=execution_context(db,user.organization_id,data.branch_id,data.origin.isoformat() if data.origin else None,
+            expected_finalization_id=data.expected_finalization_id)
         origin=context['origin']
         sales=rows_for(db,user.organization_id,'daily_sales',data.branch_id)
         ensure_rows(context,sales)
@@ -552,7 +559,7 @@ def create_app(database_url=None):
             # Only a run that read factors depends on them; later first imports leave older runs intact.
             snapshot['day_factors']=factors
             collections.append({'kind':'day_factors','rows':factors,'branch_id':data.branch_id,'date_lte':target})
-        snapshot['input_lineage']=capture_lineage(db,user.organization_id,collections)
+        snapshot['input_lineage']=capture_lineage(db,user.organization_id,collections,day_finalization=context.get('finalization'))
         job=Job(id=uid(),organization_id=user.organization_id,branch_id=data.branch_id,actor_id=user.id,kind='forecast',payload={**data.model_dump(mode='json'),'origin':origin},snapshot=snapshot)
         db.add(job);audit(db,user,'forecast.queued',job.id,data.branch_id)
         job_id=job.id

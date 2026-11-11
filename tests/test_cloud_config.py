@@ -65,6 +65,12 @@ class CloudConfigTests(unittest.TestCase):
         self.assertIn(b'python -m apps.worker.main', script)
         self.assertIn(b'--port "${PORT:-8000}"', script)
 
+    def test_api_image_ships_runtime_pos_adapter(self):
+        dockerfile = (ROOT / 'infra/Dockerfile.api').read_text(encoding='utf-8')
+        copies = [line.split() for line in dockerfile.splitlines() if line.startswith('COPY ')]
+        self.assertTrue(any('scripts/adapt_pos_csv.py' in parts and parts[-1] == './scripts/' for parts in copies))
+        self.assertTrue((ROOT / 'scripts/adapt_pos_csv.py').is_file())
+
     @unittest.skipUnless(shutil.which('node'), 'node is not installed')
     def test_pages_worker_proxies_only_api_paths(self):
         result = subprocess.run(['node', 'tests/pages_worker_check.mjs'], cwd=ROOT, capture_output=True,

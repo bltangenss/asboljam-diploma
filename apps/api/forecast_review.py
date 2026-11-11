@@ -18,14 +18,16 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from .data_policy import DEMO_TARGET, DataPolicyError, business_clock, policy_context
-from .db import (DayClosure, Forecast, Idempotency, Job, ProductionPlan, Record,
+from .day_finalization import (FinalizationError, capture_finalization_dependency, current_finalization,
+                               finalization_was_valid_at, validate_finalization_dependency)
+from .db import (DayClosure, DayFinalization, Forecast, Idempotency, Job, ProductionPlan, Record,
                  RecordRevision, ReconciliationSnapshot, WorkingPlanSelection)
 from .importing import rows_for
 from .lineage import canonical_row, row_digest
 
 
 SELECTION_RULE = 'latest_created_forecast_completed_before_local_day_start'
-TIMING_LIMITATION = 'NEXT_DAY_CUTOFF_REQUIRES_SCHEDULING'
+TIMING_LIMITATION = 'NEXT_DAY_CUTOFF_REQUIRES_PRIOR_PUBLICATION'
 
 
 def _hash(value):
@@ -58,6 +60,81 @@ def _context(db, organization_id):
     return context
 
 
+def _finalization_timing(db, organization_id, branch_id, forecast, job, cutoff):
+    """Evaluate immutable evidence at decision time, never against today's mutable sales."""
+    execution = forecast.result.get('execution_context') or {}
+    lineage = forecast.result.get('input_lineage') or {}
+    primary = execution.get('finalization')
+    dependencies = lineage.get('day_finalizations', [])
+    reasons, evidence = [], []
+    if (not isinstance(dependencies, list) or execution.get('version') == 'execution-v2' and (
+            not isinstance(primary, dict) or primary.get('business_date') != execution.get('origin') or primary not in dependencies)):
+        return {'valid': False, 'reasons': ['DAY_FINALIZATION_NOT_VALID_AT_DECISION'], 'evidence': []}
+    dependencies = [*dependencies, *([primary] if primary else [])]
+    seen = {}
+    for dependency in dependencies:
+        if not isinstance(dependency, dict) or not isinstance(dependency.get('id'), str):
+            reasons.append('DAY_FINALIZATION_NOT_VALID_AT_DECISION');continue
+        identifier = dependency['id']
+        if identifier in seen:
+            if seen[identifier] != dependency:
+                reasons.append('DAY_FINALIZATION_NOT_VALID_AT_DECISION')
+            continue
+        seen[identifier] = dependency
+        created = _instant(job.created_at) if job else None
+        declared = _instant(dependency.get('declared_at_utc'))
+        valid = bool(created and declared and declared <= created)
+        try:
+            # require_current=False still checks the sealed facts and exact persisted metadata.
+            validate_finalization_dependency(db, organization_id, branch_id, dependency, require_current=False)
+        except FinalizationError:
+            valid = False
+        at_cutoff = finalization_was_valid_at(db, organization_id, branch_id, dependency, cutoff.isoformat())
+        valid = valid and at_cutoff
+        reason = None
+        if not valid:
+            record = db.get(DayFinalization, identifier)
+            revoked = _instant(record.revoked_at) if record and record.organization_id == organization_id and record.branch_id == branch_id else None
+            reason = 'DAY_FINALIZATION_REVOKED_BEFORE_CUTOFF' if revoked and revoked < cutoff else 'DAY_FINALIZATION_NOT_VALID_AT_DECISION'
+            reasons.append(reason)
+        evidence.append({'id': identifier, 'business_date': dependency.get('business_date'),
+            'closure_version': dependency.get('closure_version'), 'mode': dependency.get('mode'),
+            'declared_at_utc': dependency.get('declared_at_utc'), 'valid_at_decision': valid, 'reason': reason})
+    # Absence of a declaration was also part of the selected training history. A first
+    # declaration/reclosure introduced before cutoff must not be acquired retroactively.
+    # Use saved input dates, never today's mutable sales or current latest-only evidence.
+    scoped_days = set()
+    for row in (job.snapshot or {}).get('sales', []) if job else []:
+        if isinstance(row, dict) and row.get('branch_id') == branch_id and row.get('data_origin') == 'REAL' and isinstance(row.get('date'), str):
+            scoped_days.add(row['date'])
+    for item in lineage.get('records', []):
+        if isinstance(item, dict) and item.get('kind') == 'daily_sales':
+            try:
+                key = json.loads(item['natural_key'])
+                if isinstance(key, list) and len(key) == 3 and key[1] == branch_id and isinstance(key[0], str):
+                    scoped_days.add(key[0])
+            except (KeyError, TypeError, ValueError):
+                reasons.append('DAY_FINALIZATION_NOT_VALID_AT_DECISION')
+    if scoped_days:
+        latest_at_cutoff = {}
+        for record in db.execute(select(DayFinalization.id, DayFinalization.business_date, DayFinalization.closure_version,
+                DayFinalization.mode, DayFinalization.declared_at_utc).where(DayFinalization.organization_id == organization_id,
+                DayFinalization.branch_id == branch_id, DayFinalization.business_date >= min(scoped_days),
+                DayFinalization.business_date <= max(scoped_days)).order_by(DayFinalization.closure_version.desc())):
+            declared = _instant(record.declared_at_utc)
+            if record.business_date in scoped_days and declared and declared < cutoff:
+                latest_at_cutoff.setdefault(record.business_date, record)
+        for day in sorted(latest_at_cutoff):
+            record = latest_at_cutoff[day]
+            if record.id not in seen:
+                reason = 'DAY_FINALIZATION_CHANGED_BEFORE_CUTOFF'
+                reasons.append(reason)
+                evidence.append({'id': record.id, 'business_date': record.business_date,
+                    'closure_version': record.closure_version, 'mode': record.mode,
+                    'declared_at_utc': record.declared_at_utc, 'valid_at_decision': False, 'reason': reason})
+    return {'valid': not reasons, 'reasons': sorted(set(reasons)), 'evidence': evidence}
+
+
 def _forecast_choice(db, organization_id, branch_id, target, cutoff, context):
     forecasts = list(db.scalars(select(Forecast).where(Forecast.organization_id == organization_id,
         Forecast.branch_id == branch_id, Forecast.result['target_date'].as_string() == target)))
@@ -80,6 +157,7 @@ def _forecast_choice(db, organization_id, branch_id, target, cutoff, context):
                         and execution.get('target_date') == target)
         prospective = bool(created and finished and published and created < cutoff and finished < cutoff
                            and published < cutoff and same_context)
+        prospective = prospective and _finalization_timing(db, organization_id, branch_id, forecast, job, cutoff)['valid']
         candidates.append((forecast, job, prospective, created or published or datetime.min.replace(tzinfo=timezone.utc)))
     eligible = [item for item in candidates if item[2]]
     chosen = max(eligible or candidates, key=lambda item: (item[3], item[0].id)) if candidates else None
@@ -113,9 +191,11 @@ def _working_choice(db, organization_id, branch_id, target, cutoff, context):
                        and choice.data_origin == context['data_origin'] and choice.usage_mode == context['usage_mode']
                        and source.result.get('execution_context', {}).get('usage_mode') == context.get('usage_mode')
                        and source.result.get('execution_context', {}).get('timezone') == context.get('timezone'))
+    timing = _finalization_timing(db, organization_id, branch_id, source, source_job, cutoff)
+    prospective = prospective and timing['valid']
     public = {key: getattr(choice, key) for key in ('id', 'production_plan_id', 'forecast_id', 'version',
         'selected_at', 'reason_code', 'reason', 'actor_id')}
-    public.update(name=plan.document.get('name'), prospective=prospective)
+    public.update(name=plan.document.get('name'), prospective=prospective, finalization_timing=timing)
     portions = {str(row['meal_id']): row['portions'] for row in plan.document.get('portions', [])}
     baseline = {str(row['meal_id']): _number(row.get('point_forecast')) for row in source.result.get('predictions', [])}
     return public, portions, baseline, prospective
@@ -175,7 +255,17 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
     except (OverflowError, ValueError):
         raise DataPolicyError('REVIEW_DATE_RANGE_INVALID', 'Сверка кезеңінің күндерін тексеріңіз.') from None
     closure = db.get(DayClosure, (organization_id, branch_id, target))
+    fact_finalization = None
+    if context['data_origin'] == 'REAL':
+        latest_fact = current_finalization(db, organization_id, branch_id, target)
+        if latest_fact is not None:
+            fact_finalization = {'id': latest_fact['id'], 'closure_version': latest_fact['closure_version'], 'valid': True, 'reason': None}
+            try:
+                capture_finalization_dependency(db, organization_id, branch_id, target, expected_finalization_id=latest_fact['id'])
+            except FinalizationError as exc:
+                fact_finalization.update(valid=False, reason=exc.code)
     forecast, job, kind = _forecast_choice(db, organization_id, branch_id, target, cutoff, context)
+    finalization_timing = _finalization_timing(db, organization_id, branch_id, forecast, job, cutoff) if forecast else None
     predictions = {str(row['meal_id']): row for row in forecast.result.get('predictions', [])} if forecast else {}
     working, portions, original, plan_early = _working_choice(db, organization_id, branch_id, target, cutoff, context)
     records = list(db.scalars(select(Record).where(Record.organization_id == organization_id,
@@ -194,6 +284,8 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
     for meal in meals:
         record, prediction, line = stored.get(meal), predictions.get(meal, {}), lines.get(meal, {})
         status = _fact_status(closure, line, record)
+        if fact_finalization is not None and not fact_finalization['valid']:
+            status = 'changed_after_closure'
         actual = record.data.get('units_sold') if record else None
         if record and record.data.get('data_origin') != context['data_origin']:
             status = 'changed_after_closure'
@@ -219,8 +311,10 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
     if closure is None or closure.status != 'closed': reasons.append('DAY_NOT_CLOSED')
     if kind == 'none': reasons.append('NO_FORECAST')
     if kind == 'historical': reasons.append('FORECAST_NOT_AVAILABLE_BEFORE_DAY')
+    if finalization_timing: reasons.extend(finalization_timing['reasons'])
     if context['usage_mode'] != 'PILOT': reasons.append('DEMONSTRATION_DATA')
     if any(row['fact_status'] in ('missing', 'changed_after_closure') for row in rows): reasons.append('FACTS_INCOMPLETE_OR_CHANGED')
+    if fact_finalization is not None and not fact_finalization['valid']: reasons.append('FACT_FINALIZATION_INVALID')
     complete = bool(closure and closure.status == 'closed' and rows and not any(
         row['fact_status'] not in ('closed', 'not_offered') for row in rows))
     # Never report a partial day as complete-period performance.
@@ -232,14 +326,16 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
         'facts': [row['fact_identity'] for row in rows], 'forecast': _hash(forecast.result) if forecast else None,
         'forecast_id': forecast.id if forecast else None, 'job_created': job.created_at if job else None,
         'job_finished': job.finished_at if job else None, 'working': working, 'timezone': zone,
-        'data_origin': context['data_origin'], 'usage_mode': context['usage_mode']})
+        'data_origin': context['data_origin'], 'usage_mode': context['usage_mode'], 'finalization_timing': finalization_timing,
+        'fact_finalization': fact_finalization})
     matched = [row for row in rows if row['absolute_error'] is not None]
     return {'date': target, 'branch_id': branch_id, 'data_origin': context['data_origin'], 'usage_mode': context['usage_mode'],
         'timezone': zone, 'day_start_utc': cutoff.isoformat(), 'closure_status': closure.status if closure else 'none',
         'closure_version': closure.version if closure else None, 'closed_at': closure.closed_at if closure else None,
         'complete': complete, 'fact_fingerprint': fingerprint, 'forecast_id': forecast.id if forecast else None,
         'forecast_kind': kind, 'forecast_created_at': job.created_at if job else None,
-        'forecast_available_at': job.finished_at if job else None, 'working_plan': working,
+        'forecast_available_at': job.finished_at if job else None, 'working_plan': working, 'finalization_timing': finalization_timing,
+        'fact_finalization': fact_finalization,
         'eligible_for_performance': bool(complete and kind == 'prospective' and context['usage_mode'] == 'PILOT'),
         'exclusion_reasons': reasons, 'matched_observations': len(matched),
         'missing_observations': sum(row['fact_status'] in ('missing', 'unclosed', 'changed_after_closure') for row in rows),

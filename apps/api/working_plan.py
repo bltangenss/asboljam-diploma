@@ -3,12 +3,13 @@ from datetime import date
 from typing import Annotated, Literal
 import uuid
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .db import Audit, Forecast, Idempotency, ProductionPlan, WorkingPlanSelection, now
+from .lineage import input_freshness
 from .production import SourceId, digest, forecast_context, reject, require_fresh, validate_production_binding
 
 
@@ -47,8 +48,29 @@ def serialize_selection(row):
 
 def working_plan_view(db, organization_id, branch_id, target_date):
     history = [serialize_selection(row) for row in working_plan_history(db, organization_id, branch_id, target_date)]
-    return {'version': history[0]['version'] if history else 0,
-            'selection': history[0] if history else None, 'history': history}
+    result = {'version': history[0]['version'] if history else 0,
+              'selection': history[0] if history else None, 'history': history}
+    if history:
+        # A current read annotation; immutable selections and idempotency receipts are untouched.
+        result['selection_freshness'] = selected_freshness(db, organization_id, branch_id, target_date, history[0])
+    return result
+
+
+def selected_freshness(db, organization_id, branch_id, target_date, selection):
+    forecast = db.get(Forecast, selection['forecast_id'])
+    production = db.get(ProductionPlan, selection['production_plan_id'])
+    if (forecast is None or production is None or forecast.organization_id != organization_id
+            or production.organization_id != organization_id or forecast.branch_id != branch_id
+            or production.branch_id != branch_id or production.target_date != target_date):
+        return 'unknown'
+    try:
+        validate_production_binding(production, forecast, branch_id)
+    except (HTTPException, ValueError, TypeError, KeyError):
+        return 'unknown'
+    cache = {}
+    states = [input_freshness(db, organization_id, forecast.result.get('input_lineage'), state_cache=cache),
+              input_freshness(db, organization_id, production.input_lineage, state_cache=cache)]
+    return 'changed' if 'changed' in states else 'unchanged' if all(state == 'unchanged' for state in states) else 'unknown'
 
 
 def register_working_plan_routes(app, *, current, get_db, roles, branch_access, scoped):

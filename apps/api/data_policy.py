@@ -69,7 +69,7 @@ def ensure_rows(context, rows):
             raise DataPolicyError('SOURCE_BRANCH_MISMATCH', 'Дерек көзінің бөлімшесі сәйкес емес.', 409)
 
 
-def execution_context(db, organization_id, branch_id, origin, *, instant=None):
+def execution_context(db, organization_id, branch_id, origin, *, instant=None, expected_finalization_id=None):
     context = policy_context(db, organization_id)
     if not context['data_origin']:
         raise DataPolicyError('TENANT_DATA_POLICY_REQUIRED', 'Ұйымның деректер режимін оператор баптауы керек.', 403)
@@ -89,34 +89,81 @@ def execution_context(db, organization_id, branch_id, origin, *, instant=None):
     instant, today = business_clock(context, instant)
     if context['data_origin'] == 'SYNTHETIC' and origin != DEMO_ORIGIN:
         raise DataPolicyError('DEMO_DATE_FIXED', 'Демоның соңғы күні: 2025-12-31.')
-    if context['data_origin'] == 'REAL' and day >= today:
-        raise DataPolicyError('ORIGIN_NOT_CLOSED', 'Ұйымның уақыт белдеуі бойынша тек аяқталған күнді таңдаңыз.')
-    return {**context, 'version': 'execution-v1', 'organization_id': organization_id,
+    finalization = None
+    if context['data_origin'] == 'REAL':
+        if day > today:
+            raise DataPolicyError('ORIGIN_NOT_CLOSED', 'Болашақ күннің сатылымын қолдануға болмайды.')
+        from .day_finalization import (FinalizationError, current_finalization,
+                                       capture_finalization_dependency)
+        current = current_finalization(db, organization_id, branch_id, day.isoformat())
+        if day == today and current is None:
+            raise DataPolicyError('ORIGIN_NOT_CLOSED', 'Бүгінгі қызмет көрсетуді алдымен аяқтап, күнді жабыңыз.')
+        if current is not None:
+            if day == today and not expected_finalization_id:
+                raise DataPolicyError('DAY_FINALIZATION_REQUIRED', 'Күннің ағымдағы жабылуын тексеріп, болжамды қайта бастаңыз.', 409)
+            try:
+                finalization = capture_finalization_dependency(db, organization_id, branch_id, day.isoformat(),
+                    expected_finalization_id=expected_finalization_id,
+                    as_of_utc=instant.astimezone(timezone.utc).isoformat())
+            except FinalizationError as exc:
+                raise DataPolicyError(exc.code, exc.message, exc.status) from None
+        elif expected_finalization_id is not None:
+            raise DataPolicyError('DAY_FINALIZATION_CHANGED', 'Көрсетілген күннің жабылуы расталмады.', 409)
+    elif expected_finalization_id is not None:
+        raise DataPolicyError('DAY_FINALIZATION_INVALID', 'Оқу сценарийіне нақты күннің жабылуын қолдануға болмайды.', 422)
+    result = {**context, 'version': 'execution-v2' if finalization else 'execution-v1', 'organization_id': organization_id,
             'branch_id': branch_id, 'date_policy': 'synthetic_fixed' if context['data_origin'] == 'SYNTHETIC' else 'explicit_closed_day',
             'as_of_utc': instant.astimezone(timezone.utc).isoformat(), 'as_of_date': today.isoformat(),
             'origin': day.isoformat(), 'target_date': target.isoformat(), 'inventory_snapshot_date': target.isoformat(),
             'horizon_days': 1, 'historical': context['data_origin'] == 'REAL' and target < today}
+    if finalization is not None:
+        result.update(date_policy='explicit_service_day', finalization=finalization)
+    return result
 
 
 def validate_execution_context(db, organization_id, context):
-    if not isinstance(context, dict) or context.get('version') != 'execution-v1' or context.get('organization_id') != organization_id:
+    if not isinstance(context, dict) or context.get('version') not in {'execution-v1', 'execution-v2'} or context.get('organization_id') != organization_id:
         raise DataPolicyError('EXECUTION_CONTEXT_INVALID', 'Есептің дерек контексті жарамсыз.', 409)
+    from .engine import validate_calculation_context
+    try:
+        validate_calculation_context(context, context.get('branch_id'))
+    except ValueError:
+        raise DataPolicyError('EXECUTION_CONTEXT_INVALID', 'Есептің дерек контексті жарамсыз.', 409) from None
     current = policy_context(db, organization_id)
     if any(context.get(key) != value for key, value in current.items()):
         raise DataPolicyError('SOURCE_CONTEXT_CHANGED', 'Ұйымның дерек көзі өзгерген. Қайта есептеңіз.', 409)
     if current['source'] and context.get('branch_id') != current['source']['branch_id']:
         raise DataPolicyError('SOURCE_BRANCH_MISMATCH', 'Дерек көзінің бөлімшесі сәйкес емес.', 409)
+    if context.get('version') == 'execution-v2':
+        dependency = context.get('finalization')
+        if (current['data_origin'] != 'REAL' or context.get('date_policy') != 'explicit_service_day'
+                or not isinstance(dependency, dict) or dependency.get('business_date') != context.get('origin')):
+            raise DataPolicyError('EXECUTION_CONTEXT_INVALID', 'Есептің дерек контексті жарамсыз.', 409)
+        from .day_finalization import FinalizationError, validate_finalization_dependency
+        try:
+            validate_finalization_dependency(db, organization_id, context.get('branch_id'), context.get('finalization'),
+                as_of_utc=context.get('as_of_utc'))
+        except FinalizationError as exc:
+            raise DataPolicyError(exc.code, exc.message, exc.status) from None
+    elif current['data_origin'] == 'REAL':
+        from .day_finalization import current_finalization
+        # A historical v1 result cannot acquire a later human declaration retroactively.
+        if current_finalization(db, organization_id, context.get('branch_id'), context.get('origin')) is not None:
+            raise DataPolicyError('DAY_FINALIZATION_CHANGED', 'Күннің жабылуы өзгерген. Болжамды қайта есептеңіз.', 409)
 
 
 def workspace_context(db, organization_id, branch_id=None):
     context = policy_context(db, organization_id)
     source = context['source']
+    instant, today = business_clock(context)
     result = dict(version=1, mode={'SYNTHETIC': 'synthetic_fixed', 'REAL': 'real_business'}.get(context['data_origin'], 'unconfigured'),
                   data_origin=context['data_origin'], usage_mode=context['usage_mode'], timezone=context['timezone'],
                   currency=context['currency'], branch_id=branch_id, history_start=None, history_end=None,
                   forecast_origin=None, target_date=None, inventory_date=None, inventory_dates=[],
                   dates_editable=context['data_origin'] == 'REAL', operations_enabled=bool(context['data_origin']),
-                  business_date=business_clock(context)[1].isoformat() if context['data_origin'] == 'REAL' else None,
+                  business_date=today.isoformat() if context['data_origin'] == 'REAL' else None,
+                  max_forecast_origin=DEMO_ORIGIN if context['data_origin'] == 'SYNTHETIC' else (today - timedelta(days=1)).isoformat() if context['data_origin'] == 'REAL' else None,
+                  current_finalization=None, today_forecast_unavailable_reason=None,
                   source={key: value for key, value in source.items() if key != 'authorization_reference'} if source else None)
     if branch_id is None or context['data_origin'] is None:
         return result
@@ -132,6 +179,21 @@ def workspace_context(db, organization_id, branch_id=None):
         result.update(forecast_origin=DEMO_ORIGIN, target_date=DEMO_TARGET, inventory_date=DEMO_TARGET)
     else:
         closed = [day for day in days if day < result['business_date']]
+        from .day_finalization import (FinalizationError, current_finalization,
+                                      capture_finalization_dependency)
+        final = current_finalization(db, organization_id, branch_id, today.isoformat())
+        result['today_forecast_unavailable_reason'] = 'DAY_FINALIZATION_REQUIRED'
+        if final is not None:
+            try:
+                dependency = capture_finalization_dependency(db, organization_id, branch_id, today.isoformat(),
+                    expected_finalization_id=final['id'], as_of_utc=instant.astimezone(timezone.utc).isoformat())
+                result.update(max_forecast_origin=today.isoformat(), today_forecast_unavailable_reason=None,
+                              current_finalization={key: dependency[key] for key in
+                                  ('id', 'business_date', 'closure_version', 'mode', 'declared_at_utc')})
+                if today.isoformat() in days:
+                    closed.append(today.isoformat())
+            except FinalizationError as exc:
+                result['today_forecast_unavailable_reason'] = exc.code
         origin = closed[-1] if closed else None
         target = (date.fromisoformat(origin) + timedelta(days=1)).isoformat() if origin else None
         result.update(forecast_origin=origin, target_date=target,

@@ -62,7 +62,7 @@ def validate_calculation_context(context: dict, branch_id: str, *,
     Unknown synthetic timezone is retained for migrated demo organizations.
     """
     try:
-        if (not isinstance(context, dict) or context.get('version') != 'execution-v1'
+        if (not isinstance(context, dict) or context.get('version') not in {'execution-v1', 'execution-v2'}
                 or not isinstance(context.get('organization_id'), str) or not context['organization_id']
                 or context.get('branch_id') != branch_id or context.get('horizon_days') != 1
                 or isinstance(context.get('horizon_days'), bool) or context.get('currency') != 'KZT'):
@@ -82,7 +82,8 @@ def validate_calculation_context(context: dict, branch_id: str, *,
             raise ValueError()
         source_origin = context.get('data_origin')
         if source_origin == 'SYNTHETIC':
-            if (context.get('data_policy') != 'synthetic_only'
+            if (context.get('version') != 'execution-v1' or context.get('finalization') is not None
+                    or context.get('data_policy') != 'synthetic_only'
                     or context.get('date_policy') != 'synthetic_fixed'
                     or context.get('usage_mode') != 'DEMO' or context.get('source') is not None
                     or context.get('historical') is not False
@@ -90,12 +91,37 @@ def validate_calculation_context(context: dict, branch_id: str, *,
                 raise ValueError()
         elif source_origin == 'REAL':
             source = context.get('source')
+            explicit = context.get('version') == 'execution-v2'
             if (context.get('data_policy') != 'real_only'
-                    or context.get('date_policy') != 'explicit_closed_day'
+                    or context.get('date_policy') != ('explicit_service_day' if explicit else 'explicit_closed_day')
                     or context.get('usage_mode') not in {'PILOT', 'TEST'}
                     or not isinstance(source, dict) or source.get('branch_id') != branch_id
-                    or not context.get('timezone') or origin_day >= as_of
+                    or not context.get('timezone') or (origin_day > as_of if explicit else origin_day >= as_of)
                     or context.get('historical') is not (target < as_of)):
+                raise ValueError()
+            if explicit:
+                evidence = context.get('finalization')
+                if (not isinstance(evidence, dict) or evidence.get('version') != 'service-day-v1'
+                        or evidence.get('organization_id') != context['organization_id']
+                        or evidence.get('branch_id') != branch_id or evidence.get('business_date') != context['origin']
+                        or evidence.get('timezone') != context['timezone']
+                        or not isinstance(evidence.get('id'), str) or not evidence['id']
+                        or type(evidence.get('closure_version')) is not int or evidence['closure_version'] < 1
+                        or evidence.get('mode') not in {'service_end_declared', 'calendar_elapsed'}):
+                    raise ValueError()
+                declared = datetime.fromisoformat(evidence['declared_at_utc'].replace('Z', '+00:00'))
+                if (declared.tzinfo is None or declared.utcoffset() != timedelta(0) or declared > captured
+                        or (origin_day == as_of and evidence['mode'] != 'service_end_declared')):
+                    raise ValueError()
+                for field in ('sales_sha256', 'closure_sha256'):
+                    value = evidence.get(field)
+                    if not isinstance(value, str) or len(value) != 64 or any(c not in '0123456789abcdef' for c in value):
+                        raise ValueError()
+                source_context = evidence.get('source_context')
+                if not isinstance(source_context, dict) or any(source_context.get(key) != context.get(key)
+                        for key in ('data_policy', 'data_origin', 'usage_mode', 'timezone', 'currency', 'source')):
+                    raise ValueError()
+            elif context.get('finalization') is not None:
                 raise ValueError()
         else:
             raise ValueError()
@@ -542,6 +568,9 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
     if execution_context is not None:
         validate_calculation_context(execution_context, branch_id, origin=origin)
         _validate_context_rows(execution_context, sales, branch_id=branch_id)
+        if execution_context.get('version') == 'execution-v2':
+            from .day_finalization import validate_finalization_snapshot
+            validate_finalization_snapshot(execution_context['finalization'], sales)
         if factors is not None:
             _validate_context_rows(execution_context, factors, branch_id=branch_id)
     origin_day = _date(origin, "origin")

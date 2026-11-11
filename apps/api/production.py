@@ -80,9 +80,16 @@ def production_view(db, row, cache=None):
 
 def public_document(document):
     result = deepcopy(document)
-    source = result.get('execution_context', {}).get('source')
-    if isinstance(source, dict):
-        source.pop('authorization_reference', None)
+    context = result.get('execution_context')
+    if isinstance(context, dict):
+        source = context.get('source')
+        if isinstance(source, dict):
+            source.pop('authorization_reference', None)
+        finalization = context.get('finalization')
+        source_context = finalization.get('source_context') if isinstance(finalization, dict) else None
+        source = source_context.get('source') if isinstance(source_context, dict) else None
+        if isinstance(source, dict):
+            source.pop('authorization_reference', None)
     return result
 
 

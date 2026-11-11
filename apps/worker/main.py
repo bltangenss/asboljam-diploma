@@ -1,6 +1,7 @@
 """Durable database job worker. Run separately: python -m apps.worker.main."""
 import argparse
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import signal
 import sqlite3
 import threading
@@ -133,12 +134,35 @@ def access_error(db, job, actor):
             return 'JOB_INPUT_INVALID'
         if context.get('organization_id') != job.organization_id or context.get('branch_id') != job.branch_id:
             return 'JOB_SCOPE_INVALID'
+        try:
+            captured = datetime.fromisoformat(context['as_of_utc'].replace('Z', '+00:00'))
+            created = datetime.fromisoformat(job.created_at.replace('Z', '+00:00'))
+            if captured > created or captured > datetime.now(timezone.utc):
+                return 'JOB_INPUT_INVALID'
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return 'JOB_INPUT_INVALID'
         from apps.api.data_policy import DataPolicyError, validate_execution_context
         try:
             validate_execution_context(db, job.organization_id, context)
         except DataPolicyError:
             return 'JOB_ACCESS_REVOKED'
         expected_origin = context.get('data_origin')
+        lineage = job.snapshot.get('input_lineage')
+        if expected_origin == 'REAL' and (lineage is not None or context.get('version') == 'execution-v2'):
+            from apps.api.lineage import service_day_freshness
+            if service_day_freshness(db, job.organization_id, lineage) != 'unchanged':
+                return 'JOB_ACCESS_REVOKED'
+            if context.get('version') == 'execution-v2':
+                from apps.api.lineage import input_freshness
+                if input_freshness(db, job.organization_id, lineage) != 'unchanged':
+                    return 'JOB_INPUT_INVALID'
+            from apps.api.day_finalization import FinalizationError, validate_finalization_dependency
+            try:
+                for dependency in lineage.get('day_finalizations', []):
+                    validate_finalization_dependency(db, job.organization_id, job.branch_id, dependency,
+                        as_of_utc=context.get('as_of_utc'))
+            except (FinalizationError, TypeError, ValueError):
+                return 'JOB_INPUT_INVALID'
     branch = db.scalar(select(Record).where(
         Record.organization_id == job.organization_id, Record.kind == 'branches',
         Record.branch_id == job.branch_id).limit(1))
@@ -192,6 +216,36 @@ def snapshot_error(job):
             return 'JOB_INPUT_INVALID'
         if lineage.get('organization_id')!=job.organization_id:
             return 'JOB_SCOPE_INVALID'
+    if context is not None and context.get('version') == 'execution-v2':
+        if (not isinstance(lineage, dict) or lineage.get('day_finalization') != context['finalization']
+                or not isinstance(lineage.get('day_finalizations'), list)
+                or context['finalization'] not in lineage.get('day_finalizations', [])):
+            return 'JOB_INPUT_INVALID'
+        if job.kind == 'forecast':
+            from apps.api.importing import natural_key
+            from apps.api.lineage import row_digest
+            try:
+                expected = {entry['natural_key']: entry['row_sha256'] for entry in lineage['records']
+                            if entry['kind'] == 'daily_sales'}
+                actual = {natural_key('daily_sales', row): row_digest(row) for row in job.snapshot['sales']}
+                if actual != expected or len(actual) != len(job.snapshot['sales']):
+                    return 'JOB_INPUT_INVALID'
+            except (KeyError, TypeError, ValueError):
+                return 'JOB_INPUT_INVALID'
+    if isinstance(lineage, dict) and 'day_finalizations' in lineage:
+        dependencies = lineage['day_finalizations']
+        if not isinstance(dependencies, list):
+            return 'JOB_INPUT_INVALID'
+        if job.kind == 'forecast':
+            from apps.api.day_finalization import FinalizationError, validate_finalization_snapshot
+            try:
+                for dependency in dependencies:
+                    if (not isinstance(dependency, dict) or dependency.get('organization_id') != job.organization_id
+                            or dependency.get('branch_id') != job.branch_id):
+                        return 'JOB_SCOPE_INVALID'
+                    validate_finalization_snapshot(dependency, job.snapshot.get('sales'))
+            except (FinalizationError, TypeError, ValueError, AttributeError):
+                return 'JOB_INPUT_INVALID'
     kinds = ('sales', 'meals') if job.kind == 'forecast' else (
         'ingredients', 'recipes', 'inventory_lots', 'supplier_offers', 'suppliers')
     for kind in kinds:

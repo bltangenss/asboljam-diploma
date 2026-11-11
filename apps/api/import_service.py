@@ -98,7 +98,7 @@ def _classify(rows, kind, mode, existing, versions):
 
 
 def preview_import(db, user, *, kind, csv_text, mode='append', reason=None,
-                   corrects_batch_id=None, source=None):
+                   corrects_batch_id=None, source=None, _day_close_permit=None):
     if not kind_allowed(user, kind, write=True):
         raise ImportProblem('FORBIDDEN', 'Бұл импортқа рұқсат жоқ.', 403)
     if mode not in {'append', 'correction'}:
@@ -124,6 +124,16 @@ def preview_import(db, user, *, kind, csv_text, mode='append', reason=None,
         raise ImportProblem('SOURCE_PROFILE_MISMATCH', 'Ұйымға тіркелген дерек көзі мен нұсқасын таңдаңыз.')
     report = {}
     rows, errors = parse_csv(kind, csv_text, report, expected_origin=context['data_origin'])
+    permit_metadata = None
+    if _day_close_permit is not None:
+        from .day_finalization import FinalizationError, validate_day_close_import_permit
+        try:
+            permit_metadata = validate_day_close_import_permit(db, user, _day_close_permit,
+                kind=kind, rows=rows, mode=mode, source=source)
+        except FinalizationError as exc:
+            raise ImportProblem(exc.code, exc.message, exc.status) from exc
+    elif 'day_finalization_permit' in source:
+        raise ImportProblem('DAY_IMPORT_PERMIT_INVALID', 'Күнді жабу рұқсаты жарамсыз.', 409)
     try:
         ensure_rows(context, rows)
     except DataPolicyError as exc:
@@ -131,7 +141,8 @@ def preview_import(db, user, *, kind, csv_text, mode='append', reason=None,
     if context['data_origin'] == 'REAL':
         today = business_clock(context)[1].isoformat()
         for index, row in enumerate(rows, 2):
-            if kind == 'daily_sales' and row['date'] >= today or kind == 'inventory_lots' and row['snapshot_date'] > today:
+            if (kind == 'daily_sales' and row['date'] >= today and permit_metadata is None
+                    or kind == 'inventory_lots' and row['snapshot_date'] > today):
                 errors.append({'row_number': index, 'field': 'date', 'code': 'BUSINESS_DATE_NOT_CLOSED',
                                'message': 'Сатылым тек аяқталған күнге, ал қор кесіндісі бүгінге не өткен күнге тиесілі болуы керек.'})
     validation_report = dict(rows_checked=0, complete=False,
@@ -166,6 +177,8 @@ def preview_import(db, user, *, kind, csv_text, mode='append', reason=None,
         'data_origin': context['data_origin'], 'usage_mode': context['usage_mode'],
         'source_contract': context['source'], 'provenance': 'received_csv_text',
         'hash_version': 'canonical-v1', 'original_hash_verified': False}
+    if permit_metadata is not None:
+        metadata['day_finalization_permit'] = permit_metadata
     days = sorted({r.get('date', r.get('snapshot_date')) for r in rows if r.get('date', r.get('snapshot_date'))})
     summary = {**report, 'counts': {**counts, 'rows_seen': report['rows_seen'],
         'rows_checked': report['rows_checked'], 'parsed': len(rows)},
@@ -240,7 +253,7 @@ def list_batches(db, user, limit=50, cursor=0):
     return {'items': items, 'total': total, 'next_cursor': str(cursor + limit) if cursor + limit < total else None}
 
 
-def commit_import(db, user, batch_id, idempotency_key=None):
+def commit_import(db, user, batch_id, idempotency_key=None, *, _day_close_permit=None):
     batch, evidence = get_batch(db, user, batch_id)
     if batch.actor_id != user.id:
         raise ImportProblem('NOT_FOUND', 'Импорт табылмады.', 404)
@@ -270,6 +283,21 @@ def commit_import(db, user, batch_id, idempotency_key=None):
     else:
         if batch.status != 'preview' or batch.errors:
             raise ImportProblem('IMPORT_INVALID', 'Қателері бар импорт қабылданбайды.')
+        internal = evidence.source.get('day_finalization_permit')
+        if internal is not None or _day_close_permit is not None:
+            from .day_finalization import FinalizationError, validate_day_close_import_permit
+            try:
+                current_permit = validate_day_close_import_permit(db, user, _day_close_permit,
+                    kind=batch.kind, rows=batch.rows, mode=evidence.mode, source=evidence.source)
+                if internal != current_permit:
+                    raise FinalizationError('DAY_IMPORT_PERMIT_INVALID', 'Күнді жабу рұқсаты жарамсыз.')
+            except FinalizationError as exc:
+                raise ImportProblem(exc.code, exc.message, exc.status) from exc
+        elif context['data_origin'] == 'REAL':
+            today = business_clock(context)[1].isoformat()
+            if any(batch.kind == 'daily_sales' and row['date'] >= today
+                   or batch.kind == 'inventory_lots' and row['snapshot_date'] > today for row in batch.rows):
+                raise ImportProblem('BUSINESS_DATE_NOT_CLOSED', 'Тек аяқталған күннің сатылымын импорттаңыз.', 409)
         errors = validate_rows(db, user.organization_id, batch.kind, batch.rows,
             user.branch_ids if batch.kind != 'branches' else None, allow_existing=True)
         if errors:
@@ -284,6 +312,7 @@ def commit_import(db, user, batch_id, idempotency_key=None):
             raise ImportProblem('STALE_IMPORT', 'Деректер өзгерді. Түзетуді қайта тексеріңіз.', 409)
         if conflicts:
             raise ImportProblem('DUPLICATE_CONFLICT', 'Сақталған мәндер басқа. Импортты қайта тексеріңіз.', 409)
+        changed_sales_days = set()
         for row in batch.rows:
             natural = natural_key(batch.kind, row)
             record = existing.get(natural)
@@ -291,6 +320,8 @@ def commit_import(db, user, batch_id, idempotency_key=None):
             digest = row_digest(row)
             if record and row_digest(record.data) == digest:
                 continue
+            if batch.kind == 'daily_sales':
+                changed_sales_days.add((row['branch_id'], row['date']))
             if record is None:
                 record = Record(organization_id=user.organization_id, kind=batch.kind,
                     natural_key=natural, branch_id=row.get('branch_id'), data=row)
@@ -303,6 +334,11 @@ def commit_import(db, user, batch_id, idempotency_key=None):
                 before_data=before, after_data=deepcopy(row),
                 before_sha256=row_digest(before) if before is not None else None,
                 after_sha256=digest, batch_id=batch.id, actor_id=user.id, reason=evidence.reason))
+        if changed_sales_days:
+            from .day_finalization import revoke_finalization
+            for branch, day in sorted(changed_sales_days):
+                revoke_finalization(db, user.organization_id, branch, day, actor_id=user.id,
+                    reason=evidence.reason or 'Sales collection changed through import')
         if batch.kind == 'branches':
             user.branch_ids = sorted(set(user.branch_ids) | {r['branch_id'] for r in batch.rows})
         batch.status = 'committed'; evidence.committed_at = now()

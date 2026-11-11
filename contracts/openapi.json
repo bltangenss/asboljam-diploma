@@ -1448,6 +1448,138 @@
         }
       }
     },
+    "/api/v1/imports/pos/inspect": {
+      "post": {
+        "summary": "Inspect",
+        "operationId": "inspect_api_v1_imports_pos_inspect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/pos/preview": {
+      "post": {
+        "summary": "Preview",
+        "operationId": "preview_api_v1_imports_pos_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/expiry-actions": {
+      "get": {
+        "summary": "Read Expiry Actions",
+        "operationId": "read_expiry_actions_api_v1_expiry_actions_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "snapshot_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Snapshot Date"
+            }
+          },
+          {
+            "name": "window_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 14,
+              "minimum": 0,
+              "default": 2,
+              "title": "Window Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/working-plan": {
       "get": {
         "summary": "Get Working Plan",
@@ -4691,6 +4823,16 @@
               }
             ],
             "title": "Correction Reason"
+          },
+          "service_end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServiceEndDeclaration"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -4887,6 +5029,18 @@
             ],
             "title": "Origin"
           },
+          "expected_finalization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Finalization Id"
+          },
           "model": {
             "type": "string",
             "enum": [
@@ -5012,6 +5166,39 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ImportSource"
+      },
+      "InspectInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Branch Id"
+          },
+          "csv_text": {
+            "type": "string",
+            "maxLength": 20971520,
+            "title": "Csv Text"
+          },
+          "delimiter": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";",
+              "\t"
+            ],
+            "title": "Delimiter",
+            "default": ","
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "csv_text"
+        ],
+        "title": "InspectInput"
       },
       "KitchenEntry": {
         "properties": {
@@ -5413,6 +5600,146 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "PosMapping": {
+        "properties": {
+          "mapping_version": {
+            "type": "string",
+            "const": "1",
+            "title": "Mapping Version",
+            "default": "1"
+          },
+          "columns": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 10,
+            "title": "Columns"
+          },
+          "date_format": {
+            "type": "string",
+            "enum": [
+              "%Y-%m-%d",
+              "%d.%m.%Y",
+              "%d/%m/%Y"
+            ],
+            "title": "Date Format",
+            "default": "%Y-%m-%d"
+          },
+          "decimal_separator": {
+            "type": "string",
+            "enum": [
+              ".",
+              ","
+            ],
+            "title": "Decimal Separator",
+            "default": "."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "columns"
+        ],
+        "title": "PosMapping"
+      },
+      "PosSource": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+            "title": "Source Id"
+          },
+          "mapping_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+            "title": "Mapping Version"
+          },
+          "declared_original_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-fA-F0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Original Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "mapping_version"
+        ],
+        "title": "PosSource"
+      },
+      "PreviewInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Branch Id"
+          },
+          "csv_text": {
+            "type": "string",
+            "maxLength": 20971520,
+            "title": "Csv Text"
+          },
+          "delimiter": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";",
+              "\t"
+            ],
+            "title": "Delimiter",
+            "default": ","
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/PosMapping"
+          },
+          "declared_data_origin": {
+            "type": "string",
+            "enum": [
+              "REAL",
+              "SYNTHETIC"
+            ],
+            "title": "Declared Data Origin"
+          },
+          "declared_sales_unit": {
+            "type": "string",
+            "const": "portion",
+            "title": "Declared Sales Unit"
+          },
+          "declared_currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Declared Currency"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PosSource"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "csv_text",
+          "mapping",
+          "declared_data_origin",
+          "declared_sales_unit",
+          "declared_currency",
+          "source"
+        ],
+        "title": "PreviewInput"
       },
       "ProcurementInput": {
         "properties": {
@@ -6088,6 +6415,27 @@
           "scenario_date"
         ],
         "title": "RunResponse"
+      },
+      "ServiceEndDeclaration": {
+        "properties": {
+          "acknowledge_service_finished": {
+            "type": "boolean",
+            "title": "Acknowledge Service Finished"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "acknowledge_service_finished",
+          "reason"
+        ],
+        "title": "ServiceEndDeclaration"
       },
       "SettingsResponse": {
         "properties": {

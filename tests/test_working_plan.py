@@ -53,7 +53,7 @@ class WorkingPlanTests(unittest.TestCase):
         self.assertEqual(latest['version'], 2)
         self.assertEqual(latest['selection']['production_plan_id'], second['id'])
         self.assertEqual(latest['history'][1], selected)
-        self.assertEqual(self.view(client).json(), latest)
+        self.assertEqual(self.view(client).json(), {**latest, 'selection_freshness': 'unchanged'})
         self.assertEqual(self.view(client, target_date='2025-12-31').json()['version'], 0)
         self.assertEqual(client.get('/api/v1/production-plans/' + first['id']).json(), first)
         self.assertEqual(client.get('/api/v1/forecasts/' + forecast).json(), forecast_before)
@@ -88,6 +88,10 @@ class WorkingPlanTests(unittest.TestCase):
         replay = self.choose(client, first, key=key)
         self.assertEqual(replay.status_code, 201, replay.text)
         self.assertEqual(replay.json(), original)
+        current_view = self.view(client).json()
+        self.assertEqual(current_view['selection_freshness'], 'changed')
+        self.assertEqual(current_view['history'][1], original['selection'])
+        self.assertNotIn('selection_freshness', replay.json())
         conflict = self.choose(client, second, key=key)
         self.assertEqual((conflict.status_code, conflict.json()['detail']['code']), (409, 'IDEMPOTENCY_CONFLICT'))
         self.assertEqual(self.counts(), (2, 2, 0, 0))
@@ -113,6 +117,22 @@ class WorkingPlanTests(unittest.TestCase):
         unknown = self.choose(client, current, expected=1)
         self.assertEqual(unknown.json()['detail']['code'], 'INPUTS_UNVERIFIED')
         self.assertEqual(self.counts(), (1, 1, 0, 0))
+
+    def test_selected_read_reports_unknown_missing_evidence_without_mutating_receipt(self):
+        client = self.client(); forecast = self.compute_forecast(client); saved = self.save(client, forecast)
+        key = uuid.uuid4().hex
+        receipt = self.choose(client, saved, key=key).json()
+        self.assertEqual(self.view(client).json()['selection_freshness'], 'unchanged')
+        counts = self.counts()
+        with self.factory() as db:
+            db.get(ProductionPlan, saved['id']).input_lineage = {}
+            db.commit()
+        result = self.view(client).json()
+        self.assertEqual(result['selection_freshness'], 'unknown')
+        self.assertEqual(result['selection'], receipt['selection'])
+        self.assertEqual(result['history'], receipt['history'])
+        self.assertEqual(self.choose(client, saved, key=key).json(), receipt)
+        self.assertEqual(self.counts(), counts)
 
     def test_roles_branch_organization_and_replay_check_current_permissions(self):
         client = self.client(); forecast = self.compute_forecast(client); saved = self.save(client, forecast)

@@ -25,6 +25,8 @@ from .db import DayClosure, Idempotency, ProductionPlan, Record, User, now
 from .import_service import ImportProblem, commit_import, preview_import
 from .importing import SCHEMAS, parse_csv, rows_for
 from .lineage import row_digest
+from .day_finalization import (FinalizationError, current_finalization, finish_finalization,
+                               make_day_close_import_permit, prepare_finalization, revoke_finalization)
 
 TIME = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 SALE_FIELDS = ('units_sold', 'available_portions', 'stockout_flag', 'promo', 'price_kzt')
@@ -77,11 +79,17 @@ class DraftInput(_Strict):
     lines: list[Line] = Field(default_factory=list, max_length=1000)
 
 
+class ServiceEndDeclaration(_Strict):
+    acknowledge_service_finished: bool = Field(strict=True)
+    reason: str = Field(min_length=3, max_length=1000)
+
+
 class CloseInput(_Strict):
     branch_id: str = Field(min_length=1, max_length=64)
     business_date: date
     expected_version: int = Field(ge=1)
     correction_reason: str | None = Field(default=None, max_length=1000)
+    service_end: ServiceEndDeclaration | None = None
 
 
 class ReopenInput(_Strict):
@@ -109,7 +117,8 @@ def day_policy(db, organization_id, closed=frozenset()):
     if context['data_origin'] == 'REAL':
         today = business_clock(context)[1]
         yesterday = today - timedelta(days=1)
-        # A REAL day is recorded once it has ended, as with any sales import.
+        # Calendar closure remains yesterday. Today's separate service-end
+        # declaration is checked at close and does not relax public CSV imports.
         return {'data_origin': 'REAL', 'editable_until': today, 'closable_until': yesterday,
                 'default': yesterday if yesterday.isoformat() not in closed else today}
     raise DayCloseError('TENANT_DATA_POLICY_REQUIRED', 'Деректер режимі қолжетімсіз.', 403)
@@ -286,7 +295,7 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
     def check_day(policy, day, *, closing=False):
         if day > policy['editable_until']:
             raise DayCloseError('BUSINESS_DATE_IN_FUTURE', 'Бұл күн әлі келген жоқ.', 422)
-        if closing and day > policy['closable_until']:
+        if closing and day > policy['closable_until'] and policy['data_origin'] != 'REAL':
             raise DayCloseError('BUSINESS_DATE_NOT_CLOSED', 'Күн аяқталғаннан кейін ғана жабылады. Әзірге жоба ретінде сақтаңыз.', 409)
 
     def view(db, user, branch_id, day, policy):
@@ -310,8 +319,15 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
                           # Reference only: never copied into today's facts.
                           'reference': {'previous_day_units_sold': previous[meal_id].data.get('units_sold') if meal_id in previous else None,
                                         'planned_portions': planned.get(meal_id)}})
+        finalization = current_finalization(db, user.organization_id, branch_id, text) if policy['data_origin'] == 'REAL' else None
+        if finalization:
+            # Keep the operator's source authorization reference internal.
+            finalization['source_context']['source'].pop('authorization_reference', None)
         return {'branch_id': branch_id, 'business_date': text, 'default_date': policy['default'].isoformat(),
-                'data_origin': policy['data_origin'], 'closable': day <= policy['closable_until'],
+                'data_origin': policy['data_origin'], 'closable': day <= policy['editable_until'],
+                'supports_finalization': policy['data_origin'] == 'REAL',
+                'service_end_required': policy['data_origin'] == 'REAL' and day > policy['closable_until'],
+                'finalization': finalization,
                 'status': closure.status if closure else 'none', 'version': closure.version if closure else 0,
                 'is_open': closure.is_open if closure else None, 'meals': meals,
                 'completeness': completeness(closure, menu), 'production_plan_id': plan.id if plan else None,
@@ -384,7 +400,10 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
         reason = data.correction_reason.strip() if data.correction_reason else None
         if reason is not None and len(reason) < 3:
             fail('CORRECTION_REASON_REQUIRED', 'Түзету себебі кемінде 3 таңба болуы керек.', 422)
-        digest = _digest({'action': 'close', **data.model_dump(mode='json')})
+        close_payload = data.model_dump(mode='json')
+        if close_payload['service_end'] is None:
+            del close_payload['service_end']  # Preserve pre-extension close request hashes.
+        digest = _digest({'action': 'close', **close_payload})
         replay = receipt(db, user, idempotency_key, digest)
         if replay is not None:
             return replay
@@ -408,6 +427,12 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
             parsed, errors = parse_csv('daily_sales', csv_text(rows), expected_origin=policy['data_origin'])
             if errors:
                 raise DayCloseError('DAY_ROWS_INVALID', 'Сатылым жолдары тексеруден өтпеді.', 422, errors[:50])
+            prepared = None
+            if policy['data_origin'] == 'REAL':
+                prepared = prepare_finalization(db, user, closure, canonical_rows=parsed,
+                    service_end=data.service_end.model_dump() if data.service_end is not None else None)
+            elif data.service_end is not None:
+                raise DayCloseError('SERVICE_END_INVALID', 'Бұл растау тек REAL режиміне арналған.', 422)
             recorded = _sales_on(db, user.organization_id, data.branch_id, day)
             fresh = [row for row in parsed if row['meal_id'] not in recorded]
             changed = [row for row in parsed if row['meal_id'] in recorded and row_digest(recorded[row['meal_id']].data) != row_digest(row)]
@@ -429,11 +454,13 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
             for mode, part in (('append', fresh), ('correction', changed)):
                 if not part:
                     continue
+                permit = make_day_close_import_permit(prepared, mode=mode, canonical_rows=part) if prepared else None
                 preview = preview_import(db, user, kind='daily_sales', csv_text=csv_text(part), mode=mode,
-                                         reason=reason if mode == 'correction' else None, source=source)
+                                         reason=reason if mode == 'correction' else None, source=source, _day_close_permit=permit)
                 if preview['errors']:
                     raise DayCloseError('DAY_ROWS_INVALID', 'Сатылым жолдары тексеруден өтпеді.', 422, preview['errors'][:50])
-                commit_import(db, user, preview['id'], 'day-close:' + hashlib.sha256((idempotency_key + mode).encode()).hexdigest()[:48])
+                commit_import(db, user, preview['id'], 'day-close:' + hashlib.sha256((idempotency_key + mode).encode()).hexdigest()[:48],
+                              _day_close_permit=permit)
                 batches.append(preview['id'])
             moved = db.execute(update(DayClosure).where(
                 DayClosure.organization_id == key[0], DayClosure.branch_id == key[1], DayClosure.business_date == key[2],
@@ -442,6 +469,8 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
                 updated_by=user.id, updated_at=now(), batch_ids=batches, reason=reason)).rowcount
             if not moved:
                 raise DayCloseError('STALE_VERSION', 'Жоба өзгерген. Жаңартып, қайта тексеріңіз.', 409)
+            if prepared:
+                finish_finalization(db, user, prepared)
             audit(db, user, 'day_close.closed', f'{data.branch_id}:{day}', data.branch_id,
                   {'business_date': day, 'version': data.expected_version + 1, 'is_open': closure.is_open, **counts,
                    'not_offered': state['counts']['not_offered'], 'batch_ids': batches, 'reason': reason,
@@ -458,7 +487,7 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
                                payload_hash=digest, response=result))
             db.commit()
             return result
-        except DayCloseError as exc:
+        except (DayCloseError, FinalizationError) as exc:
             db.rollback()
             problem(exc)
         except ImportProblem as exc:
@@ -497,6 +526,7 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
         if not moved:
             db.rollback()
             fail('STALE_VERSION', 'Күн өзгерген немесе жабылмаған. Жаңартып көріңіз.', 409)
+        revoke_finalization(db, user.organization_id, data.branch_id, day, actor_id=user.id, reason=reason)
         audit(db, user, 'day_close.reopened', f'{data.branch_id}:{day}', data.branch_id,
               {'business_date': day, 'version': data.expected_version + 1, 'reason': reason})
         db.flush();db.expire_all()

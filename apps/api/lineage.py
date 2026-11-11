@@ -53,7 +53,7 @@ def row_digest(data):
 
 
 # Selection facts of one stored row; the full JSON object is not retained.
-_Row = namedtuple('_Row', 'kind branch_id date snapshot_date')
+_Row = namedtuple('_Row', 'kind branch_id date snapshot_date data_origin')
 
 
 @lru_cache(maxsize=65536)
@@ -66,7 +66,7 @@ def _stored_row_facts(text):
     data = json.loads(text)
     if not isinstance(data, dict):
         raise ValueError('A canonical operational row must be an object')
-    return row_digest(data), data.get('date', ''), data.get('snapshot_date')
+    return row_digest(data), data.get('date', ''), data.get('snapshot_date'), data.get('data_origin')
 
 
 def _selector_state(db, organization_id, selector):
@@ -92,9 +92,9 @@ def _selector_state(db, organization_id, selector):
             RecordRevision.revision == latest)).where(and_(*clause)))
     result = {}
     for record_id, kind, key, branch_id, text, revision, batch_id in rows:
-        digest, row_date, snapshot_date = _stored_row_facts(text)
+        digest, row_date, snapshot_date, data_origin = _stored_row_facts(text)
         result[(kind, key)] = {
-            'row': _Row(kind, branch_id, row_date, snapshot_date),
+            'row': _Row(kind, branch_id, row_date, snapshot_date, data_origin),
             'entry': {'kind': kind, 'natural_key': key,
                       'branch_id': branch_id, 'row_sha256': digest,
                       'record_id': record_id,
@@ -136,7 +136,7 @@ def _selected(row, selector):
     return True
 
 
-def capture_lineage(db, organization_id, collections, *, inherited=None, stock_dependencies=None):
+def capture_lineage(db, organization_id, collections, *, inherited=None, stock_dependencies=None, day_finalization=None):
     """collections contain kind/rows and the same selection filters as the snapshot.
 
     inherited is an earlier forecast lineage. A missing legacy forecast lineage
@@ -153,6 +153,9 @@ def capture_lineage(db, organization_id, collections, *, inherited=None, stock_d
             result['complete'] = inherited.get('complete') is True
             result['records'] = deepcopy(inherited.get('records', []))
             result['selectors'] = deepcopy(inherited.get('selectors', []))
+            for field in ('day_finalization', 'day_finalizations'):
+                if field in inherited:
+                    result[field] = deepcopy(inherited[field])
     for collection in collections:
         kind = collection['kind']
         selector = {key: collection[key] for key in ('kind', 'branch_id', 'date_lte', 'snapshot_date') if key in collection}
@@ -169,7 +172,68 @@ def capture_lineage(db, organization_id, collections, *, inherited=None, stock_d
     result['records'].sort(key=lambda entry: (entry['kind'], entry['natural_key']))
     if stock_dependencies is not None:
         result['stock_dependencies'] = deepcopy(stock_dependencies)
+    real_days = {(str(row['branch_id']), row['date']) for collection in collections
+                 if collection['kind'] == 'daily_sales' for row in collection['rows']
+                 if row.get('data_origin') == 'REAL'}
+    if real_days:
+        from .day_finalization import (FinalizationError, current_finalizations,
+                                      capture_finalization_dependency)
+        from .data_policy import DataPolicyError
+        captured = {(item['branch_id'], item['business_date']): item
+                    for item in result.get('day_finalizations', [])}
+        try:
+            for (branch, day), evidence in current_finalizations(db, organization_id, real_days).items():
+                captured[(branch, day)] = capture_finalization_dependency(db, organization_id, branch, day,
+                    expected_finalization_id=evidence['id'])
+        except FinalizationError as exc:
+            raise DataPolicyError(exc.code, exc.message, exc.status) from None
+        result['day_finalizations'] = [deepcopy(captured[key]) for key in sorted(captured)]
+    if day_finalization is not None:
+        if day_finalization not in result.get('day_finalizations', []):
+            from .data_policy import DataPolicyError
+            raise DataPolicyError('DAY_FINALIZATION_CHANGED', 'Жабылған күннің деректері өзгерді.', 409)
+        result['day_finalization'] = deepcopy(day_finalization)
     return result
+
+
+def service_day_freshness(db, organization_id, lineage, *, state=None):
+    """Check finality of every finalized REAL day read by the calculation.
+
+    Closing or reopening an earlier training day is relevant even when the origin
+    itself is a different day. Historical lineage that did not know a subsequently
+    introduced declaration cannot silently acquire it retroactively.
+    """
+    from .day_finalization import current_finalizations, finalization_freshness
+    if not isinstance(lineage, dict) or lineage.get('organization_id') != organization_id:
+        return 'unknown'
+    try:
+        if state is None:
+            state = _state(db, organization_id, lineage['selectors'])
+        scoped = {(item['row'].branch_id, item['row'].date) for (kind, _), item in state.items()
+                  if kind == 'daily_sales' and item['row'].data_origin == 'REAL'}
+        captured = lineage.get('day_finalizations', [])
+        if not isinstance(captured, list):
+            return 'unknown'
+        expected = {}
+        for dependency in captured:
+            key = (dependency['branch_id'], dependency['business_date'])
+            if key in expected or key not in scoped:
+                return 'unknown'
+            expected[key] = dependency
+        if 'day_finalization' in lineage and lineage['day_finalization'] not in captured:
+            return 'unknown'
+        current = current_finalizations(db, organization_id, scoped) if scoped else {}
+        if set(current) != set(expected):
+            return 'changed'
+        for key, dependency in expected.items():
+            if current[key]['id'] != dependency['id']:
+                return 'changed'
+            freshness = finalization_freshness(db, organization_id, dependency)
+            if freshness != 'unchanged':
+                return freshness
+        return 'unchanged'
+    except (KeyError, TypeError, ValueError):
+        return 'unknown'
 
 
 def input_freshness(db, organization_id, lineage, *, state_cache=None):
@@ -211,6 +275,9 @@ def input_freshness(db, organization_id, lineage, *, state_cache=None):
                 return 'changed'
     except (KeyError, TypeError, ValueError):
         return 'unknown'
+    finality = service_day_freshness(db, organization_id, lineage, state=state)
+    if finality != 'unchanged':
+        return finality
     from .stock_dependencies import dependency_freshness, legacy_dependencies_present
     if 'stock_dependencies' in lineage:
         return dependency_freshness(db, organization_id, lineage['stock_dependencies'])
