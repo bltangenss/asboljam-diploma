@@ -1,0 +1,43 @@
+.kitchen-loss-print-action{margin:16px 0}
+.kitchen-loss-print-action>.button{max-width:100%;white-space:normal;text-align:left;line-height:1.5}
+.kitchen-loss-print-prepared{margin-top:10px;color:var(--muted);font-size:13px;line-height:1.6}
+.kitchen-loss-print-prepared p{margin:0 0 6px}
+.kitchen-loss-print-root{display:none}
+@media print{
+ @page kitchen-loss-sheet{size:A4 landscape;margin:13mm 12mm 15mm}
+ html:has(body.kitchen-loss-print-active),body.kitchen-loss-print-active{margin:0!important;padding:0!important;height:auto!important;min-height:0!important;overflow:visible!important;background:white!important}
+ body.kitchen-loss-print-active>*:not(.kitchen-loss-print-root){display:none!important}
+ body.kitchen-loss-print-active>.kitchen-loss-print-root{display:block!important;page:kitchen-loss-sheet;width:auto;max-width:none;margin:0;padding:0;background:white;color:#181818;font:10pt/1.4 Arial,sans-serif;overflow:visible}
+ .kitchen-loss-print-root *{box-sizing:border-box;box-shadow:none!important;text-shadow:none!important;color:inherit;background:transparent}
+ .kitchen-loss-print-heading{border-bottom:2px solid #222;margin-bottom:4mm;padding-bottom:3mm;break-inside:avoid}
+ .kitchen-loss-print-heading>span{font-size:14pt;font-weight:700}
+ .kitchen-loss-print-heading h1{font-size:21pt;line-height:1.2;margin:2mm 0;overflow-wrap:anywhere}
+ .kitchen-loss-print-heading p{margin:0;font-size:10pt}
+ .kitchen-loss-print-meta{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5mm;margin:0 0 4mm}
+ .kitchen-loss-print-meta>div{min-width:0;break-inside:avoid}
+ .kitchen-loss-print-meta dt{font-size:9pt}
+ .kitchen-loss-print-meta dd{font-weight:700;margin:1mm 0 0;overflow-wrap:anywhere}
+ .kitchen-loss-print-root section{margin:0 0 4mm;overflow:visible}
+ .kitchen-loss-print-root h2{font-size:12pt;line-height:1.3;margin:0 0 2mm;break-after:avoid}
+ .kitchen-loss-print-root p{margin:0 0 2mm;orphans:3;widows:3}
+ .kitchen-loss-print-notices{border:1px solid #666;padding:3mm;break-inside:avoid}
+ .kitchen-loss-print-coverage{break-inside:avoid}
+ .kitchen-loss-print-totals dl{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin:0 0 2mm}
+ .kitchen-loss-print-totals dl>div{border-top:1px solid #999;padding-top:2mm;break-inside:avoid}
+ .kitchen-loss-print-totals dt{font-size:9pt}
+ .kitchen-loss-print-totals dd{font-size:15pt;font-weight:700;margin:1mm 0 0;font-variant-numeric:tabular-nums}
+ .kitchen-loss-print-root table{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-size:9pt;overflow:visible}
+ .kitchen-loss-print-root thead{display:table-header-group}
+ .kitchen-loss-print-root th,.kitchen-loss-print-root td{border:1px solid #777;padding:2.5mm 2mm;vertical-align:top;overflow-wrap:anywhere}
+ .kitchen-loss-print-root tr{break-inside:avoid;page-break-inside:avoid}
+ .kitchen-loss-print-root thead th{text-align:right;font-size:8.5pt;font-weight:700}
+ .kitchen-loss-print-root thead th:first-child,.kitchen-loss-print-root tbody th{text-align:left}
+ .kitchen-loss-print-root td{text-align:right;font-variant-numeric:tabular-nums}
+ .kitchen-loss-print-reason-table th:first-child{width:60%}
+ .kitchen-loss-print-meal-table th:first-child{width:28%}
+ .kitchen-loss-print-meal-table tbody th{font-weight:400}
+ .kitchen-loss-print-meal-table tbody th>span,.kitchen-loss-print-meal-table small{display:block;font-size:8pt;line-height:1.35;margin-top:1mm}
+ .kitchen-loss-print-issues ul{margin:2mm 0;padding-left:5mm}
+ .kitchen-loss-print-issues li{break-inside:avoid;overflow-wrap:anywhere}
+ .kitchen-loss-print-footer{border-top:1px solid #777;margin-top:5mm;padding-top:3mm;font-size:8.5pt;break-inside:avoid}
+}

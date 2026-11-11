@@ -1,6 +1,7 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Printer} from 'lucide-react';
+import {BRAND} from './Logo';
 import {type Context,type Lang,type Row,date,name} from './shared';
 import './production-print.css';
 
@@ -71,7 +72,7 @@ function CookingSheet({snapshot}:{snapshot:PrintSnapshot}){
  const created=typeof plan.created_at==='string'&&Number.isFinite(Date.parse(plan.created_at))?new Date(plan.created_at).toLocaleString(lang==='kk'?'kk-KZ':'ru-RU',{timeZone})+' · '+timeZone:unknown+' · '+timeZone;
  const freshness=plan.input_freshness==='unchanged'?w('Бастапқы деректер өзгермеген.','Исходные данные не изменились.'):plan.input_freshness==='changed'?w('Бастапқы деректер өзгерген. Қолданар алдында жоспарды тексеріңіз.','Исходные данные изменились. Проверьте план перед использованием.'):w('Бастапқы деректердің өзектілігі белгісіз. Бұл баспа нұсқасы оларды қайта тексермейді.','Актуальность исходных данных неизвестна. Печатная копия не выполняет их повторную проверку.');
  return <article className="production-print-root" data-testid="production-print-sheet" aria-label={w('Дайындау жоспарының баспа нұсқасы','Печатный план приготовления')}>
-  <header className="production-print-heading"><span>AsBoljam</span><p>{w('Сақталған дайындау жоспары','Сохранённый план приготовления')}</p><h1>{plan.name||unknown}</h1></header>
+  <header className="production-print-heading"><span>{BRAND}</span><p>{w('Сақталған дайындау жоспары','Сохранённый план приготовления')}</p><h1>{plan.name||unknown}</h1></header>
   <dl className="production-print-meta"><div><dt>{w('Бөлімше','Филиал')}</dt><dd>{branchName} · {plan.branch_id}</dd></div><div><dt>{w('Дайындау күні','Дата приготовления')}</dt><dd>{date(plan.target_date)}</dd></div><div><dt>{w('Дерек көзі / режим','Источник / режим')}</dt><dd>{source} / {usage}</dd></div><div><dt>{w('Сақталды','Сохранено')}</dt><dd>{created}</dd></div>{plan.actor_id&&<div><dt>{w('Сақтаған (ID)','Сохранил (ID)')}</dt><dd>{plan.actor_id}</dd></div>}</dl>
   <div className="production-print-notices">
    {source==='SYNTHETIC'&&<p><strong>SYNTHETIC.</strong> {w('Жасанды оқу деректері. Күндер бастапқы сценарийден алынған.','Синтетические учебные данные. Даты сохранены из исходного сценария.')}</p>}
