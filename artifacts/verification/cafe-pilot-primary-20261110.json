@@ -1,0 +1,140 @@
+{
+  "date": "2026-11-10",
+  "timezone": "Asia/Qyzylorda",
+  "scope": "Measured cooked-portion loss accounting, current-quote recipe costing, and existing workday regressions",
+  "commits": {
+    "api": "fb46998",
+    "web": "f168d7b"
+  },
+  "data": "SYNTHETIC fixtures only; isolated SQLite stores; no enterprise pilot",
+  "checks": [
+    {
+      "command": "python -X utf8 -m unittest test_kitchen_losses -v",
+      "passed": 10,
+      "failed": 0,
+      "seconds": 133.781,
+      "log": ".cache/kitchen-losses-focused.log"
+    },
+    {
+      "command": "python -X utf8 -m unittest test_day_close test_forecast_review test_workday_tasks -v",
+      "passed": 32,
+      "failed": 0,
+      "seconds": 178.734,
+      "log": ".cache/kitchen-losses-regression.log"
+    },
+    {
+      "command": "python -X utf8 -m unittest test_cost_insights -v",
+      "passed": 15,
+      "failed": 0,
+      "seconds": 1.603
+    },
+    {
+      "command": "npx playwright test -c .cache/night-kitchen-mock-playwright.config.ts kitchen_close.spec.ts day_close.spec.ts --workers=1 --timeout=45000",
+      "passed": 13,
+      "failed": 0,
+      "seconds": 52.9,
+      "log": ".cache/night-kitchen-mock-browser.log"
+    },
+    {
+      "command": "npx playwright test -c .cache/night-kitchen-mock-playwright.config.ts production_navigation_guard.spec.ts workday_review.spec.ts kitchen_close.spec.ts cost_insights.spec.ts forecast_factors.spec.ts --workers=1 --timeout=60000",
+      "passed": 43,
+      "failed": 0,
+      "duration_display": "2.6m",
+      "log": ".cache/night-primary-final-browser.log"
+    },
+    {
+      "description": "Live login, partial draft, measured close, loss report, reopen/correction, unchanged sales and stock, costing",
+      "passed": 1,
+      "failed": 0,
+      "seconds": 27.1,
+      "report": ".cache/night-kitchen-live-browser.json"
+    },
+    {
+      "description": "Live worker forecast, manual 200-portion plan, 20kg need, 10kg stock, 10 packs / 10000 KZT, human approval, unchanged export",
+      "passed": 1,
+      "failed": 0,
+      "seconds": 58.4,
+      "report": ".cache/night-kitchen-live-forecast-browser.json"
+    },
+    {
+      "command": "npm run build",
+      "status": "PASS",
+      "vite_seconds": 7.1,
+      "javascript_kb": 785.09,
+      "gzip_kb": 225.86,
+      "log": ".cache/night-build-primary.log"
+    },
+    {
+      "command": "cd apps/mobile; npm run typecheck; npm test",
+      "status": "PASS",
+      "tests_passed": 13,
+      "tests_failed": 0,
+      "logs": [
+        ".cache/night-mobile-typecheck.log",
+        ".cache/night-mobile-test.log"
+      ]
+    },
+    {
+      "command": "python -X utf8 scripts/check_secrets.py --staged --no-report",
+      "status": "PASS",
+      "staged_files_by_commit": [
+        7,
+        23
+      ],
+      "findings": []
+    },
+    {
+      "command": "python -X utf8 scripts/generate_contracts.py",
+      "status": "PASS",
+      "note": "Generated after primary web commit; concurrent POS wizard is still in progress and generated artifacts will be reviewed at the next integration checkpoint."
+    },
+    {
+      "command": "python -X utf8 -m unittest discover -s tests -p \"test_*.py\" -v",
+      "run": 658,
+      "passed": 656,
+      "skipped": 1,
+      "failed": 1,
+      "seconds": 835.333,
+      "log": ".cache/night-python-full.log",
+      "note": "OpenAPI artifact mismatch; run began before regeneration. No clean full-suite claim."
+    },
+    {
+      "command": "python -X utf8 -m unittest test_api.ApiTests.test_openapi_contract_matches -v",
+      "passed": 1,
+      "failed": 0,
+      "seconds": 4.095,
+      "log": ".cache/night-openapi-recheck.log"
+    },
+    {
+      "command": "python scripts/run_research.py (isolated output)",
+      "status": "PASS",
+      "forecast_runs": 9,
+      "procurement_runs": 36,
+      "seconds": 10.569604,
+      "log": ".cache/night-primary-research.log"
+    }
+  ],
+  "earlier_attempts": [
+    "Kitchen report API run before main route wiring returned 404; stopped and rerun after wiring.",
+    "Initial kitchen browser 6/8 PASS; two strict-locator ambiguities between badge and status fixed; expanded 13/13 passed.",
+    "One attempted mock rerun found no tests because an agent reused an ignored config name; live/mock configs renamed separately, then 13/13 passed.",
+    "Stage2 broad 75/77 passed; two print alert locators scoped, then print 10/10 passed. All 77 unique cases passed across runs, not a single 77/77 run.",
+    "First live loss flow select locator corrected to accessible combobox role; subsequent real HTTP run passed.",
+    "First live forecast check used an overly strict assertion on additive response fields; corrected to subset expectation and rerun. Product behavior unchanged."
+  ],
+  "visual_review": [
+    ".cache/kitchen-losses-mobile-kk.png",
+    ".cache/night-kitchen-live-mobile-entry.png",
+    ".cache/night-kitchen-live-mobile-report-viewport.png",
+    ".cache/night-kitchen-live-mobile-closed-viewport.png"
+  ],
+  "limitations": [
+    "Check sets overlap; pass counts must not be summed into a unique total.",
+    "Prepared and disposed amounts are cooked meal portions, not ingredient mass or production batch records.",
+    "One primary waste reason per meal and day; no monetary waste estimate.",
+    "Quote-based recipe costs are neither paid receipt costs nor actual pack order totals or net profit.",
+    "REAL evening forecast scheduling, tomorrow inventory evidence, real enterprise deployment, PostgreSQL and native device execution remain separate scope.",
+    "Current working user database and its credentials were not used by these tests.",
+    "Later POS/expiry/service-day changes have separate integration evidence; primary counts are not final whole-repository acceptance."
+  ]
+}

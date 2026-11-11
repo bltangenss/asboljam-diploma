@@ -1,0 +1,399 @@
+{
+  "date": "2026-11-11",
+  "timezone": "Asia/Qyzylorda",
+  "scope": "Cafe integration: service-day execution, transfer to day draft, expiry, recipe cost, measured kitchen reporting, route loading and local migration",
+  "status": "COMPLETE for authorized local cafe workflow and manual opening-stock entry; external integrations remain untested",
+  "source_commits": [
+    "fb46998",
+    "f168d7b",
+    "e3acc2c",
+    "b568a32",
+    "d32e3dc",
+    "15699b3",
+    "4d35a56",
+    "cb99b09",
+    "7e87fdf",
+    "1ad448b",
+    "8601566",
+    "d8c18d0"
+  ],
+  "data_integrity": {
+    "fixtures": [
+      "SYNTHETIC",
+      "artificial REAL/TEST"
+    ],
+    "enterprise_data": false,
+    "measured_enterprise_savings": false,
+    "worker_oracle_training": false,
+    "synthetic_history_end": "2025-12-31",
+    "synthetic_inventory_date": "2026-01-01"
+  },
+  "full_python": {
+    "command": "DATABASE_URL=sqlite:///:memory: python -X utf8 -m unittest discover -s tests -p \"test_*.py\" -v",
+    "run": 759,
+    "passed": 758,
+    "skipped": 1,
+    "failed": 0,
+    "seconds": 1196.214,
+    "log": ".cache/night-final-python-full.log",
+    "source_note": "Before three final transfer input-guard tests/fixes; current transfer is covered by the focused run below."
+  },
+  "focused_python": [
+    {
+      "suite": "test_day_close_transfer",
+      "passed": 23,
+      "failed": 0,
+      "seconds": 26.361,
+      "log": ".cache/night-transfer-independent-fixes.log"
+    },
+    {
+      "suite": "kitchen finalization regression",
+      "passed": 14,
+      "failed": 0,
+      "log": ".cache/night-kitchen-finalization-regression.log"
+    },
+    {
+      "suite": "request-local finalization cache",
+      "passed": 6,
+      "failed": 0,
+      "seconds": 0.591,
+      "log": ".cache/night-finalization-cache-tests.log"
+    }
+  ],
+  "live_http": [
+    {
+      "scope": "Evening close -> worker tomorrow forecast -> cooking selection -> missing target-stock refusal -> reopen invalidates evidence",
+      "passed": 1,
+      "result": ".cache/night-evening-live-result.json",
+      "integrity": ".cache/night-evening-live-integrity.json",
+      "worker": true,
+      "data_origin": "REAL",
+      "usage_mode": "TEST",
+      "enterprise": false
+    },
+    {
+      "scope": "Sparse POS CSV -> draft -> confirmed close -> kitchen report",
+      "passed": 1,
+      "seconds": 78.398554,
+      "summary": ".cache/night-transfer-live-summary.json",
+      "worker": false,
+      "data_origin": "REAL",
+      "usage_mode": "TEST",
+      "enterprise": false,
+      "operational_rows_before_close": 0,
+      "operational_rows_after_close": 1,
+      "audit_has_raw_csv": false
+    },
+    {
+      "scope": "Manual opening inventory form -> preview -> actual commit with response loss -> recovery/replay -> conflict -> exact expiry",
+      "passed": 1,
+      "seconds": 15.8,
+      "log": ".cache/night-stock-count-entry-live-browser.log",
+      "result": ".cache/night-stock-count-entry-live-result.json",
+      "integrity": ".cache/night-stock-count-entry-live-integrity.json",
+      "fixture": "fresh artificial REAL/TEST SQLite",
+      "worker": false,
+      "preview_operational_writes": 0,
+      "inserted_inventory_rows": 2,
+      "record_revisions": 2,
+      "import_receipts": 1,
+      "commit_response_recovered": true,
+      "replay_equal": true,
+      "conflicting_batch_writes": 0,
+      "movements": 0,
+      "anchors": 0,
+      "ledgers": 0,
+      "browser_errors": [],
+      "ports_stopped": [
+        8800,
+        3800
+      ],
+      "source_note": "Before subsequent narrow guard/date-reset/copy improvements; focused mocks cover final source."
+    },
+    {
+      "scope": "First today inventory snapshot from prior-only stock, actual saved return selects today",
+      "passed": 1,
+      "runner_seconds": 42.2,
+      "case_seconds": 24.0,
+      "fixture": "new artificial REAL/TEST SQLite; prior fixture/results unchanged",
+      "log": ".cache/night-stock-count-entry-first-date-live-browser.log",
+      "result": ".cache/night-stock-count-entry-first-date-live-result.json",
+      "integrity": ".cache/night-stock-count-entry-first-date-live-integrity.json",
+      "first_today_snapshot": true,
+      "explicit_previous_selection": "2026-11-10",
+      "saved_return_selected_date": "2026-11-11",
+      "preview_operational_writes": 0,
+      "inserted_rows": 2,
+      "record_revisions": 2,
+      "import_receipts": 1,
+      "inventory_rows_after": 3,
+      "movements": 0,
+      "anchors": 0,
+      "ledgers": 0,
+      "jobs": 0,
+      "plans": 0,
+      "browser_errors": [],
+      "ports_stopped": [
+        8800,
+        3800
+      ],
+      "source_note": "Final frozen source including receipt persistence and saved-date gate; no worker required."
+    }
+  ],
+  "browser_focused": {
+    "transfer_unique_across_runs": 42,
+    "transfer_summary": ".cache/night-transfer-ui-summary.json",
+    "print": {
+      "passed": 9,
+      "log": ".cache/night-kitchen-print-browser-final.log",
+      "physical_printer": false
+    },
+    "route_loading": {
+      "development_passed": 8,
+      "production_passed": 8,
+      "post_boundary_fix_related_passed": 23,
+      "log": ".cache/route-loading-production-test.log"
+    },
+    "brand_copy_after_print": {
+      "passed": 4,
+      "log": ".cache/night-print-brand-browser.log"
+    },
+    "broad_regression": {
+      "run": 274,
+      "passed": 272,
+      "failed": 2,
+      "duration_display": "46.3m",
+      "log": ".cache/night-final-mock.log",
+      "report": ".cache/night-final-mock-browser.json",
+      "followup": {
+        "passed": 17,
+        "failed": 0,
+        "duration_display": "2.0m",
+        "log": ".cache/night-final-followup.log",
+        "scope": "entire sessions_imports + ux_planning_flow suites"
+      },
+      "interpretation": "All 274 cases passed across runs, not a single 274/274 run. The session test fixture was made deterministic; the initial UX selector timeout reproduced only under host load, no assertion/product weakening."
+    },
+    "first_week": {
+      "new_cases_passed": 10,
+      "related_run": {
+        "passed": 64,
+        "failed": 1,
+        "duration_display": "5.3m",
+        "log": ".cache/night-first-week-final-and-related.log"
+      },
+      "targeted_recheck": {
+        "passed": 2,
+        "failed": 0,
+        "log": ".cache/night-first-week-targeted-recheck.log"
+      },
+      "unique_affected_cases_passed_across_runs": 65,
+      "single_clean_run": false,
+      "failure_reason": "design_journey removed route interception while session reads were in flight; unrelated real proxy500 appeared. Persistent fixture handler correction passed three separate repetitions; see design_fixture_fix.",
+      "summary": ".cache/night-first-week-summary.json"
+    },
+    "stock_count_links": {
+      "passed": 6,
+      "failed": 0,
+      "duration_display": "1.1m",
+      "log": ".cache/night-count-links-browser.log",
+      "scope": "opening-day entry, source/role/date guards, exact carried planning context, KK390 and past/future fallback"
+    },
+    "stock_count": {
+      "main_run": {
+        "passed": 43,
+        "failed": 0,
+        "duration_display": "6.5m",
+        "log": ".cache/night-stock-count-entry-final.log"
+      },
+      "final_followup": {
+        "passed": 9,
+        "failed": 0,
+        "duration_display": "1.6m",
+        "log": ".cache/night-stock-count-entry-followup.log"
+      },
+      "unique_cases_passed_across_runs": 44,
+      "new_count_cases": 12,
+      "existing_related_cases": 32,
+      "single_clean_44_case_run": false,
+      "independent_source_review": "No concrete high-impact defect found; no additional product edits by reviewer"
+    },
+    "design_fixture_fix": {
+      "passed_repetitions": 3,
+      "failed": 0,
+      "log": ".cache/night-design-fixture-race.log",
+      "summary": ".cache/night-count-links-summary.json"
+    }
+  },
+  "research": {
+    "command": "python scripts/run_research.py (separate output directory)",
+    "forecast_cases": 9,
+    "procurement_cases": 36,
+    "seconds": 71.986348,
+    "data_origin": "SYNTHETIC",
+    "result_directory": ".cache/night-service-day-research",
+    "comparison": "predictions, metrics, lines and requirements byte-identical; scenario rows differ only in elapsed_seconds"
+  },
+  "mobile": {
+    "typecheck": "PASS",
+    "tests_passed": 13,
+    "native_device": false,
+    "logs": [
+      ".cache/night-integration-mobile-typecheck.log",
+      ".cache/night-integration-mobile-test.log"
+    ]
+  },
+  "query_benchmark": {
+    "fixture": "20 forecasts x 84 finalized training days",
+    "selects_before": 10112,
+    "selects_after": 536,
+    "cache_scope": "one GET request, full dependency/org/session key; mutations and worker remain uncached",
+    "timing_comparable": false,
+    "result": ".cache/night-service-freshness-benchmark-actual.json"
+  },
+  "local_working_store": {
+    "migration": "0013",
+    "status": "PASS",
+    "backup": "backups/cafe-pilot-20261111-local-start/asboljam-kz.sqlite",
+    "rehearsal_backup": "backups/cafe-pilot-20261111-before-0013/asboljam-kz.sqlite",
+    "unchanged_existing_tables": 29,
+    "operational_rows_preserved": 57406,
+    "users_credentials_unchanged": true,
+    "new_day_finalizations_rows": 0,
+    "integrity": "ok",
+    "foreign_keys": "ok",
+    "result": ".cache/night-local-verification.json",
+    "test_mutations_in_working_db": false
+  },
+  "local_application": {
+    "url": "http://localhost:3000",
+    "api_health": "ok",
+    "api_readiness": "ready",
+    "worker": "ready",
+    "public_sign_in": "PASS",
+    "browser_errors": [],
+    "authenticated_smoke": false,
+    "result": ".cache/night-local-browser.json",
+    "final_health": {
+      "health": {
+        "url": "http://127.0.0.1:8000/api/v1/health",
+        "status": 200,
+        "body": {
+          "status": "ok"
+        }
+      },
+      "ready": {
+        "url": "http://127.0.0.1:8000/api/v1/ready",
+        "status": 200,
+        "body": {
+          "status": "ready"
+        }
+      },
+      "web": {
+        "url": "http://localhost:3000/",
+        "status": 200
+      }
+    },
+    "processes": "api, worker and web PID/start-time ownership verified running"
+  },
+  "security_scan": {
+    "command": "python -X utf8 scripts/check_secrets.py --no-report",
+    "checked_files": 536,
+    "findings": 0,
+    "log": ".cache/night-count-final-security.log",
+    "comprehensive_secret_audit": false
+  },
+  "not_tested": [
+    "enterprise CSV and live POS account integration",
+    "measured business pilot effects",
+    "PostgreSQL runtime",
+    "native device",
+    "cloud/production deployment",
+    "physical printer"
+  ],
+  "failure_history": [
+    {
+      "run": "primary Python",
+      "total": 658,
+      "passed": 656,
+      "skipped": 1,
+      "failed": 1,
+      "reason": "OpenAPI generated artifact was stale",
+      "resolution": "regenerated and targeted contract passed; later full run passed"
+    },
+    {
+      "run": "integration Python",
+      "total": 729,
+      "passed": 727,
+      "skipped": 1,
+      "failed": 1,
+      "reason": "DAY_IMPORT_PERMIT_INVALID missing UI copy",
+      "resolution": "copy added, targeted 2/2 and later full759 passed"
+    },
+    {
+      "run": "early broad mocked browser",
+      "passed_before_stop": 94,
+      "failed_before_stop": 0,
+      "completed": false,
+      "reason": "voluntarily stopped to reduce concurrency load"
+    },
+    {
+      "run": "route boundary partial mock",
+      "reason": "healthy scope-key remount reset account form/first-import receipt",
+      "resolution": "only reset error state; targeted23 passed; final broad still running"
+    },
+    {
+      "run": "local public sign-in smoke",
+      "reason": "incorrect button label locator, then corrected to actual heading",
+      "resolution": "PASS with screenshot and no browser errors"
+    },
+    {
+      "run": "final broad mocked browser274",
+      "reason": "old-session401 fixture expired all requests before intended inventory trigger",
+      "resolution": "made exact expiry trigger deterministic; target and full17followup passed"
+    },
+    {
+      "run": "final broad mocked browser274",
+      "reason": "initial forecast selector timed out during host load before intended same-page query transition",
+      "resolution": "unchanged assertions and product; entire17followup passed"
+    },
+    {
+      "run": "count links after user interruption",
+      "reason": "isolated Vite3200 no longer running; connection refused before app assertions",
+      "resolution": "only isolated Vite restarted; final6/6 passed"
+    },
+    {
+      "run": "initial count mocks",
+      "passed": 9,
+      "failed": 1,
+      "reason": "test overcounted initial canceled catalog cursor0 request during source resolution",
+      "resolution": "asserted all distinct catalog pages while retaining exact emitted CSV checks; later43/43 passed"
+    }
+  ],
+  "counts_overlap": true,
+  "build": {
+    "command": "npm run build",
+    "status": "PASS",
+    "seconds": 6.18,
+    "entry_kb": 393.65,
+    "entry_gzip_kb": 119.93,
+    "imports_chunk_kb": 75.63,
+    "imports_chunk_gzip_kb": 23.24,
+    "log": ".cache/night-count-final-build.log",
+    "source_commit": "d8c18d0"
+  },
+  "contracts": {
+    "command": "python -X utf8 scripts/generate_contracts.py",
+    "status": "PASS",
+    "log": ".cache/night-count-final-contracts.log",
+    "openapi_note": "No new API/schema in manual count feature; previously updated OpenAPI remains unchanged."
+  },
+  "final_copy_check": {
+    "command": "DATABASE_URL=sqlite:///:memory: python -X utf8 -m unittest discover -s tests -p test_ui_copy.py -v",
+    "passed": 2,
+    "failed": 0,
+    "seconds": 0.265,
+    "log": ".cache/night-count-final-copy.log"
+  },
+  "isolated_cleanup": "3200,3400,8400,3700,8700,3800,8800 test listeners stopped; working3000/8000 retained"
+}
