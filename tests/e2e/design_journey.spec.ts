@@ -4,9 +4,9 @@ const screenshots='.cache/design-visual';fs.mkdirSync(screenshots,{recursive:tru
 // Artificial UI fixtures; visual references are not evidence of business savings.
 async function install(page:Page,options:{sales?:boolean;forecast?:boolean;rejected?:boolean;stale?:boolean}={}){
  const context={version:1,mode:'real_business',data_origin:'REAL',usage_mode:'TEST',timezone:'Asia/Almaty',currency:'KZT',branch_id:'test',history_start:'2025-09-01',history_end:'2025-12-31',forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2025-12-30',inventory_dates:['2025-12-30','2026-01-01'],dates_editable:true,operations_enabled:true,business_date:'2026-01-01',source:null};
- const forecast={id:'saved-forecast',target_date:'2026-01-01',input_freshness:options.stale?'changed':'unchanged'};
  await page.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname.replace('/api/v1','');
+  const forecast={id:'saved-forecast',target_date:'2026-01-01',input_freshness:options.stale?'changed':'unchanged'};
   let json:any={items:[],total:0,next_cursor:null};
   if(path==='/session/me')json={user:{id:'fixture',email:'fixture@example.invalid',organization_id:'design',role:'admin',branch_ids:['test']},csrf_token:'fixture-only'};
   if(path==='/settings')json={organization:{id:'design',name:'Бауырдақ · тест',timezone:'Asia/Almaty',currency:'KZT',status:'active',data_policy:'real_only',provenance:'fixture'},onboarding:{branch_count:1,can_import_branches:true,data_policy:'real_only'},data_context:{...context,branch_id:new URL(route.request().url()).searchParams.has('branch_id')?'test':null}};
@@ -15,6 +15,7 @@ async function install(page:Page,options:{sales?:boolean;forecast?:boolean;rejec
   if(path==='/forecasts')json={items:[{...forecast,model:'seasonal_naive_7'}],total:1};
   await route.fulfill({json});
  });
+ return options;
 }
 
 test('next action uses existing target snapshot even when another inventory date is selected',async({page})=>{
@@ -25,9 +26,10 @@ test('next action uses existing target snapshot even when another inventory date
 });
 
 test('changed forecast and rejected plan lead to new calculations, not a false ready state',async({page})=>{
- await install(page,{forecast:true,stale:true});await page.goto('/');
+ const scenario=await install(page,{forecast:true,stale:true});await page.goto('/');
  await expect(page.locator('.next-action')).toContainText('Қанша сатылатынын есептеңіз');
- await page.unrouteAll({behavior:'wait'});await install(page,{forecast:true,rejected:true});await page.reload();
+ // Keep interception installed: removing it lets in-flight session reads escape to the real proxy.
+ Object.assign(scenario,{stale:false,rejected:true});await page.reload();
  await expect(page.locator('.next-action')).toContainText('Алдыңғы жоспар қабылданбады');
  await page.locator('.next-action').getByRole('button').click();await expect(page).toHaveURL(/\/procurement\?forecast=/);
 });
