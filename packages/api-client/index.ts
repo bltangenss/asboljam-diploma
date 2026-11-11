@@ -6,6 +6,9 @@ export type WorkspaceDataContext = {
  usage_mode:'DEMO'|'PILOT'|'TEST'|null;timezone:string|null;currency:string;branch_id:string|null;
  history_start:string|null;history_end:string|null;forecast_origin:string|null;target_date:string|null;
  inventory_date:string|null;inventory_dates:string[];dates_editable:boolean;operations_enabled:boolean;business_date:string|null;
+ max_forecast_origin?:string|null;
+ current_finalization?:{id:string;business_date:string;closure_version:number;mode:string;declared_at_utc:string}|null;
+ today_forecast_unavailable_reason?:string|null;
  source:null|{source_id:string;mapping_version:string;branch_id:string;purpose:string;version:string|number};
 };
 export interface Prediction { meal_id: string; point_forecast: number; p10: number | null; p50: number | null; p90: number | null }

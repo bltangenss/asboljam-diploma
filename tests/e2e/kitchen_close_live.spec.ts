@@ -1,0 +1,172 @@
+import {test,expect,type Page} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Opt-in only. The credentials and database must be freshly generated under .cache;
+// API/worker/web must use that isolated store. No browser routes are mocked here.
+test.skip(process.env.ASBOLJAM_KITCHEN_E2E!=='1','Requires explicit opt-in and a fresh isolated SYNTHETIC kitchen fixture.');
+async function get(page:Page,route:string){
+ const response=await page.request.get('/api/v1'+route);expect(response.status()).toBe(200);return response.json();
+}
+async function closeDay(page:Page){
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
+ const review=page.locator('.day-close-review');
+ await expect(review.getByRole('button',{name:'Закрыть день',exact:true})).toBeEnabled();
+ const saved=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/day-close/close'&&response.request().method()==='POST');
+ await review.getByRole('button',{name:'Закрыть день',exact:true}).click();
+ expect((await saved).status()).toBe(200);
+ await expect(page.locator('.day-close-card.is-closed')).toBeVisible();
+}
+
+test('live measured kitchen close, loss report and correction persist without ingredient stock posting',async({page})=>{
+ const fixturePath=process.env.ASBOLJAM_KITCHEN_E2E_LOGIN||'.cache/night-kitchen-live-login.json';
+ const fixture=JSON.parse(fs.readFileSync(fixturePath,'utf8'));
+ expect(fixture.data_origin).toBe('SYNTHETIC');expect(fixture.baseline_date).toBe('2026-01-01');
+ const cacheRoot=path.resolve('.cache')+path.sep;
+ expect(path.resolve(fixture.database).startsWith(cacheRoot)).toBe(true);
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
+ await page.goto('/');
+ await page.locator('input[type=email]').fill(fixture.email);
+ await page.locator('input[type=password]').fill(fixture.password);
+ await page.getByRole('button',{name:'Войти в систему',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible();
+ const branch=encodeURIComponent(fixture.branch_id),day='2026-01-01';
+ const initialStock=await get(page,'/stock/movements?branch_id='+branch);
+ expect(initialStock.total).toBe(0);
+ await page.goto('/day-close');
+ await page.getByRole('button',{name:'Да, работало',exact:true}).click();
+ const card=page.locator('.day-close-meal').filter({hasText:'Artificial stock meal'});
+ await card.getByRole('button',{name:'Продавалось',exact:true}).click();
+ await card.getByLabel('Продано, порций',{exact:true}).fill('10');
+ await card.getByLabel('Было готово, порций',{exact:true}).fill('20');
+ await page.getByRole('button',{name:'Ничего не закончилось',exact:true}).click();
+ await page.getByRole('button',{name:'Акций не было',exact:true}).click();
+ await page.getByRole('button',{name:'Цены по меню',exact:true}).click();
+ await card.getByRole('checkbox',{name:'Учитывать приготовление и остатки',exact:true}).check();
+ await card.getByLabel('Приготовлено за день',{exact:true}).fill('20');
+ const partialSaved=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/day-close'&&response.request().method()==='PUT');
+ await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+ expect((await partialSaved).status()).toBe(200);
+ await expect(page.getByText('Черновик сохранён',{exact:true}).first()).toBeVisible();
+ await page.reload();
+ await expect(card.getByLabel('Приготовлено за день',{exact:true})).toHaveValue('20');
+ await expect(card.getByLabel('Списано',{exact:true})).toHaveValue('');
+ const partial=await get(page,'/day-close?branch_id='+branch);
+ expect(partial.status).toBe('draft');expect(partial.completeness.complete).toBe(false);
+ expect(partial.meals[0].entry.kitchen.waste_portions).toBeNull();
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
+ await expect(page.locator('.day-close-review').getByRole('button',{name:'Закрыть день',exact:true})).toBeDisabled();
+ await page.locator('.day-close-review').getByRole('button',{name:'Назад',exact:true}).click();
+ for(const [label,quantity] of [['Остаток на начало','0'],['Остаток на конец','3'],['Списано','2'],['Питание персонала','4'],['Прочий расход','1']]){
+  await card.getByLabel(label,{exact:true}).fill(quantity);
+ }
+ await card.getByRole('combobox',{name:'Причина списания',exact:true}).selectOption('overproduction');
+ await card.getByLabel('Причина прочего расхода',{exact:true}).fill('Искусственный пример: отдельная выдача');
+ await expect(card.getByText('Баланс порций сходится',{exact:true})).toBeVisible();
+ await page.screenshot({path:'.cache/night-kitchen-live-desktop-entry.png',fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:'.cache/night-kitchen-live-mobile-entry.png',fullPage:true});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+ await closeDay(page);
+ const closed=await get(page,'/day-close?branch_id='+branch);
+ expect(closed.status).toBe('closed');expect(closed.business_date).toBe(day);
+ expect(closed.meals[0].recorded.units_sold).toBe(10);
+ expect(closed.meals[0].recorded.kitchen).toBeUndefined();
+ await page.getByRole('button',{name:'Открыть отчёт о потерях',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Потери на кухне',exact:true})).toBeVisible();
+ const first=await get(page,`/kitchen-losses?branch_id=${branch}&date_from=${day}&date_to=${day}`);
+ expect(first.totals.waste_portions).toBe(2);expect(first.totals.leftover_portions).toBe(3);
+ expect(first.totals.staff_portions).toBe(4);expect(first.totals.other_out_portions).toBe(1);
+ expect(first.waste_per_100_sold).toBe(20);expect(first.coverage.measured_meal_days).toBe(1);
+ await expect(page.locator('.kitchen-summary')).toContainText('2');
+ await page.screenshot({path:'.cache/night-kitchen-live-mobile-report.png',fullPage:true});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+ await page.setViewportSize({width:1440,height:1100});
+ await page.screenshot({path:'.cache/night-kitchen-live-desktop-report.png',fullPage:true});
+ await page.goto('/day-close');
+ await page.getByRole('button',{name:'Открыть для исправления',exact:true}).click();
+ await page.getByLabel('Почему открываете снова?',{exact:true}).fill('Искусственная проверка: одну порцию сохранили вместо списания');
+ const reopened=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/day-close/reopen'&&response.request().method()==='POST');
+ await page.getByRole('button',{name:'Открыть снова',exact:true}).click();expect((await reopened).status()).toBe(200);
+ await expect(card.getByLabel('Списано',{exact:true})).toHaveValue('2');
+ const pendingReport=await get(page,`/kitchen-losses?branch_id=${branch}&date_from=${day}&date_to=${day}`);
+ expect(pendingReport.totals).toBeNull();expect(pendingReport.coverage.draft_days).toBe(1);
+ await card.getByLabel('Списано',{exact:true}).fill('1');
+ await card.getByLabel('Остаток на конец',{exact:true}).fill('4');
+ await closeDay(page);
+ const corrected=await get(page,`/kitchen-losses?branch_id=${branch}&date_from=${day}&date_to=${day}`);
+ expect(corrected.totals.waste_portions).toBe(1);expect(corrected.totals.leftover_portions).toBe(4);
+ expect(corrected.waste_per_100_sold).toBe(10);
+ const stockAfter=await get(page,'/stock/movements?branch_id='+branch);
+ expect(stockAfter.total).toBe(0);expect(stockAfter.ledger_id).toBe(initialStock.ledger_id);
+ const lastClosed=await get(page,'/day-close?branch_id='+branch);
+ expect(lastClosed.meals[0].recorded).toEqual(closed.meals[0].recorded);
+ const audit=await get(page,'/audit?branch_id='+branch+'&limit=100');
+ const snapshots=audit.items.filter((row:any)=>row.action==='day_close.closed').map((row:any)=>row.details.kitchen[0].waste_portions).sort();
+ expect(snapshots).toEqual([1,2]);
+ await page.goto('/cost-insights');
+ await expect(page.getByTestId('ingredient-cost')).toContainText('100');
+ const costing=await get(page,'/cost-insights?branch_id='+branch+'&recipe_date='+day);
+ expect(costing.price_basis).toBe('current_supplier_offers');expect(costing.meals[0].estimated_ingredient_cost_kzt).toBe('100.00');
+ await page.screenshot({path:'.cache/night-kitchen-live-desktop-cost.png',fullPage:true});
+ expect(errors).toEqual([]);
+ fs.writeFileSync('.cache/night-kitchen-live-result.json',JSON.stringify({generated_fixture_only:true,data_origin:'SYNTHETIC',
+  business_date:day,partial_draft_preserved_unknown:true,first_waste_portions:2,corrected_waste_portions:1,recorded_sales_unchanged:true,
+  kitchen_audit_snapshots:snapshots,stock_movements:stockAfter.total,ingredient_estimate_kzt:costing.meals[0].estimated_ingredient_cost_kzt,browser_errors:errors},null,2));
+});
+
+test('live forecast and human cooking choice drive procurement approval and immutable export',async({page})=>{
+ const fixture=JSON.parse(fs.readFileSync(process.env.ASBOLJAM_KITCHEN_E2E_LOGIN||'.cache/night-kitchen-live-login.json','utf8'));
+ expect(fixture.data_origin).toBe('SYNTHETIC');expect(fixture.forecast_origin).toBe('2025-12-31');
+ expect(path.resolve(fixture.database).startsWith(path.resolve('.cache')+path.sep)).toBe(true);
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
+ await page.goto('/');await page.locator('input[type=email]').fill(fixture.email);await page.locator('input[type=password]').fill(fixture.password);
+ await page.getByRole('button',{name:'Войти в систему',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible();
+ await page.goto('/forecasts');
+ await page.locator('.planning-form-actions').getByRole('button',{name:'Рассчитать',exact:true}).click();
+ await expect(page).toHaveURL(/\/forecasts\/[a-f0-9]+$/,{timeout:120000});
+ const forecastId=new URL(page.url()).pathname.split('/').at(-1)!,forecast=await get(page,'/forecasts/'+forecastId);
+ expect(forecast.target_date).toBe('2026-01-01');
+ const editor=page.getByTestId('production-editor');
+ await page.getByTestId('production-planning').getByRole('spinbutton').fill('200');
+ await editor.getByRole('textbox',{name:'Название варианта',exact:true}).fill('Искусственный кухонный план: 200 порций');
+ await editor.getByRole('textbox',{name:'Почему выбраны эти порции',exact:true}).fill('Проверка связи приготовления, сырья и закупки на искусственных данных');
+ const saved=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/production-plans'&&response.request().method()==='POST');
+ await editor.getByRole('button',{name:'Сохранить новый вариант',exact:true}).click();
+ const savedResponse=await saved;expect(savedResponse.status()).toBe(201);const production=await savedResponse.json();
+ await expect(page.getByTestId('production-saved')).toContainText('200 порций');
+ expect(production.portions).toMatchObject([{meal_id:fixture.meal_id,portions:200}]);
+ await page.getByRole('button',{name:'Проверить остатки',exact:true}).click();
+ await expect(page).toHaveURL(new RegExp('/inventory\\?forecast='+forecastId+'&production_plan_id='+production.id+'$'));
+ await page.getByRole('region',{name:'Продолжение планирования',exact:true}).getByRole('button',{name:'К расчёту закупки',exact:true}).click();
+ await expect(page.getByRole('combobox',{name:'Основание потребности',exact:true})).toHaveValue(production.id);
+ await page.locator('.planning-form-actions').getByRole('button',{name:'Рассчитать',exact:true}).click();
+ await expect(page).toHaveURL(/\/procurement\/[a-f0-9]+$/,{timeout:120000});
+ const planId=new URL(page.url()).pathname.split('/').at(-1)!,plan=await get(page,'/plans/'+planId);
+ expect(plan.production_plan_id).toBe(production.id);expect(plan.demand_basis).toBe('production_plan');
+ const required=plan.requirements.find((row:any)=>row.ingredient_id===fixture.ingredient_id);
+ expect(Number(required.gross_required)).toBe(20);expect(Number(required.usable_stock)).toBe(10);
+ expect(plan.lines[0].packs).toBe(10);expect(Number(plan.total_cost)).toBe(10000);
+ expect(plan.shortage_count).toBe(0);expect(plan.constraints_valid).toBe(true);
+ await page.locator('.approval-panel').getByRole('button',{name:'Утвердить план',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByRole('textbox',{name:'Причина решения',exact:true}).fill('Искусственная проверка: подтверждены порции, сырьё, упаковки и бюджет');
+ const ack=dialog.getByRole('checkbox');if(await ack.count())await ack.check();
+ const approved=page.waitForResponse(response=>response.url().includes('/approve')&&response.request().method()==='POST');
+ await dialog.getByRole('button',{name:'Утвердить план',exact:true}).click();expect((await approved).status()).toBe(200);
+ await expect(page.locator('.decision-receipt')).toBeVisible();
+ const firstExport=await page.request.get('/api/v1/plans/'+planId+'/export');expect(firstExport.status()).toBe(200);
+ const bytes=await firstExport.body();expect(bytes.toString('utf8')).toContain(production.id);
+ await page.reload();await expect(page.locator('.decision-receipt')).toBeVisible();
+ const secondExport=await page.request.get('/api/v1/plans/'+planId+'/export');expect(await secondExport.body()).toEqual(bytes);
+ const stock=await get(page,'/stock/movements?branch_id='+encodeURIComponent(fixture.branch_id));expect(stock.total).toBe(0);
+ expect((await get(page,'/forecasts/'+forecastId)).predictions).toEqual(forecast.predictions);
+ await page.screenshot({path:'.cache/night-kitchen-live-desktop-approved.png',fullPage:true});
+ expect(errors).toEqual([]);
+ fs.writeFileSync('.cache/night-kitchen-live-forecast-result.json',JSON.stringify({generated_fixture_only:true,data_origin:'SYNTHETIC',
+  target_date:forecast.target_date,manual_portions:200,gross_required:20,usable_stock:10,packs:10,total_cost_kzt:plan.total_cost,
+  human_approval:true,export_stable_after_reload:true,stock_movements:stock.total,browser_errors:errors},null,2));
+});

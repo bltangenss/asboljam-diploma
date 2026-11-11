@@ -3,6 +3,7 @@ import {ArrowDownToLine,ArrowRight,Check,CheckCircle2,CircleAlert,Database,FileU
 import {ApiError} from '../../../packages/api-client';
 import {api,type Context,type ImportBatchView,type ImportReceipt,type Row,useData,items,fmt,date,Heading,Button,Badge,DataState,Table,Pagination} from './shared';
 import './import-ui.css';
+import PosImportWizard from './PosImportWizard';
 
 const correctionKinds=['daily_sales','inventory_lots','calendar','day_factors'];
 const sourceCode=/^[A-Za-z0-9_.:-]{1,64}$/;
@@ -17,7 +18,7 @@ const schemaCopy:Record<string,{name:[string,string];purpose:[string,string];col
  calendar:{name:['Жұмыс күнтізбесі','Календарь работы'],purpose:['Бөлімшенің жұмыс күндері туралы жазбалар. Ағымдағы болжам ауа райы мен оқиғаларды белгі ретінде қолданбайды.','Записи о днях работы филиала. Текущая модель не использует погоду и события как признаки.'],columns:'date branch_id weekday temperature_forecast_c synthetic_event is_open data_origin'},
  daily_sales:{name:['Күнделікті сатылым','Продажи по дням'],purpose:['Қанша порция сатылғанын көрсетеді. Болжам үшін әр тағамға кемінде 84 күндік үздіксіз тарих қажет. Алдымен бөлімшелер мен тағамдарды жүктеңіз.','Показывают, сколько порций продано. Для прогноза нужно минимум 84 дня непрерывной истории по блюду. Сначала загрузите филиалы и блюда.'],columns:'date branch_id meal_id units_sold available_portions stockout_flag is_open promo price_kzt data_origin'},
  inventory_lots:{name:['Қойма қалдықтары','Остатки на складе'],purpose:['Нақты күнге саналған партия қалдықтары. Жоқ жол нөлдік қалдықты білдірмейді. Алдымен бөлімшелер мен ингредиенттерді жүктеңіз.','Пересчитанные остатки партий на конкретную дату. Отсутствие строки не означает ноль. Сначала загрузите филиалы и ингредиенты.'],columns:'branch_id ingredient_id lot_id snapshot_date expiry_date on_hand_qty unit data_origin'},
- day_factors:{name:['Болжам факторлары','Факторы прогноза'],purpose:['Бір жолда бір күн, бір бөлімше және бір фактор: мысалы, public_holiday 1 немесе temperature_forecast_c −12.5. Кодтар мен ауқымдар «Деректер» бетіндегі 20 датасет тізімінде. Болжам күнінің мәнін де қосыңыз — ол алдын ала белгілі.','Одна строка — один день, филиал и фактор: например, public_holiday 1 или temperature_forecast_c −12.5. Коды и диапазоны — в списке 20 датасетов на странице «Данные». Добавьте и значение на день прогноза — оно известно заранее.'],columns:'date branch_id factor value data_origin'},
+ day_factors:{name:['Болжам факторлары','Факторы прогноза'],purpose:['Бір жолда бір күн, бір бөлімше және бір фактор: мысалы, public_holiday 1 немесе temperature_forecast_c −12.5. Кодтар мен ауқымдар «Деректер» бетіндегі 20 фактор тізімінде. Болжам күнінің мәнін де қосыңыз — ол алдын ала белгілі.','Одна строка — один день, филиал и фактор: например, public_holiday 1 или temperature_forecast_c −12.5. Коды и диапазоны — в списке 20 факторов на странице «Данные». Добавьте и значение на день прогноза — оно известно заранее.'],columns:'date branch_id factor value data_origin'},
 };
 const schemaPurpose:Record<string,[string,string]>={
  branches:['Деректерді нақты бөлімшеге байланыстырады.','Связывают данные с конкретной точкой.'],
@@ -58,10 +59,11 @@ export default function Imports(c:Context) {
  const [error,setError]=useState(''),[action,setAction]=useState(''),[done,setDone]=useState(false),[reviewed,setReviewed]=useState(false),[uncertain,setUncertain]=useState(false);
  const [cursor,setCursor]=useState(''),[historyRevision,setHistoryRevision]=useState(0);
  const [errorPage,setErrorPage]=useState(0);
+ const [posMode,setPosMode]=useState(false),[posBusy,setPosBusy]=useState(false);
  const history=useData(`/imports?limit=20&cursor=${cursor||'0'}`,historyRevision+c.revision);
  const version=useRef(0),pending=useRef(false),mounted=useRef(true);
  const commitKeys=useRef(new Map<string,string>());
- const busy=Boolean(action),locked=action==='commit'||action==='recover';
+ const busy=Boolean(action)||posBusy,locked=action==='commit'||action==='recover'||uncertain||posBusy;
  const requestedBatch=new URLSearchParams(c.route.split('?')[1]||'').get('batch')||'';
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;++version.current}},[]);
  useEffect(()=>{if(!done)resetPreview()},[branch]);
@@ -89,7 +91,7 @@ export default function Imports(c:Context) {
   return error instanceof Error?error.message:t('importFailed');
  }
  function selectKind(value:string) {
-  resetPreview();setKind(value);setCorrectsBatch('');
+  resetPreview();setKind(value);setCorrectsBatch('');setPosMode(false);
   if(!correctionKinds.includes(value))setMode('append');
  }
  async function selectFile(file:File|undefined) {
@@ -175,6 +177,7 @@ export default function Imports(c:Context) {
   finally{finish(current)}
  }
  function startCorrection(batch:ImportBatchView) {
+  setPosMode(false);
   resetPreview();setKind(batch.kind);setMode('correction');setCorrectsBatch(batch.id);setReason('');setText('');setFilename('');setFileSize(null);
   setSourceId((real?configuredSource?.source_id:batch.source?.source_id)||'manual_csv');setMappingVersion((real?configuredSource?.mapping_version:batch.source?.mapping_version)||'canonical-v1');setDeclaredHash('');
  }
@@ -198,13 +201,16 @@ export default function Imports(c:Context) {
    <div className="import-section-heading"><span className="import-section-number">01</span><div><h2>{copy('Қандай дерек қосасыз?','Какие данные добавляем?')}</h2></div></div>
    <div className="filters">
     <label className="grow">{t('data')}<select aria-label={t('data')} value={kind} disabled={locked} onChange={event=>selectKind(event.target.value)}>{types.map(value=><option key={value} value={value}>{kindName(value)}</option>)}</select></label>
-    {canImport&&<label>{t('importMode')}<select aria-label={t('importMode')} value={mode} disabled={locked} onChange={event=>{resetPreview();setMode(event.target.value as 'append'|'correction');setCorrectsBatch('')}}><option value="append">{t('importAppend')}</option>{correctionKinds.includes(kind)&&<option value="correction">{t('importCorrection')}</option>}</select></label>}
+    {canImport&&<label>{t('importMode')}<select aria-label={t('importMode')} value={mode} disabled={locked} onChange={event=>{resetPreview();setPosMode(false);setMode(event.target.value as 'append'|'correction');setCorrectsBatch('')}}><option value="append">{t('importAppend')}</option>{correctionKinds.includes(kind)&&<option value="correction">{t('importCorrection')}</option>}</select></label>}
    </div>
    <div className="import-schema-guide"><div><p>{schemaPurpose[kind]?.[kk?0:1]}</p><code>{kind}.csv</code></div><a className="import-template-link" href={`/api/v1/imports/template/${kind}`}><ArrowDownToLine size={16}/>{copy('CSV үлгісі','Шаблон CSV')}</a></div>
    {canImport&&mode==='correction'&&<><div className="alert info">{t('importCorrectionHint')}{correctsBatch&&<span> · {t('importCorrects')}: {correctsBatch}</span>}</div><label>{t('importCorrectionReason')}<input aria-label={t('importCorrectionReason')} minLength={3} maxLength={1000} value={reason} disabled={locked} onChange={event=>{resetPreview();setReason(event.target.value)}}/></label>{reason.trim().length<3&&<p className="muted">{t('importReasonRequired')}</p>}</>}
    <div className="import-section-heading"><span className="import-section-number">02</span><div><h2>{copy('Файлды таңдаңыз','Выберите файл')}</h2><p>{copy('Тексеру деректерді сақтамайды. Нәтижесін алдымен көресіз.','Проверка ещё не сохраняет данные. Сначала вы увидите результат.')}</p></div></div>
+   {canImport&&kind==='daily_sales'&&mode==='append'&&<div className="pos-mode" role="group" aria-label={copy('Файл түрі','Формат файла')}><Button secondary disabled={locked} aria-pressed={!posMode} onClick={()=>{if(posMode){resetPreview();setPosMode(false)}}}>{copy('AsBoljam CSV үлгісі','Шаблон CSV AsBoljam')}</Button><Button secondary disabled={locked} aria-pressed={posMode} onClick={()=>{if(!posMode){resetPreview();setPosMode(true)}}}>{copy('Касса CSV бағандарын сәйкестендіру','Сопоставить CSV кассы')}</Button></div>}
+   {posMode&&canImport&&kind==='daily_sales'&&mode==='append'?<PosImportWizard key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,declaredHash,c.dataContext?.data_origin])} c={c} source={{source_id:sourceId,mapping_version:mappingVersion,...(declaredHash?{declared_original_sha256:declaredHash}:{})}} disabled={Boolean(action)||uncertain} onBusy={setPosBusy} onInvalidate={resetPreview} onPreview={batch=>{resetPreview();setPreview(batch);setHistoryRevision(n=>n+1)}}/>:<>
    <label className={`file-zone import-file-zone ${dragging?'is-dragging':''}`} onDragOver={event=>{event.preventDefault();if(canImport&&!locked)setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={event=>{event.preventDefault();setDragging(false);if(event.dataTransfer.files.length>1){setError(copy('Бір уақытта бір CSV файлын таңдаңыз.','Выберите один файл CSV за раз.'));return}void selectFile(event.dataTransfer.files[0])}}><span className="upload-icon"><FileUp size={27}/></span><strong>{filename||t('chooseFile')}</strong><span>{filename&&fileSize!=null?`${fmt(fileSize/1024,1)} KiB · ${copy('Басқа файлды таңдау үшін басыңыз','Нажмите, чтобы выбрать другой файл')}`:copy('Осында әкеліңіз немесе таңдау үшін басыңыз','Перетащите сюда или нажмите для выбора')}</span><span>{t('fileHint')}</span><input type="file" disabled={!canImport||locked} accept=".csv,text/csv" aria-label={t('chooseFile')} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void selectFile(file)}}/></label>
    <div className="import-actions"><span>{!online?t('offline'):t('importDuplicateHint')}</span><Button disabled={!canImport||!types.includes(kind)||!text||busy||!online||mode==='correction'&&reason.trim().length<3} onClick={validate}>{t('preview')}<ArrowRight size={16}/></Button></div>
+   </>}
    <div className="import-preparation-details">
     <details className="import-format-guide"><summary>{copy('CSV дайындау: бағандар, формат және жүктеу реті','Подготовка CSV: колонки, формат и порядок загрузки')}</summary><p>{schemaCopy[kind]?.purpose[kk?0:1]}</p><p>{copy('Барлық баған міндетті. Бірінші жол — баған атаулары, келесі жолдар — деректер.','Все колонки обязательны. Первая строка — названия колонок, следующие — данные.')}</p><div className="import-column-list">{schemaCopy[kind]?.columns.split(' ').map(field=><span key={field}><strong>{fieldName(field)}</strong><code>{field}</code></span>)}</div><p>{copy('CSV UTF-8 · бөлгіш — үтір · күн — YYYY-MM-DD · ондық белгі — нүкте · өлшем бірлігі — kg немесе L. ID кодтарының бастапқы нөлдерін сақтаңыз.','CSV UTF-8 · разделитель — запятая · дата — YYYY-MM-DD · десятичная точка · единицы — kg или L. Сохраняйте ведущие нули в кодах ID.')}</p><p>{copy('Бос күнді өздігінен нөлге ауыстырмаңыз. Нөлдік сатылым немесе қалдық бөлек нақты жазба болуы керек.','Не заменяйте пропущенный день нулём. Нулевые продажи или остатки должны быть отдельной подтверждённой записью.')}</p></details>
     {canImport&&<details><summary>{t('importSourceSettings')}</summary><div className="filters" style={{paddingTop:12}}>

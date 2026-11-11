@@ -3,6 +3,7 @@ import {ArrowLeft,CheckCircle2,ClipboardCheck,Lock,RotateCcw,Save,Store} from 'l
 import {type Context,type Row,api,date,fmt,name,Badge,DataState,useData} from './shared';
 import {ApiError} from '../../../packages/api-client';
 import KitchenAccounting,{type KitchenEntry,kitchenCheck,kitchenLabels} from './KitchenAccounting';
+import './service-day.css';
 
 // Closing the day on a phone: every dish is explicitly sold or not offered, an empty field stays
 // unknown, and the server records the day's sales once, in one transaction, on confirmation.
@@ -24,10 +25,13 @@ function DayCloseWorkspace({context:c}:{context:Context}){
  const [day,setDay]=useState(()=>new URLSearchParams(c.route.split('?')[1]||'').get('date')||'');
  const state=useData(c.branch?`/day-close?branch_id=${encodeURIComponent(c.branch)}${day?'&business_date='+day:''}`:null,c.revision);
  const data=state.data as Row|null;
+ // A default route becomes an explicit reviewed date; midnight must not switch a receipt to tomorrow's draft.
+ useEffect(()=>{if(!day&&data?.business_date)setDay(data.business_date)},[day,data?.business_date]);
  const [isOpen,setIsOpen]=useState<0|1|null>(null),[lines,setLines]=useState<Record<string,Entry>>({}),[dirty,setDirty]=useState(false);
  const [busy,setBusy]=useState(''),[error,setError]=useState<any>(null),[notice,setNotice]=useState('');
  const [uncertain,setUncertain]=useState(''),uncertainRef=useRef('');
  const [confirmClosed,setConfirmClosed]=useState(false);
+ const [serviceAcknowledged,setServiceAcknowledged]=useState(false),[serviceReason,setServiceReason]=useState(''),serviceDirty=useRef(false);
  const [clearMeal,setClearMeal]=useState<string|null>(null);
  const [review,setReview]=useState(false),[conflict,setConflict]=useState<Row[]|null>(null),[reason,setReason]=useState(''),[reopening,setReopening]=useState(false);
  const keys=useRef<Record<string,{body:string;key:string}>>({}),dirtyRef=useRef(false),pending=useRef(false);
@@ -37,8 +41,9 @@ function DayCloseWorkspace({context:c}:{context:Context}){
  const canEdit=canWrite&&!busy&&!uncertain;
  // Server state fills the form only while nothing local is unsaved.
  useEffect(()=>{if(!data||dirtyRef.current)return;setIsOpen(data.is_open??null);setLines(Object.fromEntries(meals.map(meal=>[meal.meal_id,{...blank(meal.meal_id),...(meal.entry||{})}])))},[data]);
- useLayoutEffect(()=>c.registerNavigationBlocker?.({read:()=>pending.current?'pending':uncertainRef.current?'uncertain':dirtyRef.current?'dirty':'clean',
-  discard:()=>{if(pending.current||uncertainRef.current)return false;dirtyRef.current=false;setDirty(false);return true}}),[c.registerNavigationBlocker]);
+ useLayoutEffect(()=>c.registerNavigationBlocker?.({read:()=>pending.current?'pending':uncertainRef.current?'uncertain':dirtyRef.current||serviceDirty.current?'dirty':'clean',
+  discard:()=>{if(pending.current||uncertainRef.current)return false;dirtyRef.current=false;serviceDirty.current=false;setDirty(false);setServiceAcknowledged(false);setServiceReason('');return true}}),[c.registerNavigationBlocker]);
+ useEffect(()=>{if(!uncertainRef.current){setServiceAcknowledged(false);setServiceReason('');serviceDirty.current=false}},[data?.business_date]);
  const touch=()=>{dirtyRef.current=true;setDirty(true);setNotice('');setConflict(null)};
  const setLine=(id:string,patch:Partial<Entry>)=>{setLines(all=>({...all,[id]:{...(all[id]||blank(id)),...patch}}));touch()};
  const bulk=(apply:(entry:Entry,meal:Row)=>Partial<Entry>|null)=>{setLines(all=>Object.fromEntries(meals.map(meal=>{const entry=all[meal.meal_id]||blank(meal.meal_id),patch=apply(entry,meal);return [meal.meal_id,patch?{...entry,...patch}:entry]})));touch()};
@@ -65,7 +70,9 @@ function DayCloseWorkspace({context:c}:{context:Context}){
   BUSINESS_DATE_NOT_CLOSED:['Бұл күн әлі аяқталмады: жоба ретінде сақтаңыз, жабу — күн аяқталғаннан кейін.','День ещё не закончился: сохраните черновик, закрыть можно после окончания дня.'],
   BUSINESS_DATE_IN_FUTURE:['Бұл күн әлі келген жоқ.','Этот день ещё не наступил.'],DAY_LINES_INVALID:['Кейбір тағам жолдары жарамсыз.','Некоторые строки блюд заполнены неверно.'],
   RECORDED_SALES_NOT_LISTED:['Сатылымы сақталған тағам «ұсынылмады» деп белгіленген.','Блюдо с сохранёнными продажами отмечено как «не предлагалось».'],
-  CONCURRENT_CLOSE:['Күнді бір уақытта басқа адам жапты. Бетті жаңартыңыз.','День одновременно закрыл другой пользователь. Обновите страницу.']};
+  CONCURRENT_CLOSE:['Күнді бір уақытта басқа адам жапты. Бетті жаңартыңыз.','День одновременно закрыл другой пользователь. Обновите страницу.'],
+  SERVICE_END_REQUIRED:['Бүгінгі қызмет көрсетудің аяқталғанын растап, себебін жазыңыз.','Подтвердите окончание обслуживания сегодня и укажите основание.'],
+  SERVICE_END_INVALID:['Қызмет көрсетудің аяқталуын растау мен себебін тексеріңіз.','Проверьте подтверждение и основание завершения обслуживания.']};
  const message=(problem:any)=>messages[problem?.code]?.[kk?0:1]||(c.t('error_'+problem?.code)!=='error_'+problem?.code?c.t('error_'+problem?.code):problem?.message);
  async function call(kind:string,method:string,path:string,payload:object){
   const previous=keys.current[kind],body=uncertainRef.current===kind&&previous?previous.body:JSON.stringify(payload);
@@ -80,24 +87,26 @@ function DayCloseWorkspace({context:c}:{context:Context}){
   finally{pending.current=false;setBusy('')}
  }
  const entries=()=>meals.map(meal=>lines[meal.meal_id]).filter(entry=>entry&&(entry.state||FIELDS.some(field=>entry[field]!==null)));
- async function save(){
+ const save=()=>saveDraft(!serviceDirty.current);
+ async function saveDraft(refresh:boolean){
   if(pending.current)return null;
   try{const saved=await call('save','PUT','/day-close',{branch_id:c.branch,business_date:data!.business_date,expected_version:currentVersion(),is_open:isOpen,lines:entries()});
-   dirtyRef.current=false;setDirty(false);setNotice(copy('Жоба сақталды','Черновик сохранён'));c.refresh();return saved}
+   dirtyRef.current=false;setDirty(false);setNotice(copy('Жоба сақталды','Черновик сохранён'));if(refresh)c.refresh();return saved}
   catch(problem){setError(problem);return null}
  }
  async function closeDay(){
   if(pending.current)return;
+  if(uncertainRef.current!=='close'&&data?.service_end_required&&(!serviceAcknowledged||serviceReason.trim().length<3))return;
   let version=currentVersion();
-  if(dirtyRef.current||!version){const saved=await save();if(!saved)return;version=saved.version}
-  try{await call('close','POST','/day-close/close',{branch_id:c.branch,business_date:data!.business_date,expected_version:version,...(conflict?{correction_reason:reason.trim()}:{})});
-   setReview(false);setConflict(null);setReason('');setNotice(copy('Күн жабылды. Сатылым сақталды.','День закрыт. Продажи сохранены.'));c.refresh()}
+  if(dirtyRef.current||!version){const saved=await saveDraft(false);if(!saved)return;version=saved.version}
+  try{await call('close','POST','/day-close/close',{branch_id:c.branch,business_date:data!.business_date,expected_version:version,...(conflict?{correction_reason:reason.trim()}:{}),...(data?.service_end_required?{service_end:{acknowledge_service_finished:true,reason:serviceReason.trim()}}:{})});
+   serviceDirty.current=false;setServiceAcknowledged(false);setServiceReason('');setReview(false);setConflict(null);setReason('');setNotice(copy('Күн жабылды. Сатылым сақталды.','День закрыт. Продажи сохранены.'));if(data?.supports_finalization)await c.refreshWorkspace();else c.refresh()}
   catch(problem:any){if(problem?.code==='DAY_CONFLICT')setConflict((problem.details?.details as Row[])||[]);setError(problem)}
  }
  async function reopen(){
   if(pending.current)return;
   try{await call('reopen','POST','/day-close/reopen',{branch_id:c.branch,business_date:data!.business_date,expected_version:currentVersion(),reason:reason.trim()});
-   setReopening(false);setReason('');setNotice(copy('Күн түзету үшін ашылды.','День открыт для исправления.'));c.refresh()}
+   serviceDirty.current=false;setServiceAcknowledged(false);setServiceReason('');setReopening(false);setReason('');setNotice(copy('Күн түзету үшін ашылды.','День открыт для исправления.'));if(data?.supports_finalization)await c.refreshWorkspace();else c.refresh()}
   catch(problem){setError(problem)}
  }
  const names=Object.fromEntries(meals.map(meal=>[meal.meal_id,name(meal.meal_name||meal.meal_id)]));
@@ -108,7 +117,7 @@ function DayCloseWorkspace({context:c}:{context:Context}){
     <h1>{copy('Күнді жабу','Закрыть день')}</h1>
     <p className="day-close-context"><Store size={15} aria-hidden="true"/><span>{c.branchName||c.branch}</span><strong>{date(data.business_date)}</strong>
      <Badge tone={closed?'green':dirty||data.status==='draft'?'amber':'neutral'}>{closed?copy('Жабылды','Закрыт'):dirty?copy('Сақталмаған','Не сохранено'):data.status==='draft'?copy('Жоба сақталған','Черновик сохранён'):copy('Басталмаған','Не начат')}</Badge></p>
-    {data.data_origin==='REAL'?<label className="day-close-date">{copy('Күн','Дата')}<input type="date" disabled={dirty||Boolean(busy)||Boolean(uncertain)} value={day||data.business_date} max={data.default_date>data.business_date?data.default_date:data.business_date}
+    {data.data_origin==='REAL'?<label className="day-close-date">{copy('Күн','Дата')}<input type="date" disabled={dirty||serviceDirty.current||Boolean(busy)||Boolean(uncertain)} value={day||data.business_date} max={c.dataContext?.business_date||(data.default_date>data.business_date?data.default_date:data.business_date)}
       onChange={event=>{if(!dirtyRef.current&&event.target.value)setDay(event.target.value)}}/></label>
      :<p className="day-close-note">{copy('Сынақ сценарийі: күн 01.01.2026 болып қалады, компьютер күніне ауыспайды.','Учебный сценарий: дата остаётся 01.01.2026 и не переносится на дату компьютера.')}</p>}
    </header>
@@ -123,9 +132,12 @@ function DayCloseWorkspace({context:c}:{context:Context}){
      <dl className="day-close-totals"><div><dt>{copy('Сатылды','Продано')}</dt><dd>{data.is_open===0?copy('Мекеме жабық','Заведение закрыто'):fmt(progress.portions)+' '+copy('порция','порций')}</dd></div>
       <div><dt>{copy('Ұсынылмады','Не предлагалось')}</dt><dd>{fmt(progress.off)}</dd></div><div><dt>{copy('Бітіп қалды','Закончилось')}</dt><dd>{progress.ran.length?progress.ran.map(meal=>names[meal.meal_id]).join(', '):'—'}</dd></div></dl>
      {data.reason&&<p className="day-close-note">{copy('Себебі','Причина')}: {data.reason}</p>}
+     {data.finalization&&<div className="day-close-note"><strong>{data.finalization.active?copy('Күннің аяқталғаны расталды','Завершение дня подтверждено'):copy('Растау қайтарып алынды','Подтверждение отозвано')}</strong><p>{data.finalization.mode==='service_end_declared'?copy('Қызмет көрсету осы күн аяқталмай тұрып аяқталды деп белгіленді.','Окончание обслуживания заявлено до окончания календарного дня.'):copy('Өткен күннің деректері расталды.','Подтверждены факты прошедшего календарного дня.')} {copy('Нұсқа','Версия')}: {data.finalization.closure_version} · {data.finalization.declared_by} · {new Date(data.finalization.declared_at_utc).toLocaleString(kk?'kk-KZ':'ru-RU')}.</p>{data.finalization.reason&&<p>{data.finalization.reason}</p>}{data.finalization.revoked_reason&&<p>{data.finalization.revoked_reason}</p>}</div>}
+     {data.finalization?.active&&c.dataContext?.current_finalization?.id===data.finalization.id&&c.dataContext?.target_date&&<div className="day-close-actions"><button className="button primary" onClick={()=>c.go('/forecasts')}>{copy('Болжамға өту: ','Перейти к прогнозу на ')}{date(c.dataContext.target_date)}</button></div>}
      {data.is_open===1&&<div className="kitchen-closed-summary"><strong>{copy('Асүй есебі','Учёт кухни')}: {progress.measured} / {progress.sold} {copy('тағам','блюд')}</strong><p>{progress.measured?copy(`Есепке алынған тағамдар: ${fmt(progress.waste)} порция шығарылды, күн соңында ${fmt(progress.leftover)} порция қалды.`,`По учтённым блюдам: списано ${fmt(progress.waste)} порций, остаток на конец — ${fmt(progress.leftover)} порций.`):copy('Дайындау мен шығыс өлшенбеген. Бұл нөлдік шығын дегенді білдірмейді.','Приготовление и расход не измерены. Это не означает нулевые потери.')}</p><button className="text-button" onClick={()=>c.go('/kitchen-losses?date_from='+data.business_date+'&date_to='+data.business_date)}>{copy('Шығын есебін ашу','Открыть отчёт о потерях')}</button></div>}
      {canWrite&&!reopening&&<button className="button secondary" onClick={()=>{setReopening(true);setReason('')}}><RotateCcw size={16}/>{copy('Түзету үшін ашу','Открыть для исправления')}</button>}
      {reopening&&<div className="day-close-reopen"><label>{copy('Неге қайта ашасыз?','Почему открываете снова?')}<textarea value={reason} disabled={!canEdit} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label>
+      {data.finalization?.active&&<p className="day-close-note">{copy('Қайта ашу осы растауға сүйенген болжам мен дайындау жоспарын ескіртеді. Жаңа есеп үшін күнді қайта жабыңыз.','Повторное открытие сделает прогнозы и планы приготовления на этом подтверждении устаревшими. Для нового расчёта закройте день снова.')}</p>}
       <div className="day-close-actions"><button className="button secondary" disabled={!canEdit} onClick={()=>setReopening(false)}>{copy('Бас тарту','Отмена')}</button>
        <button className="button primary" disabled={reason.trim().length<3||!canEdit||!c.online} onClick={reopen}>{copy('Қайта ашу','Открыть снова')}</button></div></div>}
     </section>
@@ -146,9 +158,10 @@ function DayCloseWorkspace({context:c}:{context:Context}){
       <ul>{conflict.map(row=><li key={row.meal_id}>{names[row.meal_id]||row.meal_id}: {copy('сақталған','сохранено')} {fmt(row.recorded?.units_sold)} → {copy('енгізілген','введено')} {fmt(row.entered?.units_sold)}</li>)}</ul>
       <label>{copy('Түзету себебі','Причина исправления')}<textarea value={reason} disabled={!canEdit} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label></div></div>}
      {error&&<p className="alert danger" role="alert">{message(error)}</p>}
-     <div className="day-close-actions"><button className="button secondary" disabled={!canEdit} onClick={()=>{setReview(false);setConflict(null);setError(null)}}>{copy('Артқа','Назад')}</button>
-      <button className="button primary" disabled={!progress.complete||!data.closable||Boolean(busy)||Boolean(uncertain)||!c.online||Boolean(conflict&&reason.trim().length<3)} onClick={closeDay}>
-       {busy==='close'||busy==='save'?<span className="spinner"/>:<Lock size={16}/>}{conflict?copy('Түзетіп жабу','Исправить и закрыть'):copy('Күнді жабу','Закрыть день')}</button></div>
+     {data.service_end_required&&<fieldset className="day-close-service"><legend>{copy('Бүгін қызмет көрсету аяқталды ма?','Обслуживание сегодня завершено?')}</legend><p>{copy('Барлық тағамның сатылымын, ұсынылмағанын және асүй есебін тексеріңіз. Бұл — басқарушының мәлімдемесі; касса толықтығы автоматты түрде расталмайды.','Проверьте продажи всех блюд, отметки «не предлагалось» и учёт кухни. Это заявление управляющего; полнота кассы автоматически не подтверждается.')}</p><label><input type="checkbox" disabled={!canEdit} checked={serviceAcknowledged} onChange={event=>{setServiceAcknowledged(event.target.checked);serviceDirty.current=true}}/>{copy('Осы күннің қызмет көрсетуі аяқталды, сатылымдар тексерілді, осы күнге жаңа сатылым күтілмейді.','Обслуживание этой даты завершено, продажи проверены, новых продаж за эту дату не ожидается.')}</label><label>{copy('Қызмет көрсетудің аяқталу себебі','Основание завершения обслуживания')}<textarea rows={2} minLength={3} maxLength={1000} disabled={!canEdit} value={serviceReason} onChange={event=>{setServiceReason(event.target.value);serviceDirty.current=true}}/></label><p className="day-close-note">{copy('Түн ортасынан өтетін ауысым үшін бұл әрекетті қолданбаңыз. Ертеңгі сатып алуға дәл ертеңгі күннің саналған қор кесіндісі қажет.','Для смены через полночь этот режим не подходит. Для закупки на завтра нужен пересчитанный срез остатков точно на завтрашнюю дату.')}</p></fieldset>}
+     <div className="day-close-actions"><button className="button secondary" disabled={!canEdit} onClick={()=>{serviceDirty.current=false;setServiceAcknowledged(false);setServiceReason('');setReview(false);setConflict(null);setError(null)}}>{copy('Артқа','Назад')}</button>
+      <button className="button primary" disabled={!progress.complete||!data.closable||Boolean(busy)||Boolean(uncertain)||!c.online||Boolean(conflict&&reason.trim().length<3)||Boolean(data.service_end_required&&(!serviceAcknowledged||serviceReason.trim().length<3))} onClick={closeDay}>
+       {busy==='close'||busy==='save'?<span className="spinner"/>:<Lock size={16}/>}{data.service_end_required?copy('Қызмет көрсетуді аяқтап, күнді жабу','Завершить обслуживание и закрыть день'):conflict?copy('Түзетіп жабу','Исправить и закрыть'):copy('Күнді жабу','Закрыть день')}</button></div>
     </section>
    :<>
     <section className="day-close-card"><h2>{copy('Мекеме бүгін жұмыс істеді ме?','Заведение в этот день работало?')}</h2>

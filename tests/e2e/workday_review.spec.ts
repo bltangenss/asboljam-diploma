@@ -6,7 +6,7 @@ const forecast={id:forecastId,branch_id:'1',origin:'2025-12-31',forecast_origin:
 const production={id:productionId,branch_id:'1',forecast_id:forecastId,target_date:target,name:'Рабочее утро',reason:'Проверено управляющим',basis:'manual_portions',created_at:'2025-12-31T10:00:00Z',actor_id:'review-user',input_freshness:'unchanged',...origin,portions:[{meal_id:'meal-a',meal_name:'Бауырдақ, ұзын атауы бар тағам',forecast_point:15,portions:18}]};
 const none={n:0,mae:null,wape:null,bias:null,interval_n:0,interval_coverage:null,nominal_coverage:0.8};
 const fact={date:target,meal_id:'meal-a',meal_name:'Бауырдақ, ұзын атауы бар тағам',forecast_point:15,planned_portions:18,actual_units:null,delta:null,absolute_error:null,interval_hit:null,stockout:null,stockout_time:null,fact_status:'missing',eligible_for_performance:false,plan_comparison_eligible:false,plan_absolute_error:null};
-async function install(page:Page,options:{mode?:'lost'|'conflict';role?:string;lang?:string}={}){
+async function install(page:Page,options:{mode?:'lost'|'conflict';role?:string;lang?:string;selectionFreshness?:'unchanged'|'changed'|'unknown'|'missing'}={}){
  await page.addInitScript(lang=>localStorage.setItem('asboljam-language',lang),options.lang||'ru');
  const state={posts:[] as {path:string;body:any;key?:string}[],version:0,selection:null as any,viewed:false};let failed=false;
  const receipts=new Map<string,any>();
@@ -37,7 +37,7 @@ async function install(page:Page,options:{mode?:'lost'|'conflict';role?:string;l
   if(path==='/forecasts/'+forecastId)json=forecast;
   if(path==='/production-plans')json={items:[production],total:1};
   if(path==='/production-plans/'+productionId)json=production;
-  if(path==='/working-plan')json={version:state.version,selection:state.selection,history:state.selection?[state.selection]:[]};
+  if(path==='/working-plan')json={version:state.version,selection:state.selection,history:state.selection?[state.selection]:[],...(state.selection&&options.selectionFreshness!=='missing'?{selection_freshness:options.selectionFreshness||'unchanged'}:{})};
   if(path==='/dashboard')json={as_of:'2025-12-31',data_origin:'SYNTHETIC',inventory_known:true,inventory_date:target,latest_forecast:forecast,latest_plans:[],warnings:[{code:'EXPIRING_LOTS',count:2}],history:[],top_meals:[],sold_portions:15,revenue:10000};
   if(path==='/forecast-review')json=review;
   if(path==='/forecast-review/history/old-review')json={...day,closure_version:1,fact_fingerprint:'old-fingerprint',rows:[{...fact,actual_units:0,delta:15,fact_status:'closed'}],snapshot:{id:'old-review',version:1}};
@@ -101,4 +101,21 @@ test('HGB explanation displays saved zero and missing features distinctly withou
 test('working reason draft can only be discarded explicitly before leaving the saved variant',async({page})=>{
  const state=await install(page);await page.goto(planUrl);await explainSelection(page);await page.locator('.app-nav .app-nav-item').first().click();await expect(page.getByRole('dialog')).toContainText('Несохранённые изменения');await page.getByRole('button',{name:'Остаться на странице',exact:true}).click();await expect(working(page).getByRole('textbox',{name:'Поясните решение',exact:true})).toHaveValue('Ожидаем гостей по предварительной записи');
  await page.locator('.app-nav .app-nav-item').first().click();await page.getByRole('button',{name:'Отменить изменения и перейти',exact:true}).click();await expect(page).toHaveURL(/\/dashboard$/);expect(state.posts).toEqual([]);
+});
+
+for(const freshness of ['changed','unknown','missing'] as const)test(`selected working plan reports ${freshness} freshness without rewriting the saved choice`,async({page})=>{
+ const state=await install(page,{selectionFreshness:freshness});
+ state.version=1;state.selection={id:'original-selection',production_plan_id:productionId,forecast_id:forecastId,target_date:target,selected_at:'2025-12-31T18:00:00Z',actor_id:'review-user',reason_code:'manager_experience',reason:'Сохранённое решение управляющего',version:1,...origin};
+ await page.goto(planUrl);await expect(working(page)).toContainText('Этот вариант был выбран для работы');
+ await expect(working(page).getByText(freshness==='changed'?'Основание устарело':'Актуальность неизвестна',{exact:true})).toBeVisible();
+ await expect(working(page)).not.toContainText('Данные актуальны');await expect(working(page)).toContainText('История выбора сохранена.');
+ await working(page).locator('summary').filter({hasText:'История выбора'}).click();await expect(working(page).locator('.working-plan-history')).toContainText('Сохранённое решение управляющего');
+ expect(state.posts).toHaveLength(0);expect(state.selection.id).toBe('original-selection');
+});
+
+test('Kazakh working freshness warning remains readable at390px',async({page})=>{
+ await page.setViewportSize({width:390,height:844});const state=await install(page,{lang:'kk',selectionFreshness:'changed'});
+ state.version=1;state.selection={id:'original-selection',production_plan_id:productionId,forecast_id:forecastId,target_date:target,selected_at:'2025-12-31T18:00:00Z',actor_id:'review-user',reason_code:'manager_experience',reason:'Тексерілген бастапқы шешім',version:1,...origin};
+ await page.goto(planUrl);await expect(working(page).getByText('Негізі ескірген',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await working(page).screenshot({path:'.cache/night-service-ui-working-kk.png'});expect(state.posts).toHaveLength(0);
 });
