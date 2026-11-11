@@ -151,8 +151,8 @@ export default function App() {
  const changeBranch=(value:string,leaveDetail=false)=>{if(value!==branch&&branches.some(item=>String(item.branch_id)===value))navigation.request(()=>{setBranch(value);if(leaveDetail&&id)go('/'+section)})};
  const branchName=branches.find(item=>String(item.branch_id)===branch)?.branch_name;
  const ctx:Context={route,t,lang,user,branch,branchName:branches.find(item=>String(item.branch_id)===branch)?.branch_name,go,revision,refresh:()=>navigation.request(()=>setRevision(value=>value+1)),online,
-  setBranch:value=>changeBranch(value),registerNavigationBlocker:navigation.register,
-  organization,workspace:workspace??undefined,refreshWorkspace:async()=>{await navigation.request(()=>refreshWorkspace())},dataContext:currentContext,
+  setBranch:value=>changeBranch(value),registerNavigationBlocker:navigation.register,requestTransition:navigation.request,
+  organization,workspace:workspace??undefined,workspaceBlocked:Boolean(workspaceError||workspaceLoading||contextError),refreshWorkspace:async()=>{await navigation.request(()=>refreshWorkspace())},dataContext:currentContext,
   inventoryDate,forecastOrigin,setInventoryDate:value=>{if(currentContext?.inventory_dates.includes(value)){chosenDates.current={...chosenDates.current,inventory:value,inventoryExplicit:true};setInventoryDate(value)}},
   setForecastOrigin:value=>{chosenDates.current={...chosenDates.current,origin:value,originExplicit:true};setForecastOrigin(value)}};
  if(authLoading)return <div className="full-loading"><Logo size={40}/><div className="spinner"/></div>;
@@ -164,7 +164,9 @@ export default function App() {
  if(section==='settings'||section==='profile')content=<Profile {...ctx} cities={cities}/>;
  else if(unscoped)content=<Reference {...ctx} section={section}/>;
  else if(!workspace&&(workspaceLoading||!workspaceError))content=<div className="alert info" role="status"><span className="spinner"/>{t('workspaceLoading')}</div>;
- else if(workspaceError)content=<ErrorBox error={workspaceError} t={t} retry={()=>void refreshWorkspace()}/>;
+ // Keep import receipts mounted when a post-commit refresh fails. Metadata errors
+ // remain visible and the count form blocks new work until they are resolved.
+ else if(workspaceError&&!(section==='imports'&&workspace))content=<ErrorBox error={workspaceError} t={t} retry={()=>void refreshWorkspace()}/>;
  else if(!operations||(!branch&&!(section==='imports'&&canBootstrap)))content=<Onboarding {...ctx}/>;
  else if(contextError&&section!=='imports')content=<ErrorBox error={contextError} t={t} retry={()=>void refreshWorkspace()}/>;
  else if(branch&&dataContext?.branch_id!==branch&&section!=='imports')content=<div className="alert info" role="status">{t('workspaceLoading')}</div>;
@@ -218,6 +220,7 @@ export default function App() {
    <main className="content" id="main" tabIndex={-1}>
     {!online&&<div className="alert danger"><WifiOff size={18}/>{t('offline')}</div>}
     {authError&&<ErrorBox error={authError} t={t} retry={()=>{setAuthError(null);ctx.refresh()}}/>}
+    {workspaceError&&section==='imports'&&workspace&&<ErrorBox error={workspaceError} t={t} retry={()=>navigation.request(()=>refreshWorkspace())}/>}
     {currentContext?.dates_editable&&dataContext?.branch_id===branch&&section==='inventory'&&<div className="filters"><label>{t('inventoryDate')}<select aria-label={t('inventoryDate')} value={inventoryDate} onChange={event=>ctx.setInventoryDate(event.target.value)}>{!inventoryDate&&<option value="">{t('snapshotMissing')}</option>}{currentContext.inventory_dates.map(value=><option key={value} value={value}>{date(value)}</option>)}</select></label></div>}
     <SectionNavigation context={ctx} section={section}/>
     <RouteModule scopeKey={JSON.stringify([user.organization_id,user.id,user.role,unscoped?null:branch,section])} lang={lang} online={online}

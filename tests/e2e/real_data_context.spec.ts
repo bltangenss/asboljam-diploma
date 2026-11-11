@@ -189,7 +189,7 @@ test('API refusals and dashboard warnings follow the selected language instead o
 });
 
 test('procurement refusals name the required count date and each uncounted ingredient in both languages',async({page})=>{
- const state=fixture();let attempts=0;
+ const state=fixture();let attempts=0,requiredCountDate='2026-09-22';
  await install(page,state,async(route,path)=>{
   if(path==='/forecasts'&&route.request().method()==='GET'){
    await route.fulfill({json:{items:[{id:'saved-forecast',model:'seasonal_naive_7',origin:'2026-09-21',target_date:'2026-09-22',data_origin:'REAL',
@@ -198,8 +198,8 @@ test('procurement refusals name the required count date and each uncounted ingre
   if(path==='/procurement'&&route.request().method()==='POST'){
    attempts++;
    const detail=attempts===1
-    ?{code:'STALE_INVENTORY',message:'API-ONLY-STALE-TEXT',inventory:{required_snapshot_date:'2026-09-22',available_snapshot_dates:['2026-09-20','2026-09-21']}}
-    :{code:'INVENTORY_COVERAGE_REQUIRED',message:'API-ONLY-COVERAGE-TEXT',inventory:{required_snapshot_date:'2026-09-22',missing_count:1,
+    ?{code:'STALE_INVENTORY',message:'API-ONLY-STALE-TEXT',inventory:{required_snapshot_date:requiredCountDate,available_snapshot_dates:['2026-09-20','2026-09-21']}}
+    :{code:'INVENTORY_COVERAGE_REQUIRED',message:'API-ONLY-COVERAGE-TEXT',inventory:{required_snapshot_date:requiredCountDate,missing_count:1,
       missing_ingredients:[{ingredient_id:'beef',ingredient_name:'Fixture beef',unit:'kg',meals:[{meal_id:'test-meal',meal_name:'Fixture meal'}]}]}};
    await route.fulfill({status:422,json:{detail}});return true;
   }
@@ -219,5 +219,16 @@ test('procurement refusals name the required count date and each uncounted ingre
  await expect(ru).toContainText('явно укажите ноль');
  await expect(page.getByRole('alert').filter({hasText:'нулю'})).toContainText('Отсутствие записи не равно нулю.');
  await expect(page.locator('body')).not.toContainText('API-ONLY');
+ await expect(ru).toContainText('остаток на начало 22.09.2026');
+ const countUrl=new URL((await ru.getByRole('link',{name:'Внести остатки на начало дня',exact:true}).getAttribute('href'))!,page.url());
+ expect(countUrl.searchParams.get('entry')).toBe('count');expect(countUrl.searchParams.get('kind')).toBe('inventory_lots');
+ expect(countUrl.searchParams.get('return')).toBe('inventory');expect(countUrl.searchParams.get('return_branch')).toBe(state.branch);expect(countUrl.searchParams.get('forecast')).toBe('saved-forecast');
  expect(attempts).toBe(2);
+ for(const requiredDate of ['2026-09-23','2026-09-21']){
+  requiredCountDate=requiredDate;await page.getByRole('button',{name:'Рассчитать',exact:true}).click();
+  await expect(ru).toContainText(requiredDate==='2026-09-23'?'23.09.2026':'21.09.2026');
+  const csvUrl=new URL((await ru.getByRole('link',{name:'Перейти к CSV остатков',exact:true}).getAttribute('href'))!,page.url());
+  expect(csvUrl.searchParams.has('entry')).toBe(false);expect(csvUrl.searchParams.get('forecast')).toBe('saved-forecast');
+  expect(csvUrl.searchParams.get('return_branch')).toBe(state.branch);
+ }
 });

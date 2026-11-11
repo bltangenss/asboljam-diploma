@@ -3,7 +3,7 @@ import {mkdir} from 'node:fs/promises';
 
 // Generated REAL/TEST responses only. Never an enterprise history or measured benefit.
 const today='2026-11-11',yesterday='2026-11-10';
-type Options={days?:number;ready?:boolean;stock?:boolean;role?:string;lang?:string;taskFailure?:boolean;wrongDay?:boolean;synthetic?:boolean;branches?:boolean;forecast?:boolean};
+type Options={days?:number;ready?:boolean;stock?:boolean;role?:string;lang?:string;taskFailure?:boolean;wrongDay?:boolean;synthetic?:boolean;branches?:boolean;forecast?:boolean;unknownSource?:boolean};
 async function install(page:Page,options:Options={}){
  const requests:{path:string;method:string;query:URLSearchParams}[]=[],days=options.days??7;
  await page.addInitScript(lang=>localStorage.setItem('asboljam-language',lang),options.lang||'ru');
@@ -16,7 +16,7 @@ async function install(page:Page,options:Options={}){
   const context={version:1,mode:synthetic?'synthetic_fixed':'real_business',...metadata,currency:'KZT',branch_id:branch,
    history_start:days?'2026-11-04':null,history_end:days?origin:null,forecast_origin:days?origin:null,target_date:days?reference:null,
    inventory_date:yesterday,inventory_dates:options.stock?[yesterday,today]:[yesterday],dates_editable:!synthetic,operations_enabled:true,
-   business_date:synthetic?null:today,max_forecast_origin:origin,current_finalization:null,source:synthetic?null:{source_id:'generated-first-shift',mapping_version:'fixture-v1',branch_id:branch}};
+   business_date:synthetic?null:today,max_forecast_origin:origin,current_finalization:null,source:synthetic||options.unknownSource?null:{source_id:'generated-first-shift',mapping_version:'fixture-v1',branch_id:branch}};
   let json:any={items:[],total:0,next_cursor:null};
   if(path==='/session/me')json={user:{id:'manager-fixture',organization_id:'first-week-fixture',email:'fixture@example.invalid',role:options.role||'manager',branch_ids:options.branches?['first','second']:['first']},csrf_token:'fixture-only'};
   if(path==='/settings')json={organization:{id:'first-week-fixture',name:'Generated café fixture',status:'active',timezone:metadata.timezone,currency:'KZT',data_policy:synthetic?'synthetic_only':'real_only'},onboarding:{branch_count:options.branches?2:1,data_policy:synthetic?'synthetic_only':'real_only'},data_context:{...context,branch_id:url.searchParams.get('branch_id')}};
@@ -72,8 +72,8 @@ test('expiry entry selects the actual today count rather than the previously vie
 
 test('without a today count, startup asks for a recount and never treats yesterday as today',async({page})=>{
  const requests=await install(page);const panel=page.getByTestId('first-week-actions');
- await expect(panel).toContainText('Посчитайте и загрузите фактические остатки на 11.11.2026');
- await panel.getByRole('button',{name:'Добавить сегодняшний пересчёт',exact:true}).click();await expect(page).toHaveURL(/\/imports\?kind=inventory_lots$/);
+ await expect(panel).toContainText('фактически посчитанные остатки на начало 11.11.2026');
+ await panel.getByRole('button',{name:'Внести остатки на начало дня',exact:true}).click();await expect(page).toHaveURL(/\/imports\?kind=inventory_lots&entry=count$/);
  expect(requests.some(row=>row.path==='/expiry-actions')).toBe(false);expect(requests.filter(row=>row.method!=='GET')).toEqual([]);
 });
 
@@ -119,4 +119,19 @@ test('first kitchen report offers today accounting without changing explicit cor
  await install(page,{days:0});await page.goto('/kitchen-losses');
  await page.getByRole('button',{name:'Начать учёт',exact:true}).click();await expect(page).toHaveURL(/\/day-close\?date=2026-11-11$/);
  await page.goto('/kitchen-losses');await page.getByRole('button',{name:'Закрыть сегодня',exact:true}).click();await expect(page).toHaveURL(/\/day-close\?date=2026-11-11$/);
+});
+
+test('opening count entry preserves branch, forecast and manual production return context',async({page})=>{
+ const requests=await install(page);await page.goto('/inventory?forecast=forecast-01&production_plan_id=manual-01');
+ await page.getByRole('button',{name:'Внести остатки на начало дня',exact:true}).click();
+ const url=new URL(page.url());expect(url.pathname).toBe('/imports');
+ expect(Object.fromEntries(url.searchParams)).toEqual({kind:'inventory_lots',return:'inventory',return_branch:'first',forecast:'forecast-01',production_plan_id:'manual-01',entry:'count'});
+ expect(requests.filter(row=>row.method!=='GET')).toEqual([]);
+});
+
+test('unknown REAL source and analyst never enable a manual opening-count entry',async({page})=>{
+ const scenario:Options={unknownSource:true};await install(page,scenario);await expect(page.getByTestId('first-week-actions').getByRole('button',{name:'Внести остатки на начало дня',exact:true})).toBeDisabled();
+ await page.goto('/inventory');await expect(page.locator('.reference-inventory')).toBeVisible();await expect(page.getByRole('button',{name:'Внести остатки на начало дня',exact:true})).toHaveCount(0);
+ Object.assign(scenario,{unknownSource:false,role:'analyst'});await page.goto('/inventory');await expect(page.locator('.reference-inventory')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Внести остатки на начало дня',exact:true})).toHaveCount(0);
 });
