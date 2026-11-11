@@ -25,6 +25,7 @@ from .db import AuthSession, Audit, Forecast, Idempotency, ImportBatch, Job, Log
 from .places_api import register_place_routes
 from .demo_data import register_demo_routes
 from .day_close import register_day_close_routes
+from .day_close_transfer import register_day_close_transfer_routes
 from .kitchen_losses import register_kitchen_loss_routes
 from .cost_insights import register_cost_insight_routes
 from .pos_import import register_pos_import_routes
@@ -206,7 +207,8 @@ def create_app(database_url=None):
             return JSONResponse({'detail': {'code': 'PASSWORD_INVALID',
                 'message': 'Құпиясөз өрістерін тексеріңіз: қазіргі 1–1024, жаңа 12–1024 таңба.'}}, 422)
         if request.url.path in {'/api/v1/session/login','/api/v1/auth/token','/api/v1/auth/refresh','/api/v1/users','/api/v1/register',
-                                '/api/v1/imports/pos/inspect','/api/v1/imports/pos/preview'}:
+                                '/api/v1/imports/pos/inspect','/api/v1/imports/pos/preview',
+                                '/api/v1/day-close/transfer/preview','/api/v1/day-close/transfer/apply'}:
             return JSONResponse({'detail': {'code': 'VALIDATION_ERROR',
                 'message': 'Сұрау өрістерін тексеріңіз.'}}, 422)
         return await request_validation_exception_handler(request, exc)
@@ -301,6 +303,7 @@ def create_app(database_url=None):
                           metadata=metadata, secure=secure)
     register_demo_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_day_close_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
+    register_day_close_transfer_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_cost_insight_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     register_pos_import_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)

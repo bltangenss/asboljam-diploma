@@ -268,6 +268,72 @@ def _draft_payload(data):
     return payload
 
 
+def save_draft_record(db, user, data):
+    """Validate and stage the normal draft CAS. Caller owns receipt, audit and transaction."""
+    policy = day_policy(db, user.organization_id)
+    if data.business_date > policy['editable_until']:
+        raise DayCloseError('BUSINESS_DATE_IN_FUTURE', 'Бұл күн әлі келген жоқ.', 422)
+    _check_lines(data.lines, {str(row['meal_id']) for row in _menu(db, user.organization_id)}, data.is_open)
+    day, lines = data.business_date.isoformat(), _draft_payload(data)['lines']
+    key = (user.organization_id, data.branch_id, day)
+    if data.expected_version == 0:
+        db.add(DayClosure(organization_id=user.organization_id, branch_id=data.branch_id, business_date=day,
+                          status='draft', version=1, is_open=data.is_open, lines=lines, data_origin=policy['data_origin'],
+                          created_by=user.id, updated_by=user.id, batch_ids=[]))
+        db.flush()
+    else:
+        changed = db.execute(update(DayClosure).where(
+            DayClosure.organization_id == key[0], DayClosure.branch_id == key[1], DayClosure.business_date == key[2],
+            DayClosure.version == data.expected_version, DayClosure.status == 'draft').values(
+            version=data.expected_version + 1, is_open=data.is_open, lines=lines, updated_by=user.id, updated_at=now())).rowcount
+        if not changed:
+            stored = db.get(DayClosure, key, populate_existing=True)
+            if stored is not None and stored.status == 'closed':
+                raise DayCloseError('DAY_CLOSED', 'Күн жабылған. Өзгерту үшін алдымен себебін көрсетіп қайта ашыңыз.', 409)
+            raise DayCloseError('STALE_VERSION', 'Жобаны басқа пайдаланушы өзгерткен. Жаңартып, қайта тексеріңіз.', 409)
+    return policy
+
+
+def day_close_view_document(db, user, branch_id, day, policy):
+    text = day.isoformat()
+    closure = db.get(DayClosure, (user.organization_id, branch_id, text))
+    menu = _menu(db, user.organization_id)
+    lines = {line['meal_id']: line for line in closure.lines} if closure else {}
+    recorded = _sales_on(db, user.organization_id, branch_id, text)
+    previous = (_sales_on(db, user.organization_id, branch_id, (day - timedelta(days=1)).isoformat())
+                if day > date.min else {})
+    plan = db.scalars(select(ProductionPlan).where(ProductionPlan.organization_id == user.organization_id,
+                                                   ProductionPlan.branch_id == branch_id, ProductionPlan.target_date == text)
+                      .order_by(ProductionPlan.created_at.desc()).limit(1)).first()
+    planned = {row.get('meal_id'): row.get('portions') for row in (plan.document.get('portions') or [])} if plan else {}
+    people = {u.id: u.email for u in db.scalars(select(User).where(User.organization_id == user.organization_id))}
+    meals = []
+    for row in menu:
+        meal_id = str(row['meal_id'])
+        stored = recorded.get(meal_id)
+        meals.append({'meal_id': meal_id, 'meal_name': row.get('meal_name'), 'base_price_kzt': row.get('base_price_kzt'),
+                      'entry': lines.get(meal_id), 'recorded': stored.data if stored else None,
+                      # Reference only: never copied into today's facts.
+                      'reference': {'previous_day_units_sold': previous[meal_id].data.get('units_sold') if meal_id in previous else None,
+                                    'planned_portions': planned.get(meal_id)}})
+    finalization = current_finalization(db, user.organization_id, branch_id, text) if policy['data_origin'] == 'REAL' else None
+    if finalization:
+        # Keep the operator's source authorization reference internal.
+        finalization['source_context']['source'].pop('authorization_reference', None)
+    return {'branch_id': branch_id, 'business_date': text, 'default_date': policy['default'].isoformat(),
+            'data_origin': policy['data_origin'], 'closable': day <= policy['editable_until'],
+            'supports_finalization': policy['data_origin'] == 'REAL',
+            'service_end_required': policy['data_origin'] == 'REAL' and day > policy['closable_until'],
+            'finalization': finalization,
+            'status': closure.status if closure else 'none', 'version': closure.version if closure else 0,
+            'is_open': closure.is_open if closure else None, 'meals': meals,
+            'completeness': completeness(closure, menu), 'production_plan_id': plan.id if plan else None,
+            'updated_by': people.get(closure.updated_by) if closure else None, 'updated_at': closure.updated_at if closure else None,
+            'closed_by': people.get(closure.closed_by) if closure and closure.closed_by else None,
+            'closed_at': closure.closed_at if closure else None, 'reason': closure.reason if closure else None,
+            'batch_ids': closure.batch_ids if closure else []}
+
+
 def register_day_close_routes(app, *, current, get_db, roles, branch_access, fail, audit):
     def problem(exc):
         detail = {'code': exc.code, 'message': exc.message}
@@ -298,43 +364,7 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
         if closing and day > policy['closable_until'] and policy['data_origin'] != 'REAL':
             raise DayCloseError('BUSINESS_DATE_NOT_CLOSED', 'Күн аяқталғаннан кейін ғана жабылады. Әзірге жоба ретінде сақтаңыз.', 409)
 
-    def view(db, user, branch_id, day, policy):
-        text = day.isoformat()
-        closure = db.get(DayClosure, (user.organization_id, branch_id, text))
-        menu = _menu(db, user.organization_id)
-        lines = {line['meal_id']: line for line in closure.lines} if closure else {}
-        recorded = _sales_on(db, user.organization_id, branch_id, text)
-        previous = _sales_on(db, user.organization_id, branch_id, (day - timedelta(days=1)).isoformat())
-        plan = db.scalars(select(ProductionPlan).where(ProductionPlan.organization_id == user.organization_id,
-                                                       ProductionPlan.branch_id == branch_id, ProductionPlan.target_date == text)
-                          .order_by(ProductionPlan.created_at.desc()).limit(1)).first()
-        planned = {row.get('meal_id'): row.get('portions') for row in (plan.document.get('portions') or [])} if plan else {}
-        people = {u.id: u.email for u in db.scalars(select(User).where(User.organization_id == user.organization_id))}
-        meals = []
-        for row in menu:
-            meal_id = str(row['meal_id'])
-            stored = recorded.get(meal_id)
-            meals.append({'meal_id': meal_id, 'meal_name': row.get('meal_name'), 'base_price_kzt': row.get('base_price_kzt'),
-                          'entry': lines.get(meal_id), 'recorded': stored.data if stored else None,
-                          # Reference only: never copied into today's facts.
-                          'reference': {'previous_day_units_sold': previous[meal_id].data.get('units_sold') if meal_id in previous else None,
-                                        'planned_portions': planned.get(meal_id)}})
-        finalization = current_finalization(db, user.organization_id, branch_id, text) if policy['data_origin'] == 'REAL' else None
-        if finalization:
-            # Keep the operator's source authorization reference internal.
-            finalization['source_context']['source'].pop('authorization_reference', None)
-        return {'branch_id': branch_id, 'business_date': text, 'default_date': policy['default'].isoformat(),
-                'data_origin': policy['data_origin'], 'closable': day <= policy['editable_until'],
-                'supports_finalization': policy['data_origin'] == 'REAL',
-                'service_end_required': policy['data_origin'] == 'REAL' and day > policy['closable_until'],
-                'finalization': finalization,
-                'status': closure.status if closure else 'none', 'version': closure.version if closure else 0,
-                'is_open': closure.is_open if closure else None, 'meals': meals,
-                'completeness': completeness(closure, menu), 'production_plan_id': plan.id if plan else None,
-                'updated_by': people.get(closure.updated_by) if closure else None, 'updated_at': closure.updated_at if closure else None,
-                'closed_by': people.get(closure.closed_by) if closure and closure.closed_by else None,
-                'closed_at': closure.closed_at if closure else None, 'reason': closure.reason if closure else None,
-                'batch_ids': closure.batch_ids if closure else []}
+    view = day_close_view_document
 
     @app.get('/api/v1/day-close')
     def day_close_view(branch_id: str, business_date: date | None = Query(None), user=Depends(current), db=Depends(get_db)):
@@ -356,30 +386,7 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
         if replay is not None:
             return replay
         try:
-            policy = day_policy(db, user.organization_id)
-            check_day(policy, data.business_date)
-            _check_lines(data.lines, {str(row['meal_id']) for row in _menu(db, user.organization_id)}, data.is_open)
-        except DayCloseError as exc:
-            problem(exc)
-        day, lines = data.business_date.isoformat(), payload['lines']
-        key = (user.organization_id, data.branch_id, day)
-        try:
-            if data.expected_version == 0:
-                db.add(DayClosure(organization_id=user.organization_id, branch_id=data.branch_id, business_date=day,
-                                  status='draft', version=1, is_open=data.is_open, lines=lines, data_origin=policy['data_origin'],
-                                  created_by=user.id, updated_by=user.id, batch_ids=[]))
-                db.flush()
-            else:
-                changed = db.execute(update(DayClosure).where(
-                    DayClosure.organization_id == key[0], DayClosure.branch_id == key[1], DayClosure.business_date == key[2],
-                    DayClosure.version == data.expected_version, DayClosure.status == 'draft').values(
-                    version=data.expected_version + 1, is_open=data.is_open, lines=lines, updated_by=user.id, updated_at=now())).rowcount
-                if not changed:
-                    db.rollback()
-                    stored = db.get(DayClosure, key)
-                    if stored is not None and stored.status == 'closed':
-                        fail('DAY_CLOSED', 'Күн жабылған. Өзгерту үшін алдымен себебін көрсетіп қайта ашыңыз.', 409)
-                    fail('STALE_VERSION', 'Жобаны басқа пайдаланушы өзгерткен. Жаңартып, қайта тексеріңіз.', 409)
+            policy = save_draft_record(db, user, data)
             db.expire_all()
             result = view(db, user, data.branch_id, data.business_date, policy)
             db.add(Idempotency(id=hashlib.sha256((idempotency_key + user.id).encode()).hexdigest()[:32] + digest[:32],
@@ -387,6 +394,9 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
                                payload_hash=digest, response=result))
             db.commit()
             return result
+        except DayCloseError as exc:
+            db.rollback()
+            problem(exc)
         except IntegrityError:
             db.rollback()
             replay = receipt(db, user, idempotency_key, digest)

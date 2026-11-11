@@ -46,7 +46,7 @@ test('unknown facts stay empty, the review lists them and closing sends exactly 
  await card(page,'Бешбармақ').getByRole('button',{name:'Продавалось'}).click();
  await expect(card(page,'Бешбармақ')).toContainText('Вчера: 40');
  await card(page,'Бешбармақ').getByLabel('Продано, порций').fill('0');
- await page.getByRole('button',{name:'Проверить'}).click();
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
  const review=page.locator('.day-close-review');
  await expect(review).toContainText('Лағман: не отмечено, продавалось ли');
  await expect(review).toContainText('Бешбармақ: готово, закончилось ли, акция, цена');
@@ -57,7 +57,7 @@ test('unknown facts stay empty, the review lists them and closing sends exactly 
  await page.getByRole('button',{name:'Ничего не закончилось'}).click();
  await page.getByRole('button',{name:'Акций не было'}).click();
  await page.getByRole('button',{name:'Цены по меню'}).click();
- await page.getByRole('button',{name:'Проверить'}).click();
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
  await review.getByRole('button',{name:'Закрыть день'}).click();
  await expect(page.locator('.day-close-card.is-closed')).toContainText('День закрыт');
  const [saved,closed]=state.requests;
@@ -73,7 +73,7 @@ test('a retry after a lost answer reuses the key and a conflict asks for a reaso
  await page.goto('/day-close');
  await page.getByRole('button',{name:'Нет, было закрыто'}).click();
  await expect(page.getByText('это не «нет данных», а подтверждённый закрытый день',{exact:false})).toBeVisible();
- await page.getByRole('button',{name:'Проверить'}).click();
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
  const review=page.locator('.day-close-review');
  await review.getByRole('button',{name:'Закрыть день'}).click();
  await expect(page.locator('.day-close-uncertain')).toBeVisible();

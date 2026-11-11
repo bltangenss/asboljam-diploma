@@ -1329,6 +1329,96 @@
         }
       }
     },
+    "/api/v1/day-close/transfer/preview": {
+      "post": {
+        "summary": "Preview",
+        "operationId": "preview_api_v1_day_close_transfer_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/day-close/transfer/apply": {
+      "post": {
+        "summary": "Apply",
+        "operationId": "apply_api_v1_day_close_transfer_apply_post",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferApplyInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kitchen-losses": {
       "get": {
         "summary": "Kitchen Losses",
@@ -6901,6 +6991,243 @@
           "expected_fingerprint"
         ],
         "title": "StockOpenCommit"
+      },
+      "TransferApplyInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Branch Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "csv_text": {
+            "type": "string",
+            "maxLength": 20971520,
+            "title": "Csv Text"
+          },
+          "delimiter": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";",
+              "\t"
+            ],
+            "title": "Delimiter",
+            "default": ","
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/TransferMapping"
+          },
+          "declared_data_origin": {
+            "type": "string",
+            "enum": [
+              "REAL",
+              "SYNTHETIC"
+            ],
+            "title": "Declared Data Origin"
+          },
+          "declared_sales_unit": {
+            "type": "string",
+            "const": "portion",
+            "title": "Declared Sales Unit"
+          },
+          "declared_currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Declared Currency"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TransferSource"
+          },
+          "acknowledge_file_scope": {
+            "type": "boolean",
+            "title": "Acknowledge File Scope"
+          },
+          "proposal_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Proposal Sha256"
+          },
+          "acknowledge_draft_only": {
+            "type": "boolean",
+            "title": "Acknowledge Draft Only"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "business_date",
+          "expected_version",
+          "csv_text",
+          "mapping",
+          "declared_data_origin",
+          "declared_sales_unit",
+          "declared_currency",
+          "source",
+          "acknowledge_file_scope",
+          "proposal_sha256",
+          "acknowledge_draft_only"
+        ],
+        "title": "TransferApplyInput"
+      },
+      "TransferMapping": {
+        "properties": {
+          "columns": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 6,
+            "title": "Columns"
+          },
+          "date_format": {
+            "type": "string",
+            "enum": [
+              "%Y-%m-%d",
+              "%d.%m.%Y",
+              "%d/%m/%Y"
+            ],
+            "title": "Date Format",
+            "default": "%Y-%m-%d"
+          },
+          "decimal_separator": {
+            "type": "string",
+            "enum": [
+              ".",
+              ","
+            ],
+            "title": "Decimal Separator",
+            "default": "."
+          },
+          "ignored_columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Ignored Columns"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "columns"
+        ],
+        "title": "TransferMapping"
+      },
+      "TransferPreviewInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Branch Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "csv_text": {
+            "type": "string",
+            "maxLength": 20971520,
+            "title": "Csv Text"
+          },
+          "delimiter": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";",
+              "\t"
+            ],
+            "title": "Delimiter",
+            "default": ","
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/TransferMapping"
+          },
+          "declared_data_origin": {
+            "type": "string",
+            "enum": [
+              "REAL",
+              "SYNTHETIC"
+            ],
+            "title": "Declared Data Origin"
+          },
+          "declared_sales_unit": {
+            "type": "string",
+            "const": "portion",
+            "title": "Declared Sales Unit"
+          },
+          "declared_currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Declared Currency"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TransferSource"
+          },
+          "acknowledge_file_scope": {
+            "type": "boolean",
+            "title": "Acknowledge File Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "business_date",
+          "expected_version",
+          "csv_text",
+          "mapping",
+          "declared_data_origin",
+          "declared_sales_unit",
+          "declared_currency",
+          "source",
+          "acknowledge_file_scope"
+        ],
+        "title": "TransferPreviewInput"
+      },
+      "TransferSource": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+            "title": "Source Id"
+          },
+          "mapping_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+            "title": "Mapping Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "mapping_version"
+        ],
+        "title": "TransferSource"
       },
       "UserAccess": {
         "properties": {

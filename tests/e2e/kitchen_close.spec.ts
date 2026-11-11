@@ -73,7 +73,7 @@ test('balanced measured portions close once and show distinct waste, leftover an
  await page.getByRole('textbox',{name:'Остаток на конец',exact:true}).fill('1');
  await expect(page.getByText('Баланс порций сходится',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Проверить',exact:true}).click();
- await expect(page.locator('.day-close-review')).toContainText('Полный учёт кухни: 1 / 1 блюд');
+ await expect(page.locator('.day-close-review')).toContainText('Полный учёт кухни: 1 из 1');
  await page.locator('.day-close-review').getByRole('button',{name:'Закрыть день',exact:true}).click();
  await expect(page.locator('.is-closed')).toContainText('списано 2 порций, остаток на конец — 1 порций');
  expect(state.writes).toBe(2);expect(state.lines[0].kitchen).toEqual(measured);
