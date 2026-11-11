@@ -196,7 +196,7 @@ def capture_lineage(db, organization_id, collections, *, inherited=None, stock_d
     return result
 
 
-def service_day_freshness(db, organization_id, lineage, *, state=None):
+def service_day_freshness(db, organization_id, lineage, *, state=None, validation_cache=None):
     """Check finality of every finalized REAL day read by the calculation.
 
     Closing or reopening an earlier training day is relevant even when the origin
@@ -226,9 +226,19 @@ def service_day_freshness(db, organization_id, lineage, *, state=None):
         if set(current) != set(expected):
             return 'changed'
         for key, dependency in expected.items():
-            if current[key]['id'] != dependency['id']:
+            if current[key]['id'] != dependency['id'] or current[key].get('revoked_at') is not None:
                 return 'changed'
-            freshness = finalization_freshness(db, organization_id, dependency)
+            # List views share this caller-owned cache only within one request.
+            # Keys include the whole immutable assertion, not just its ID, so a
+            # mismatched saved assertion cannot borrow another result's validation.
+            # Worker and mutation callers omit the cache and always revalidate.
+            cache_key = ('service-day-validation', db, organization_id,
+                json.dumps(dependency, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False))
+            freshness = validation_cache.get(cache_key) if validation_cache is not None else None
+            if freshness is None:
+                freshness = finalization_freshness(db, organization_id, dependency)
+                if validation_cache is not None:
+                    validation_cache[cache_key] = freshness
             if freshness != 'unchanged':
                 return freshness
         return 'unchanged'
@@ -275,7 +285,7 @@ def input_freshness(db, organization_id, lineage, *, state_cache=None):
                 return 'changed'
     except (KeyError, TypeError, ValueError):
         return 'unknown'
-    finality = service_day_freshness(db, organization_id, lineage, state=state)
+    finality = service_day_freshness(db, organization_id, lineage, state=state, validation_cache=state_cache)
     if finality != 'unchanged':
         return finality
     from .stock_dependencies import dependency_freshness, legacy_dependencies_present

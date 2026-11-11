@@ -13,6 +13,8 @@ from sqlalchemy import select
 from .data_policy import DataPolicyError, policy_context
 from .day_close import (DayCloseError, KITCHEN_COUNTS, KitchenEntry, _menu, _sales_on,
                         day_policy, kitchen_completeness)
+from .day_finalization import (FinalizationError, capture_finalization_dependency,
+                               current_finalization)
 from .db import DayClosure
 from .forecast_review import _fact_status
 
@@ -81,6 +83,18 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to):
         if closure.is_open == 0:
             coverage['closed_without_service_days'] += 1
             continue
+        finalization_problem = None
+        if context['data_origin'] == 'REAL':
+            evidence = current_finalization(db, organization_id, branch_id, day)
+            if evidence is not None:
+                try:
+                    capture_finalization_dependency(db, organization_id, branch_id, day,
+                                                    expected_finalization_id=evidence['id'])
+                except FinalizationError:
+                    # A correction followed by restoring the old values must not
+                    # revive revoked evidence. Legacy closures without a seal
+                    # retain the existing sales comparison below.
+                    finalization_problem = 'KITCHEN_FINALIZATION_INVALID'
         recorded = _sales_on(db, organization_id, branch_id, day)
         for line in closure.lines:
             if line.get('state') != 'sold':
@@ -96,6 +110,10 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to):
                 continue
             problem = None
             if closure.data_origin != context['data_origin']:
+                problem = 'DATA_ORIGIN_MISMATCH'
+            elif finalization_problem:
+                problem = finalization_problem
+            elif recorded.get(meal_id) is not None and recorded[meal_id].data.get('data_origin') != context['data_origin']:
                 problem = 'DATA_ORIGIN_MISMATCH'
             elif _fact_status(closure, line, recorded.get(meal_id)) != 'closed':
                 problem = 'KITCHEN_SALES_CHANGED'
@@ -151,7 +169,15 @@ def register_kitchen_loss_routes(app, *, current, get_db, roles, branch_access, 
         try:
             policy = day_policy(db, user.organization_id)
             end = date_to or policy['default']
-            start = date_from or end - timedelta(days=6)
+            if (date_to is None and policy['data_origin'] == 'REAL'
+                    and current_finalization(db, user.organization_id, branch_id, policy['editable_until']) is not None):
+                # Keep today's declaration visible even after reopen/revocation;
+                # the report then shows the draft or excluded measurements.
+                end = policy['editable_until']
+            try:
+                start = date_from or end - timedelta(days=6)
+            except OverflowError:
+                raise DayCloseError('KITCHEN_REPORT_RANGE', 'Кезең 1–93 күн болуы керек.', 422) from None
             return kitchen_loss_report(db, user.organization_id, branch_id, start, end)
         except (DayCloseError, DataPolicyError) as exc:
             fail(exc.code, exc.message, exc.status)

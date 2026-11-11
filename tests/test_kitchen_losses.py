@@ -1,5 +1,6 @@
 """Measured kitchen flow stays separate from sales, stock, and synthetic savings claims."""
 import copy
+from datetime import timedelta
 import hashlib
 import json
 import unittest
@@ -10,8 +11,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from apps.api import day_close
-from apps.api.db import Audit, DayClosure, Idempotency, Record, RecordRevision, StockMovement
+from apps.api.db import (Audit, DayClosure, DayFinalization, Idempotency, OrganizationSource,
+                         Record, RecordRevision, StockMovement, User)
+from apps.api.import_service import commit_import, preview_import
+from apps.api.importing import insert_rows, rows_for
 import test_day_close as fixtures
+import test_day_finalization as real_fixtures
 
 
 DAY = fixtures.DAY
@@ -208,6 +213,11 @@ class KitchenLossTests(unittest.TestCase):
         self.assertEqual(self.report(manager, date_from='2025-10-01').status_code, 200)  # inclusive 93 days
         defaults = manager.get('/api/v1/kitchen-losses', params={'branch_id': '1'}).json()
         self.assertEqual((defaults['date_from'], defaults['date_to'], defaults['coverage']['calendar_days']), ('2025-12-26', DAY, 7))
+        minimum = manager.get('/api/v1/kitchen-losses', params={'branch_id': '1', 'date_to': '0001-01-01'})
+        self.assertEqual((minimum.status_code, minimum.json()['detail']['code']), (422, 'KITCHEN_REPORT_RANGE'))
+        explicit_minimum = self.report(manager, date_from='0001-01-01', date_to='0001-01-01')
+        self.assertEqual(explicit_minimum.status_code, 200)
+        self.assertEqual(explicit_minimum.json()['coverage']['calendar_days'], 1)
         stranger = TestClient(self.app);self.addCleanup(stranger.close)
         registered = stranger.post('/api/v1/register', headers=fixtures.ORIGIN, json={'establishment_name': 'Бөтен кафе',
             'establishment_type': 'cafe', 'city_code': 'almaty', 'email': 'kitchen@other.test',
@@ -235,6 +245,112 @@ class KitchenLossTests(unittest.TestCase):
         for line in explicit_null['lines']:
             line['kitchen'] = None
         self.assertEqual(self.send(manager, 'PUT', '/api/v1/day-close', explicit_null, key).json(), response)
+
+
+class RealKitchenEvidenceTests(unittest.TestCase):
+    """Generated REAL-mode TEST facts exercise monotonic service-day revocation."""
+    setUpClass = classmethod(real_fixtures.DayFinalizationTests.setUpClass.__func__)
+    setUp = real_fixtures.DayFinalizationTests.setUp
+    login = real_fixtures.DayFinalizationTests.login
+    command = real_fixtures.DayFinalizationTests.command
+    draft = real_fixtures.DayFinalizationTests.draft
+    close = real_fixtures.DayFinalizationTests.close
+
+    def measured_close(self):
+        self.draft(kitchen=kitchen(staff_portions=2))  # 20 = 12 sold + 3 + 2 + 2 + 1.
+        result = self.close()
+        self.assertEqual(result.status_code, 200, result.text)
+        return result.json()
+
+    def report(self, *, defaults=False):
+        params = {'branch_id': real_fixtures.BRANCH}
+        if not defaults:
+            params.update(date_from=real_fixtures.DAY, date_to=real_fixtures.DAY)
+        result = self.client.get('/api/v1/kitchen-losses', params=params)
+        self.assertEqual(result.status_code, 200, result.text)
+        return result.json()
+
+    def storage_counts(self):
+        with self.factory() as db:
+            return {table.__tablename__: db.scalar(select(func.count()).select_from(table))
+                    for table in (Audit, DayFinalization, DayClosure, Idempotency, Record, RecordRevision, StockMovement)}
+
+    def assert_excluded(self, code):
+        before = self.storage_counts()
+        first, second = self.report(), self.report()
+        self.assertEqual(first, second)
+        self.assertIsNone(first['totals'])
+        self.assertEqual(first['coverage']['measured_meal_days'], 0)
+        self.assertEqual(first['coverage']['excluded_meal_days'], 1)
+        self.assertEqual(first['issues'], [{'business_date': real_fixtures.DAY,
+            'meal_id': 'test-meal', 'code': code}])
+        self.assertEqual(self.storage_counts(), before)
+
+    def test_real_correction_aba_keeps_kitchen_excluded_until_explicit_reclose(self):
+        first = self.measured_close()
+        self.assertEqual(self.report()['totals']['waste_portions'], 2)
+        self.instant += timedelta(days=1)
+        with self.factory() as db:
+            user = db.get(User, 'manager')
+            original = rows_for(db, 'fixture', 'daily_sales', real_fixtures.BRANCH)
+            noop = preview_import(db, user, kind='daily_sales',
+                csv_text=real_fixtures.csv_text('daily_sales', original), source=real_fixtures.SOURCE)
+            commit_import(db, user, noop['id']); db.commit()
+            self.assertEqual(self.report()['coverage']['measured_meal_days'], 1)
+            for amount in (13, 12):
+                preview = preview_import(db, user, kind='daily_sales',
+                    csv_text=real_fixtures.csv_text('daily_sales', [dict(original[0], units_sold=amount)]),
+                    mode='correction', reason='Generated kitchen correction', source=real_fixtures.SOURCE)
+                commit_import(db, user, preview['id']); db.commit()
+                self.assert_excluded('KITCHEN_FINALIZATION_INVALID')
+        opened = self.command('/reopen', dict(branch_id=real_fixtures.BRANCH,
+            business_date=real_fixtures.DAY, expected_version=2, reason='Recheck restored kitchen facts'))
+        self.assertEqual(opened.status_code, 200, opened.text)
+        closed = self.close(version=3, declaration=None)
+        self.assertEqual(closed.status_code, 200, closed.text)
+        self.assertNotEqual(closed.json()['finalization']['id'], first['finalization']['id'])
+        self.assertEqual(self.report()['totals']['waste_portions'], 2)
+        self.assertEqual(self.storage_counts()['stock_movements'], 0)
+
+    def test_real_source_and_sealed_kitchen_context_changes_are_excluded(self):
+        self.measured_close()
+        with self.factory.begin() as db:
+            db.get(OrganizationSource, 'fixture').mapping_version = 'changed-test-mapping'
+        self.assert_excluded('KITCHEN_FINALIZATION_INVALID')
+        with self.factory.begin() as db:
+            db.get(OrganizationSource, 'fixture').mapping_version = real_fixtures.SOURCE['mapping_version']
+            closure = db.get(DayClosure, ('fixture', real_fixtures.BRANCH, real_fixtures.DAY))
+            lines = copy.deepcopy(closure.lines)
+            lines[0]['kitchen'].update(waste_portions=1, leftover_portions=4)
+            closure.lines = lines
+        self.assert_excluded('KITCHEN_FINALIZATION_INVALID')
+
+    def test_legacy_without_evidence_still_requires_matching_recorded_origin(self):
+        self.draft(kitchen=kitchen(staff_portions=2))
+        with self.factory.begin() as db:
+            # Materialize a pre-migration closure, which never had a seal.
+            closure = db.get(DayClosure, ('fixture', real_fixtures.BRANCH, real_fixtures.DAY))
+            closure.status = 'closed'; closure.version = 2
+            insert_rows(db, 'fixture', 'daily_sales', day_close.sales_rows(closure, self.rows['meals'], 'REAL'))
+        self.assertEqual(self.report()['coverage']['measured_meal_days'], 1)
+        with self.factory.begin() as db:
+            record = db.scalar(select(Record).where(Record.organization_id == 'fixture', Record.kind == 'daily_sales'))
+            record.data = dict(record.data, data_origin='SYNTHETIC')
+        self.assert_excluded('DATA_ORIGIN_MISMATCH')
+
+    def test_default_range_includes_today_after_close_and_reopen_without_shifting_demo(self):
+        self.assertEqual(self.report(defaults=True)['date_to'], '2026-06-02')
+        self.measured_close()
+        closed = self.report(defaults=True)
+        self.assertEqual((closed['date_from'], closed['date_to']), ('2026-05-28', real_fixtures.DAY))
+        self.assertEqual(closed['totals']['waste_portions'], 2)
+        opened = self.command('/reopen', dict(branch_id=real_fixtures.BRANCH,
+            business_date=real_fixtures.DAY, expected_version=2, reason='Generated kitchen recheck'))
+        self.assertEqual(opened.status_code, 200, opened.text)
+        draft = self.report(defaults=True)
+        self.assertEqual(draft['date_to'], real_fixtures.DAY)
+        self.assertEqual(draft['coverage']['draft_days'], 1)
+        self.assertIsNone(draft['totals'])
 
 
 if __name__ == '__main__':
