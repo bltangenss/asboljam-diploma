@@ -145,6 +145,10 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
    }
    await form.getByRole('button',{name:'Проверить документ'}).click();
    await expect(w.getByTestId('preview-purchase-order')).toContainText(planId);
+   if(withExtra){
+    await expect(w.getByTestId('preview-purchase-order').getByRole('status')).toContainText('эта накладная дороже заявки. +125 ₸');
+    expect((await reports()).price_comparison.difference_kzt).toBe('-249.6');
+   }
    if(withExtra)await expect(w.getByTestId('order-extra-warning')).toContainText('Вне заявки');
    const preview=w.getByRole('region',{name:'Проверка перед проведением'});
    await preview.getByLabel('Я проверил дату, причину, партии и количества.').check();
@@ -162,14 +166,22 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   await checkRow(w,f.ingredient_id,['2','1.25','0.75','0']);
   const partial=await reports();
   expect(partial.totals).toMatchObject({known_cost_kzt:'1000.4',actual_cost_kzt:'1000.4',unpriced_line_count:0});
-  await receive('TEST-DELIVERY-2','900',true);
+  expect(partial.price_comparison).toMatchObject({status:'complete',approved_cost_kzt:'1250',invoice_cost_kzt:'1000.4',difference_kzt:'-249.6'});
+  const invoiceComparison=evidence.locator('.stock-price-comparison');
+  await invoiceComparison.locator('summary').click();
+  await expect(invoiceComparison).toContainText('-249,6 ₸');
+  await receive('TEST-DELIVERY-2','1100',true);
   await checkRow(w,f.ingredient_id,['2','2.5','0','0.5']);
   await checkRow(w,oil,['0','0.375','0','0.375']);
   await expect(evidence).toContainText('Полная стоимость неизвестна');
   const excess=await reports();
   expect(excess.rows.find((row:{ingredient_id:string})=>row.ingredient_id===oil)).toMatchObject({
    extra_item:true,unit:'L',actual_cost_kzt:null,unpriced_qty:'0.375'});
-  expect(excess.totals).toMatchObject({known_cost_kzt:'2125.4',actual_cost_kzt:null,unpriced_line_count:1});
+  expect(excess.totals).toMatchObject({known_cost_kzt:'2375.4',actual_cost_kzt:null,unpriced_line_count:1});
+  expect(excess.price_comparison).toMatchObject({status:'partial',approved_cost_kzt:'2500',invoice_cost_kzt:'2375.4',difference_kzt:'-124.6'});
+  if(await invoiceComparison.getAttribute('open')===null)await invoiceComparison.locator('summary').click();
+  await expect(invoiceComparison).toContainText('Разница рассчитана только для части поставки');
+  await expect(invoiceComparison).toContainText('-124,6 ₸');
   const reverse={branch_id:f.branch_id,kind:'reversal',business_date:f.baseline_date,expected_version:3,
    source_reference:'TEST-REVERSE-1',reason:'Повторно сверена первая накладная',reverses_id:first.movement_id};
   const denied=await w.request.post('/api/v1/stock/movements/preview',{headers:whHeaders,data:reverse});
@@ -181,7 +193,8 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   expect(final.receipts).toHaveLength(2);
   expect(final.receipts.find((row:{movement_id:string})=>row.movement_id===first.movement_id)).toMatchObject({
    status:'reversed',reversal_id:reversal.movement_id,reversal_reference:reverse.source_reference});
-  expect(final.totals).toMatchObject({known_cost_kzt:'1125',actual_cost_kzt:null,unpriced_line_count:1});
+  expect(final.totals).toMatchObject({known_cost_kzt:'1375',actual_cost_kzt:null,unpriced_line_count:1});
+  expect(final.price_comparison.difference_kzt).toBe('125');
   await openFromApproved(a,'analyst');
   await checkRow(a,f.ingredient_id,['2','1.25','0.75','0']);
   await checkRow(a,oil,['0','0.375','0','0.375']);

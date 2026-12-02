@@ -471,13 +471,18 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
     after, entries = apply_document(latest, effective_lines, kind=kind, business_date=business_date,
                                     ingredients=ingredients, reversal=kind == 'reversal')
     order_fields = {}
+    order_lines = None
     if purchase_order is not None:
         from .stock_order_receipts import bind_order
-        order_fields = bind_order(db, actor, context, branch_id, business_date, kind, receipt_basis, supplier_name, entries, purchase_order)
+        order_fields, order_lines = bind_order(db, actor, context, branch_id, business_date, kind, receipt_basis, supplier_name, entries, purchase_order)
         supplier_name = order_fields['purchase_order']['supplier_name']
     from .purchase_prices import bind_receipt_prices
     supplier_fields = bind_receipt_prices(kind, supplier_name, lines, entries,
                                          receipt_basis=receipt_basis, reference=source_reference)
+    comparison = {}
+    if order_lines is not None:
+        from .order_price_variance import preview_order_prices
+        comparison['price_comparison'] = preview_order_prices(order_lines, purchase_order['supplier_id'], entries)
     if kind == 'recipe_usage':
         check_recipe_allocation(entries, recipe['requirements'])
     evidence = dict(operation='movement', organization_id=actor.organization_id, actor_id=actor.id,
@@ -490,7 +495,7 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
             'kind', 'business_date', 'source_reference', 'reason', 'reverses_id', 'entries',
             'recipe_evidence', 'balances_before', 'balances_after')} | {
                 'preview_fingerprint': fingerprint(evidence), 'public_context': public_context(context),
-                **supplier_fields, **reversal_source, **order_fields}
+                **supplier_fields, **reversal_source, **order_fields, **comparison}
 
 
 def post_movement(db, user, *, branch_id, expected_version, kind, business_date,

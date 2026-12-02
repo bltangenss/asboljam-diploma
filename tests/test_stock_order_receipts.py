@@ -65,10 +65,12 @@ class StockOrderReceiptTests(unittest.TestCase):
         self.post_preview('/stock/movements', self.receipt('legacy',1,self.day,'100','Vendor s01','5'),'old-key')
         before=self.summary().json()
         self.assertEqual((before['rows'][0]['received_qty'],before['rows'][0]['short_qty'],before['receipts']), ('0','5',[]))
+        self.assertEqual((before['price_comparison']['status'],before['price_comparison']['difference_kzt']),('no_receipts',None))
         first=self.linked(version=2, price='40.00')
         first['lines'].append(dict(ingredient_id='milk-01', lot_id='m-2', unit='L', quantity='0.5', expiry_date='2026-01-03'))
         preview=self.preview(first, 'Awarehouse')
         self.assertEqual(preview.status_code,200,preview.text)
+        self.assertEqual((preview.json()['price_comparison']['status'],preview.json()['price_comparison']['difference_kzt']),('partial','-120'))
         self.assertEqual(preview.json()['order_warnings'],[dict(code='ORDER_EXTRA_ITEM',ingredient_id='milk-01',unit='L')])
         saved=self.post_preview('/stock/movements', first, 'stock-order-first', 'Awarehouse')
         self.assertEqual(saved['purchase_order']['supplier_name'],'Vendor s01')
@@ -78,9 +80,15 @@ class StockOrderReceiptTests(unittest.TestCase):
         self.assertEqual([rice[k] for k in ('ordered_qty','received_qty','short_qty','excess_qty','actual_cost_kzt')], ['5','2','3','0','80'])
         self.assertEqual([milk[k] for k in ('extra_item','ordered_qty','received_qty','excess_qty','unit','unpriced_qty')], [True,'0','0.5','0.5','L','0.5'])
         self.assertEqual(partial['receipts'][0]['source_reference'],'invoice-1')
+        difference=partial['price_comparison']
+        self.assertEqual((difference['status'],difference['approved_cost_kzt'],difference['invoice_cost_kzt'],difference['difference_kzt']),('partial','200','80','-120'))
+        self.assertEqual([(r['status'],r['compared_qty'],r['uncovered_qty']) for r in difference['rows']],
+                         [('comparable','2','0'),('outside_order','0','0.5')])
         second=self.linked('invoice-2',3,'3.25','0')
         self.post_preview('/stock/movements',second,'stock-order-second')
-        self.assertEqual(self.summary().json()['rows'][0]['excess_qty'],'0.25')
+        updated=self.summary().json()
+        self.assertEqual(updated['rows'][0]['excess_qty'],'0.25')
+        self.assertEqual(updated['price_comparison']['difference_kzt'],'-445')  # actual zero on a real, priced lot
         self.assertEqual(self.summary(supplier_id='s02').json()['receipts'],[])
         self.assertEqual(self.client('Awarehouse').get('/api/v1/plans/proc-001').status_code,403)
         audit = self.client().get('/api/v1/stock/movements',params={'branch_id':'001'}).json()['items']
@@ -100,14 +108,45 @@ class StockOrderReceiptTests(unittest.TestCase):
         reversal=self.post_preview('/stock/movements',undo,'real-undo-link')
         earlier=self.summary().json()
         self.assertEqual((earlier['rows'][0]['short_qty'],earlier['receipts'][0]['reversal_id'],earlier['totals']['actual_cost_kzt']),('0',None,'56'))
+        self.assertEqual(earlier['price_comparison']['difference_kzt'],'-444')
         later=self.summary(as_of='2026-01-02').json()
         self.assertEqual((later['rows'][0]['short_qty'],later['totals']['actual_cost_kzt']),('5','0'))
+        self.assertEqual(later['price_comparison']['status'],'no_receipts')
         receipt=later['receipts'][0]
         self.assertEqual((receipt['reversal_id'],receipt['reversal_date'],receipt['reversal_reference'],receipt['status']),
                          (reversal['movement_id'],'2026-01-02','return-001','reversed'))
         inventory=self.client().get('/api/v1/stock/movements',params={'branch_id':'001'}).json()['items']
         self.assertEqual(inventory[0]['original_purchase_order'],saved['purchase_order'])
         self.assertNotIn('private-attestation',str(later))
+
+    def test_partial_invoice_prices_and_sub_tenge_difference_keep_comparison_at_equal_quantities(self):
+        self.plan()
+        self.open()
+        preview=self.preview(self.linked(qty='2',price='110.20')).json()
+        self.assertEqual((preview['price_comparison']['approved_cost_kzt'],preview['price_comparison']['invoice_cost_kzt'],
+                          preview['price_comparison']['difference_kzt']),('200','220.4','20.4'))
+        self.assertEqual(self.summary().json()['price_comparison']['status'],'no_receipts')
+        self.post_preview('/stock/movements',self.linked(qty='0.000000001',price='100.01'),'variance-nano')
+        self.post_preview('/stock/movements',self.linked('invoice-2',2,'4',None),'variance-no-price')
+        report=self.summary().json()['price_comparison']
+        self.assertEqual((report['status'],report['difference_kzt']),('partial','0.00000000001'))
+        row=report['rows'][0]
+        self.assertEqual((row['compared_qty'],row['uncovered_qty'],row['approved_cost_kzt'],row['invoice_cost_kzt']),
+                         ('0.000000001','4','0.0000001','0.00000010001'))
+
+    def test_disagreeing_or_missing_approved_prices_preserve_physical_receipt_without_guessing_a_rate(self):
+        base=dict(ingredient_id='0007',unit='kg',packs=1,pack_qty='1',purchased_qty='1',supplier_id='s01',supplier_name='Vendor s01')
+        self.plan(lines=[base|dict(unit_cost_kzt='1',line_cost_kzt='1'),base|dict(unit_cost_kzt='2',line_cost_kzt='2')])
+        self.open()
+        self.post_preview('/stock/movements',self.linked(qty='1',price='1.50'),'variable-order-prices')
+        report=self.summary().json()
+        self.assertEqual((report['rows'][0]['received_qty'],report['rows'][0]['short_qty']),('1','1'))
+        self.assertEqual(report['price_comparison']['status'],'unavailable')
+        self.assertEqual(report['price_comparison']['rows'][0]['status'],'order_price_unknown')
+        from apps.api.order_price_variance import order_price_variance
+        for broken in (base,base|dict(unit_cost_kzt='0.99',line_cost_kzt='2'),base|dict(unit_cost_kzt='NaN',line_cost_kzt='NaN')):
+            summary=order_price_variance([broken], 's01',report['rows'])
+            self.assertIsNone(summary['difference_kzt'])
 
     def test_branch_org_version_status_source_dates_and_invalid_goods(self):
         self.open()

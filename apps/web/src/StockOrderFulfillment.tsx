@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {type Context,type Row,date,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
+import OrderPriceComparison from './OrderPriceComparison';
 
 export type OrderRef={plan_id:string;plan_version:number;supplier_id:string};
 export type ReceiptOrder=OrderRef&{supplier_name:string;target_date:string};
@@ -53,6 +54,8 @@ export function OrderReceiptPreview({context:c,body,preview,ingredientName}:{con
   row.actual+=qty;remaining.set(key,row);
  }
  return <section data-testid="preview-purchase-order"><h4>{w('Өтінімге тіркеледі','Будет связан с заявкой')} {order.plan_id} · v{order.plan_version} · {order.supplier_name}</h4>
+  {sameReceiptOrder(body.purchase_order,order)&&preview.branch_id===c.branch&&preview.business_date===body.business_date&&
+   <OrderPriceComparison draft w={w} report={{price_comparison:preview.price_comparison,rows:Array.from(remaining.values()).filter(row=>row.actual>0n).map(row=>({ingredient_id:row.id,unit:row.unit,ingredient_name:ingredientName(row.id),received_qty:displayUnits(row.actual)}))}}/>}
   {(preview.order_warnings||[]).map((row:Row)=><p className="alert warning" data-testid="order-extra-warning" key={row.ingredient_id+row.unit}>{w('Өтінімнен тыс','Вне заявки')} · {ingredientName(row.ingredient_id)} ({row.unit})</p>)}
   {state.loading?<p>{c.t('loading')}</p>:!complete?<p className="alert warning">{w('Өтінімдегі ағымдағы қалдықты тексеру мүмкін болмады.','Не удалось проверить текущий остаток по заявке.')}</p>:<div className="stock-table" role="region" tabIndex={0} aria-label={w('Осы жүкқұжаттың әсері','Как накладная изменит остаток заявки')}><table><thead><tr>{[c.t('ingredient'),c.t('unit'),w('Қазір қалды','Осталось до прихода'),w('Бұл жүкқұжатта','В этой накладной'),w('Қалады','Останется'),w('Осы кірістегі артық мөлшер','Из этого прихода сверх заявки')].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
    {Array.from(remaining.values()).filter(row=>row.before>0n||row.actual>0n).map(row=><tr key={row.id+':'+row.unit}><th scope="row">{ingredientName(row.id)}</th><td>{row.unit}</td><td>{displayUnits(row.before)}</td><td>{displayUnits(row.actual)}</td><td>{displayUnits(row.before>row.actual?row.before-row.actual:0n)}</td><td>{displayUnits(row.actual>row.before?row.actual-row.before:0n)}</td></tr>)}
@@ -127,7 +130,8 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
      {report.rows.map((row:Row)=><tr key={row.ingredient_id+':'+row.unit} data-ingredient={row.ingredient_id}><th scope="row">{name(row.ingredient_name||row.ingredient_id)}{row.extra_item&&<small className="stock-price-lot">{w('Өтінімнен тыс','Вне заявки')}</small>}</th><td>{row.unit}</td>{[row.ordered_qty,row.received_qty,row.short_qty,row.excess_qty].map((qty,i)=><td key={i}>{decimalText(qty)}</td>)}</tr>)}
     </tbody></table></div>
     <p>{report.totals.actual_cost_kzt==null?w(`Бағасы көрсетілген тауарлар сомасы ${decimalText(report.totals.known_cost_kzt)} ₸. Бағасыз жолдар саны — ${report.totals.unpriced_line_count}. Толық құны белгісіз.`,`По позициям с ценой получено на ${decimalText(report.totals.known_cost_kzt)} ₸. Строк без цены — ${report.totals.unpriced_line_count}. Полная стоимость неизвестна.`):w(`Тіркелген кірістер сомасы ${decimalText(report.totals.actual_cost_kzt)} ₸.`,`Сумма связанных приходов ${decimalText(report.totals.actual_cost_kzt)} ₸.`)}</p>
-    {report.receipts.length>0&&<details><summary>{w('Байланысқан жүкқұжаттар','Связанные накладные')} ({report.receipts.length})</summary><ul>{report.receipts.map((row:Row)=><li key={row.movement_id}>{date(row.business_date)} · {row.source_reference}{row.status==='reversed'&&` · ${w('Кері жазба','Сторно')} ${date(row.reversal_date)}`}</li>)}</ul></details>}
+    <OrderPriceComparison report={report} w={w}/>
+    {report.receipts.length>0&&<details><summary>{w('Байланысқан жүкқұжаттар','Связанные накладные')} ({report.receipts.length})</summary><ul>{report.receipts.map((row:Row)=> <li key={row.movement_id}>{date(row.business_date)} · {row.source_reference}{row.status==='reversed'&&` · ${w('Кері жазба','Сторно')} ${date(row.reversal_date)}`}</li>)}</ul></details>}
     {canAttach&&hasLedger&&!attached&&<><button type="button" className="button secondary" data-testid="attach-stock-order" disabled={locked||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf)}}>{w('Осы өтінімге кіріс енгізу','Записать приход по этой заявке')} · {date(asOf)}</button>{earliestReceipt&&asOf<earliestReceipt&&<p className="stock-help">{w('Жаңа кірісті енгізу үшін кейінгі күнді таңдаңыз. Ең ерте күн','Для нового прихода выберите более позднюю дату. Первый доступный день')} · {date(earliestReceipt)}</p>}</>}
     {canAttach&&!hasLedger&&<p className="stock-help">{w('Кірісті енгізу үшін алдымен қойма журналын ашыңыз.','Для записи прихода сначала откройте складской журнал.')}</p>}
    </div>)}

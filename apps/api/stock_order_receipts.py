@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased
 
 from .data_policy import DEMO_TARGET
 from .db import Plan, StockMovement, StockReceiptPrice
+from .order_price_variance import order_price_variance
 from .purchase_prices import _price_map
 from .stock import StockError, day, decimal_text, fingerprint, identifier, quantity, reject
 from .stock_order_model import StockReceiptOrder
@@ -102,7 +103,7 @@ def bind_order(db, actor, context, branch_id, business_date, kind, basis, suppli
     if kind != 'receipt' or basis != 'external_invoice':
         reject('STOCK_ORDER_BASIS', 'Связь с заказом доступна для приёмки по накладной поставщика.')
     receipt_date(context, business_date)
-    order, ordered, digest, _ = load_order(db, actor, branch_id, context, link, business_date)
+    order, ordered, digest, plan = load_order(db, actor, branch_id, context, link, business_date)
     if supplier_name is not None and (not isinstance(supplier_name, str) or supplier_name.strip() != order['supplier_name']):
         reject('STOCK_ORDER_SUPPLIER', 'Поставщик в накладной отличается от поставщика заявки.', 409)
     supplied = {(entry['ingredient_id'], entry['unit']) for entry in entries}
@@ -112,7 +113,7 @@ def bind_order(db, actor, context, branch_id, business_date, kind, basis, suppli
         reject('STOCK_ORDER_NO_MATCH', 'Накладная не содержит ни одной позиции выбранной заявки.')
     warnings = [dict(code='ORDER_EXTRA_ITEM', ingredient_id=ingredient, unit=unit)
                 for ingredient, unit in sorted(supplied) if ingredient not in ordered]
-    return dict(purchase_order=order, order_fingerprint=digest, order_warnings=warnings)
+    return dict(purchase_order=order, order_fingerprint=digest, order_warnings=warnings), plan.result['lines']
 
 
 def encode_cursor(plan, supplier):
@@ -269,4 +270,5 @@ def order_reconciliation(db, user, branch_id, as_of, link):
         totals = dict(known_cost_kzt=decimal_text(known_total), actual_cost_kzt=None if unpriced_lines else decimal_text(known_total),
                       unpriced_line_count=unpriced_lines)
     return dict(branch_id=branch_id, order=order, as_of=as_of, public_context=public_context(context),
-                rows=rows, receipts=receipts, totals=totals)
+                rows=rows, receipts=receipts, totals=totals,
+                price_comparison=order_price_variance(plan.result['lines'], order['supplier_id'], rows))
