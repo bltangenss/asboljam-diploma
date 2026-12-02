@@ -441,6 +441,27 @@
               "default": 0,
               "title": "Cursor"
             }
+          },
+          {
+            "name": "receipt_basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "external_invoice",
+                    "internal_market_record",
+                    "unspecified"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Receipt Basis"
+            }
           }
         ],
         "responses": {
@@ -571,6 +592,27 @@
                 }
               ],
               "title": "Supplier Name"
+            }
+          },
+          {
+            "name": "receipt_basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "external_invoice",
+                    "internal_market_record",
+                    "unspecified"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Receipt Basis"
             }
           },
           {
@@ -7758,6 +7800,21 @@
             ],
             "title": "Supplier Name"
           },
+          "receipt_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "external_invoice",
+                  "internal_market_record"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Basis"
+          },
           "reason": {
             "type": "string",
             "maxLength": 1000,
@@ -7806,6 +7863,17 @@
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
             "title": "Expected Fingerprint"
+          },
+          "confirm_internal_receipt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Internal Receipt"
           }
         },
         "additionalProperties": false,
@@ -7867,6 +7935,21 @@
               }
             ],
             "title": "Supplier Name"
+          },
+          "receipt_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "external_invoice",
+                  "internal_market_record"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Basis"
           },
           "reason": {
             "type": "string",

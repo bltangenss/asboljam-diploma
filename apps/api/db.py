@@ -188,8 +188,11 @@ class StockReceiptPrice(Base):
     __tablename__ = 'stock_receipt_prices'
     movement_id: Mapped[str] = mapped_column(String(64), ForeignKey('stock_movements.id'), primary_key=True)
     supplier_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    receipt_basis: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # Rows carry source ingredient and lot IDs and the explicit KZT price per ledger unit.
     priced_lines: Mapped[list] = mapped_column(JSON)
+    __table_args__ = (CheckConstraint("receipt_basis IN ('external_invoice', 'internal_market_record')",
+                                      name='ck_receipt_basis'),)
 
 
 class StockCountAnchor(Base):

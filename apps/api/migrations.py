@@ -16,13 +16,14 @@ normal startup never invents organizations for subsequently orphaned records.
 0013 adds empty REAL service-day finalizations; historical closures are not finalized.
 0014 adds optional paid receipt prices without assigning a price to earlier movements.
 0015 adds empty confirmed meal reservations; no orders are inferred from sales or forecasts.
+0016 records an explicitly declared receipt basis. Historical receipts keep NULL.
 """
-from sqlalchemy import CheckConstraint, Column, Float, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
+from sqlalchemy import CheckConstraint, Column, Float, ForeignKey, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
 
 from .db import Base, now
 
 
-VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015')
+VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016')
 LEGACY_TABLE_NAMES = (
     'users', 'auth_sessions', 'refresh_tokens', 'login_attempts',
     'operational_records', 'import_batches', 'jobs', 'forecasts',
@@ -198,13 +199,23 @@ def _day_finalization_schema(connection):
 
 
 def _receipt_price_schema(connection):
-    for name in RECEIPT_PRICE_TABLE_NAMES:
-        Base.metadata.tables[name].create(connection, checkfirst=False)
+    # Freeze v14: provenance cannot be assigned before migration 0016.
+    metadata = MetaData()
+    Table('stock_movements', metadata, Column('id', String(64), primary_key=True))
+    Table('stock_receipt_prices', metadata,
+          Column('movement_id', String(64), ForeignKey('stock_movements.id'), primary_key=True),
+          Column('supplier_name', String(128)),
+          Column('priced_lines', JSON, nullable=False)).create(connection, checkfirst=False)
 
 
 def _meal_reservation_schema(connection):
     for name in RESERVATION_TABLE_NAMES:
         Base.metadata.tables[name].create(connection, checkfirst=False)
+
+
+def _receipt_basis_schema(connection):
+    connection.exec_driver_sql('ALTER TABLE stock_receipt_prices ADD COLUMN receipt_basis VARCHAR(32) CONSTRAINT ck_receipt_basis '
+        "CHECK (receipt_basis IN ('external_invoice', 'internal_market_record'))")
 
 
 def migrate(engine):
@@ -224,7 +235,7 @@ def migrate(engine):
             if applied != VERSIONS[:len(applied)]:
                 raise MigrationError('Unsupported or incomplete migration history; use a compatible application version')
             completed = []
-            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema)):
+            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema)):
                 if version not in applied:
                     operation(connection)
                     connection.execute(text('INSERT INTO schema_migrations (version) VALUES (:version)'), {'version': version})

@@ -15,6 +15,8 @@ BusinessDate = Annotated[str, Field(pattern=r'^\d{4}-\d{2}-\d{2}$')]
 Fingerprint = Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
 Version = Annotated[int, Field(strict=True, ge=0)]
 Portions = Annotated[int, Field(strict=True, ge=1, le=1000000000)]
+ReceiptBasis = Literal['external_invoice', 'internal_market_record']
+ReceiptBasisFilter = Literal['external_invoice', 'internal_market_record', 'unspecified']
 
 
 class StockInput(BaseModel):
@@ -63,6 +65,7 @@ class StockMovementInput(StockInput):
     business_date: BusinessDate
     source_reference: str = Field(min_length=1, max_length=128)
     supplier_name: str | None = Field(default=None, min_length=1, max_length=128)
+    receipt_basis: ReceiptBasis | None = None
     reason: str = Field(min_length=3, max_length=1000)
     lines: list[StockLine] | None = Field(default=None, min_length=1, max_length=500)
     reverses_id: SourceId | None = None
@@ -71,6 +74,7 @@ class StockMovementInput(StockInput):
 
 class StockMovementCommit(StockMovementInput):
     expected_fingerprint: Fingerprint
+    confirm_internal_receipt: Annotated[bool, Field(strict=True)] | None = None
 
 
 class RecipeRequirementsInput(RecipeUsage):
@@ -180,9 +184,11 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
 
     @app.get('/api/v1/stock/movements')
     def movements(request: Request, branch_id: SourceId, limit: int = Query(20, ge=1, le=100),
-                  cursor: int = Query(0, ge=0), user=Depends(current), db=Depends(get_db)):
+                  cursor: int = Query(0, ge=0), receipt_basis: ReceiptBasisFilter | None = None,
+                  user=Depends(current), db=Depends(get_db)):
         access(request, db, user, branch_id)
-        return service.list_movements(db, user, branch_id=branch_id, limit=limit, cursor=cursor)
+        return service.list_movements(db, user, branch_id=branch_id, limit=limit, cursor=cursor,
+                                      receipt_basis=receipt_basis)
 
     @app.get('/api/v1/stock/reconciliation')
     def reconcile(request: Request, branch_id: SourceId, count_date: BusinessDate,
@@ -195,11 +201,12 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
     def price_history(request: Request, branch_id: SourceId, as_of: BusinessDate,
                       ingredient_id: SourceId | None = None,
                       supplier_name: str | None = Query(default=None, min_length=1, max_length=128),
+                      receipt_basis: ReceiptBasisFilter | None = None,
                       limit: int = Query(25, ge=1, le=100), cursor: int = Query(0, ge=0),
                       user=Depends(current), db=Depends(get_db)):
         access(request, db, user, branch_id)
         return purchase_prices.price_history(db, user, branch_id, as_of, ingredient_id,
-                                             supplier_name, limit, cursor)
+                                             supplier_name, limit, cursor, receipt_basis=receipt_basis)
 
     @app.get('/api/v1/stock/receipt-impact')
     def document_impact(request: Request, branch_id: SourceId, movement_id: SourceId,

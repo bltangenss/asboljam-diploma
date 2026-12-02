@@ -20,14 +20,32 @@ def _supplier(value):
     return value.strip()
 
 
-def bind_receipt_prices(kind, supplier_name, input_lines, entries):
+def source_fields(basis, reference):
+    return dict(receipt_basis=basis or 'unspecified',
+                internal_number=reference if basis == 'internal_market_record' else None)
+
+
+def validate_basis_filter(basis):
+    if basis not in {None, 'unspecified', 'external_invoice', 'internal_market_record'}:
+        reject('STOCK_RECEIPT_BASIS_INVALID', 'Choose a supported receipt source.')
+
+
+def bind_receipt_prices(kind, supplier_name, input_lines, entries, *, receipt_basis=None, reference=None):
     """Enrich the signed preview, keeping old unpriced inputs byte-compatible."""
     if supplier_name is not None and kind != 'receipt':
         reject('STOCK_PRICE_RECEIPT_ONLY', 'A supplier belongs to a receipt.')
     fields = {} if supplier_name is None else {'supplier_name': _supplier(supplier_name)}
+    if receipt_basis is not None:
+        if kind != 'receipt' or receipt_basis not in {'external_invoice', 'internal_market_record'}:
+            reject('STOCK_RECEIPT_BASIS_INVALID', 'A receipt source belongs only to a receipt.')
+        fields.update(source_fields(receipt_basis, reference))
+    if receipt_basis == 'internal_market_record' and supplier_name is None:
+        reject('STOCK_MARKET_SUPPLIER_REQUIRED', 'Identify the trading outlet that supplied the goods.')
     for line, entry in zip(input_lines or (), entries):
         cost = line.get('unit_cost_kzt')
         if cost is None:
+            if receipt_basis == 'internal_market_record':
+                reject('STOCK_MARKET_PRICE_REQUIRED', 'Enter the paid unit price on every internal receipt line.')
             continue
         if kind != 'receipt':
             reject('STOCK_PRICE_RECEIPT_ONLY', 'A paid unit price belongs to a receipt.')
@@ -42,12 +60,24 @@ def _price_map(evidence):
             for item in evidence.priced_lines} if evidence is not None else {}
 
 
-def enrich_movement_views(db, movements):
+def enrich_movement_views(db, movements, scope):
     receipts = {row['id']: row for row in movements if row['kind'] == 'receipt'}
+    for row in receipts.values():
+        row.update(source_fields(None, row['source_reference']))
+    reverse = {row['reverses_id']: row for row in movements if row['kind'] == 'reversal'}
+    if reverse:
+        originals = db.execute(select(StockMovement.id, StockMovement.source_reference, StockReceiptPrice.receipt_basis)
+            .outerjoin(StockReceiptPrice, StockReceiptPrice.movement_id == StockMovement.id)
+            .where(*scope, StockMovement.id.in_(reverse), StockMovement.kind == 'receipt'))
+        for movement_id, reference, basis in originals:
+            original = source_fields(basis, reference)
+            reverse[movement_id].update(original_receipt_basis=original['receipt_basis'],
+                                        original_internal_number=original['internal_number'])
     if not receipts:
         return
     for evidence in db.scalars(select(StockReceiptPrice).where(StockReceiptPrice.movement_id.in_(receipts))):
         receipt = receipts[evidence.movement_id]
+        receipt.update(source_fields(evidence.receipt_basis, receipt['source_reference']))
         if evidence.supplier_name is not None:
             receipt['supplier_name'] = evidence.supplier_name
         prices = _price_map(evidence)
@@ -87,6 +117,7 @@ def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=Fa
                     quantity=e['quantity_delta'], unit_cost_kzt=costs.get((e['ingredient_id'], e['lot_id'])),
                     movement_id=movement.id, business_date=movement.business_date,
                     source_reference=movement.source_reference, sequence=movement.sequence,
+                    **source_fields(evidence.receipt_basis if evidence else None, movement.source_reference),
                     supplier_name=evidence.supplier_name if evidence else None)
                for e in movement.entries]
 
@@ -130,9 +161,11 @@ def _comparison(current, previous):
     return decimal_text(change.quantize(Decimal('.01'), rounding=ROUND_HALF_UP))
 
 
-def price_history(db, user, branch_id, as_of, ingredient_id=None, supplier_name=None, limit=25, cursor=0):
+def price_history(db, user, branch_id, as_of, ingredient_id=None, supplier_name=None, limit=25, cursor=0,
+                  *, receipt_basis=None):
     actor, context = _actor(db, user, branch_id)
     _business_date(context, as_of)
+    validate_basis_filter(receipt_basis)
     if ingredient_id is not None:
         identifier(ingredient_id)
     if supplier_name is not None:
@@ -146,6 +179,9 @@ def price_history(db, user, branch_id, as_of, ingredient_id=None, supplier_name=
     for document in _documents(db, actor.organization_id, branch_id, as_of, context, supplier_name=supplier_name):
         lines = [r for r in document if ingredient_id is None or r['ingredient_id'] == ingredient_id]
         for row in sorted(lines, key=lambda r: (r['ingredient_id'], r['lot_id']), reverse=True):
+            # Display filter only: a previous purchase from this supplier remains relevant.
+            if receipt_basis is not None and row['receipt_basis'] != receipt_basis:
+                continue
             key = row['ingredient_id'], row['unit'], row['supplier_name']
             prior = previous.get(key) if row['supplier_name'] is not None else None
             row.update(previous_unit_cost_kzt=prior, change_pct=_comparison(row['unit_cost_kzt'], prior))

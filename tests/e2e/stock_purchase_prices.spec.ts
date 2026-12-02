@@ -6,7 +6,7 @@ const historyRow={movement_id:'incoming-1',business_date:'2026-01-01',ingredient
 test('paid price and vendor follow receipt preview, changes invalidate it, zero survives posting',async({page})=>{
  const state=fixture();await install(page,state,async(route,r)=>{
   if(r.path!=='/stock/movements/preview')return false;
-  await route.fulfill({json:{operation:'movement',preview_fingerprint:'f'.repeat(64),supplier_name:r.body.supplier_name,entries:r.body.lines.map((line:any)=>({...line,quantity_delta:line.quantity})),balances_after:[],balances_before:[]}});return true;
+  await route.fulfill({json:{operation:'movement',receipt_basis:r.body.receipt_basis,preview_fingerprint:'f'.repeat(64),supplier_name:r.body.supplier_name,entries:r.body.lines.map((line:any)=>({...line,quantity_delta:line.quantity})),balances_after:[],balances_before:[]}});return true;
  });
  await enter(page);await receipt(page);
  const form=doc(page),vendor=form.getByLabel('Жеткізушінің атауы (міндетті емес)'),price=form.getByLabel('Нақты сатып алу бағасы 1 (₸/kg)');
@@ -48,7 +48,7 @@ test('price history shows a comparable change, exact supplier filter, missing pr
 test('a preview that drops a requested invoice price cannot be posted',async({page})=>{
  const state=fixture();await install(page,state,async(route,r)=>{
   if(r.path!=='/stock/movements/preview')return false;
-  await route.fulfill({json:{operation:'movement',preview_fingerprint:'d'.repeat(64),entries:r.body.lines.map(({unit_cost_kzt,...line}:any)=>({...line,quantity_delta:line.quantity}))}});return true;
+  await route.fulfill({json:{operation:'movement',receipt_basis:r.body.receipt_basis,preview_fingerprint:'d'.repeat(64),entries:r.body.lines.map(({unit_cost_kzt,...line}:any)=>({...line,quantity_delta:line.quantity}))}});return true;
  });
  await enter(page);await receipt(page);await doc(page).getByLabel('Нақты сатып алу бағасы 1 (₸/kg)').fill('23,00');
  await doc(page).getByRole('button',{name:'Құжатты алдын ала тексеру'}).click();await expect(page.getByRole('alert').filter({hasText:'баға сәйкес келмеді'})).toBeVisible();

@@ -8,7 +8,7 @@ from .cost_insights import _rounded
 from .data_policy import ensure_rows
 from .db import RecipeActivation, StockMovement, StockReceiptPrice
 from .importing import rows_for
-from .purchase_prices import _price_map, receipt_price_state
+from .purchase_prices import _price_map, receipt_price_state, source_fields
 from .stock import quantity, reject
 from .stock_recipes import resolve_recipes
 from .stock_service import _actor, _ledger
@@ -177,6 +177,7 @@ def receipt_impact(db, user, branch_id, movement_id):
         StockMovement.kind == 'reversal', StockMovement.reverses_id == movement.id))
     return dict(branch_id=branch_id, movement_id=movement.id, business_date=movement.business_date,
         sequence=movement.sequence, source_reference=movement.source_reference,
+        **source_fields(evidence.receipt_basis if evidence else None, movement.source_reference),
         supplier_name=evidence.supplier_name if evidence else None, currency=context['currency'],
         data_origin=context['data_origin'], usage_mode=context['usage_mode'],
         status='reversed' if reverse else 'posted',

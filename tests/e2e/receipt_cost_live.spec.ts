@@ -24,6 +24,7 @@ test('a manager records two prices, checks their change and costs a recipe from 
  const form=page.locator('#stock-document');
  for(const [reference,price] of [['IN-001','1200'],['IN-002','1500']]){
   await page.locator('[data-stock-task="receipt"]').click();
+  await form.getByLabel('Кіріс негізі').selectOption('external_invoice');
   await form.getByLabel('Бастапқы құжат нөмірі',{exact:true}).fill(reference);
   await form.getByLabel('Құжаттың себебі',{exact:true}).fill('Generated receipt price flow');
   await form.getByLabel(/Жеткізушінің атауы/).fill('Базар');
