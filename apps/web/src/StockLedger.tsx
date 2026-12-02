@@ -8,6 +8,7 @@ import StockPurchasePrices from './StockPurchasePrices';
 import {ReceiptBasisField,receiptBasisLabel} from './ReceiptBasis';
 import {productionQuery,useProductionPlan,ProductionEvidence} from './ProductionPlanning';
 import StockCountAnchors from './StockCountAnchors';
+import {KitchenPicklist} from './KitchenPicklist';
 import './stock-ledger.css';
 import './stock-tasks.css';
 
@@ -232,6 +233,7 @@ function StockWorkspace(c:StockProps) {
   {(task==='orders'||task==='receipt')&&<StockOrderFulfillment key={contextKey+c.route} context={c} revision={refresh} listOpen={task==='orders'} earliestReceipt={documentStart} receiptDate={businessDate} locked={locked} hasLedger={!!position?.ledger} canAttach={canWrite&&!stale&&!loadError&&c.online&&!loading} linked={linkedOrder} onDetach={()=>{if(linkedOrder)edit(()=>setLinkedOrder(null))}} onAttach={(order,day)=>{edit(()=>{setLinkedOrder(order);setKind('receipt');setReceiptBasis('external_invoice');setBusinessDate(day);setTask('receipt')});requestAnimationFrame(()=>reveal('stock-document'))}}/>}
   {task==='prices'&&<StockPurchasePrices key={contextKey} context={c} ingredients={ingredients} initialDay={c.dataContext?.business_date||position?.latest?.through_business_date||initialDate} revision={refresh}/>}
   <div hidden={task!=='balance'} className="stock-counted-task">{c.countedStock}</div>
+  {task==='balance'&&<KitchenPicklist context={c}/>}
   <div className="stock-fields" hidden={task!=='balance'}><label>{s('openingDate')}<input type="date" value={openingDate} disabled={locked} onChange={event=>{invalidate();setOpeningDate(event.target.value);setReconciliation(null)}}/></label></div>
   {!canWrite&&<p className="alert info">{s('readOnly')}</p>}
   {loading&&<p role="status">{s('loading')}</p>}

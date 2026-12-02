@@ -1,0 +1,9 @@
+.kitchen-picklist {margin-block:1rem;padding:.85rem 1rem;border:1px solid var(--line,#bec0cb);border-radius:.65rem}
+.kitchen-picklist>summary {font-weight:650;cursor:pointer}
+.kitchen-picklist[open]>summary {margin-bottom:.65rem}
+.picklist-table {max-width:100%;overflow-x:auto}
+.picklist-table table {width:100%;border-collapse:collapse;text-align:left}
+.picklist-table th,.picklist-table td {padding:.55rem .65rem;vertical-align:top;border-bottom:1px solid var(--line,#bec0cb)}
+.picklist-table ul {list-style:none;margin:0;padding:0}
+.picklist-table li+li {margin-top:.35rem}
+.picklist-result code {overflow-wrap:anywhere}
