@@ -20,13 +20,60 @@ const reasons:Record<string,[string,string]>={
 };
 const qty=(v:string)=>v.replace('.',',');
 const daypattern=/^\d{4}-\d{2}-\d{2}$/;
-const amount=(v:unknown)=>typeof v==='string'&&/^\d+(?:\.\d{1,9})?$/.test(v);
+const identifier=(v:unknown)=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v);
+const digest=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+function validDay(value:unknown){
+ if(typeof value!=='string'||!daypattern.test(value))return false;
+ const time=Date.parse(value+'T00:00:00Z');
+ return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value;
+}
+function quantity(value:unknown){
+ if(typeof value!=='string'||value.length>50||!/^\d+(?:\.\d{1,9})?$/.test(value))return null;
+ const [whole,fraction='']=value.split('.');
+ return BigInt(whole+fraction.padEnd(9,'0'));
+}
 
-function validRows(report:Row){
- return Array.isArray(report.rows)&&report.rows.length>0&&Array.isArray(report.meals)&&report.source&&
-  /^[0-9a-f]{64}$/.test(report.source.fingerprint)&&Number.isInteger(report.source.journal_version)&&Number.isInteger(report.source.through_sequence)&&
-  report.rows.every((r:Row)=>r&&r.ingredient_id&&['kg','L'].includes(r.unit)&&[r.gross_required,r.pick_qty,r.short_qty,r.available_qty].every(amount)&&
-   Array.isArray(r.lots)&&r.lots.every((l:Row)=>l?.lot_id&&daypattern.test(l.expiry_date)&&l.expiry_date>=report.target_date&&[l.pick_qty,l.on_hand_qty].every(amount)));
+function validRow(row:Row,day:string){
+ if(!row||!identifier(row.ingredient_id)||!['kg','L'].includes(row.unit)||!Array.isArray(row.lots))return false;
+ const required=quantity(row.gross_required),available=quantity(row.available_qty),picked=quantity(row.pick_qty),short=quantity(row.short_qty);
+ if(required===null||available===null||picked===null||short===null||required<=0n||
+    picked+short!==required||picked!==(available<required?available:required))return false;
+ let sum=0n,stock=0n,lastOrder='';
+ const seen=new Set<string>();
+ for(const lot of row.lots){
+  if(!lot||!identifier(lot.lot_id)||seen.has(lot.lot_id)||!validDay(lot.expiry_date)||lot.expiry_date<day||
+     ('unit' in lot&&lot.unit!==row.unit)||('ingredient_id' in lot&&lot.ingredient_id!==row.ingredient_id))return false;
+  const amount=quantity(lot.pick_qty),balance=quantity(lot.on_hand_qty),order=lot.expiry_date+'|'+lot.lot_id;
+  if(amount===null||balance===null||amount<=0n||amount>balance||order<=lastOrder)return false;
+  sum+=amount; stock+=balance;
+  // FEFO exhausts each earlier lot before picking the next one.
+  if(sum<picked&&amount!==balance)return false;
+  seen.add(lot.lot_id);lastOrder=order;
+ }
+ return sum===picked&&stock<=available;
+}
+function validReport(r:Row,day:string,businessDay:string|undefined|null){
+ if(!Array.isArray(r.rows)||!Array.isArray(r.meals)||!validDay(r.business_today)||
+    typeof r.checked_at!=='string'||!Number.isFinite(Date.parse(r.checked_at)))return false;
+ if(r.status==='unavailable'){
+  return r.rows.length===0&&r.source===null&&typeof r.reason==='string'&&Object.hasOwn(reasons,r.reason)&&
+   (r.reason==='outside_business_day'?r.business_today!==day:r.business_today===day)&&
+   [ ['missing_ingredients','ingredient_id'],['missing_meals','meal_id'] ].every(([field,id])=>
+     r[field]===undefined||Array.isArray(r[field])&&r[field].every((entry:Row)=>identifier(entry?.[id])));
+ }
+ if(r.business_today!==day||r.business_today!==businessDay||r.reason!==null)return false;
+ if(r.status==='empty')return r.source===null&&!r.rows.length&&!r.meals.length;
+ if(!['ready','shortage'].includes(r.status)||!r.meals.length||!r.rows.length)return false;
+ const source=r.source;
+ if(!source||!['fingerprint','plan_sha256','recipes_sha256','counted_sha256','position_sha256'].every(key=>digest(source[key]))||
+    !identifier(source.ledger_id)||(source.anchor_id!==null&&!identifier(source.anchor_id))||
+    !Number.isSafeInteger(source.journal_version)||!Number.isSafeInteger(source.through_sequence)||
+    source.through_sequence<0||source.journal_version<=source.through_sequence)return false;
+ if(!r.meals.every((m:Row)=>identifier(m?.meal_id)&&Number.isSafeInteger(m.portions)&&m.portions>0&&
+   m.portions<=1e9&&typeof m.recipe_version==='string'&&m.recipe_version.trim())||
+   new Set(r.meals.map((m:Row)=>m.meal_id)).size!==r.meals.length)return false;
+ if(!r.rows.every((row:Row)=>validRow(row,day))||new Set(r.rows.map((row:Row)=>row.ingredient_id)).size!==r.rows.length)return false;
+ return (r.status==='shortage')===r.rows.some((row:Row)=>quantity(row.short_qty)!==0n);
 }
 
 function PicklistRead({c,id,day,revision,workingVersion}:{c:Context;id:string;day:string;revision:number;workingVersion?:number}){
@@ -37,7 +84,7 @@ function PicklistRead({c,id,day,revision,workingVersion}:{c:Context;id:string;da
  if(read.loading)return <p role="status">{c.t('loading')}</p>;
  if(read.error||!r||r.plan_id!==id||r.target_date!==day||r.branch_id!==c.branch||
     r.data_origin!==c.dataContext?.data_origin||r.usage_mode!==c.dataContext?.usage_mode||
-    !['ready','shortage','empty','unavailable'].includes(r.status)||(['ready','shortage'].includes(r.status)&&!validRows(r)))
+    !validReport(r,day,c.dataContext?.data_origin==='SYNTHETIC'?'2026-01-01':c.dataContext?.business_date))
   return <p className="alert warning" role="status">{w('Расталған қойма деректері жүктелмеді.','Не удалось подтвердить данные склада.')}</p>;
  const valid=r.status==='ready'||r.status==='shortage';
  const stockTask:Record<string,string>={recipes_unverified:'recipes',journal_missing:'balance',opening_changed:'reconciliation',
@@ -72,7 +119,7 @@ export function KitchenPicklist({context:c,plan}:{context:Context;plan?:Row}){
  if(!c.branch||!c.dataContext?.operations_enabled||c.dataContext.branch_id!==c.branch||
     !['admin','manager','warehouse','analyst'].includes(c.user.role)||plan&&plan.branch_id!==c.branch)return null;
  const day=plan?.target_date??(c.dataContext.data_origin==='SYNTHETIC'?'2026-01-01':c.dataContext.business_date);
- if(!day||!daypattern.test(day))return null;
+ if(!day||!validDay(day))return null;
  const key=JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,c.dataContext.source,c.dataContext.data_origin,day,plan?.id]);
  return <Disclosure key={key} c={c} plan={plan} day={day}/>;
 }
@@ -85,16 +132,28 @@ function Disclosure({c,plan,day}:{c:Context;plan?:Row;day:string}){
   document.addEventListener('visibilitychange',onReturn);
   return()=>document.removeEventListener('visibilitychange',onReturn);
  },[open]);
- const working=useWorkdayData(c,open&&!plan?'/working-plan?'+new URLSearchParams({branch_id:c.branch,target_date:day}):null,revision);
- const selected=working.data?.selection;
- const validSelection=selected&&selected.target_date===day&&typeof selected.production_plan_id==='string'&&
-  Number.isInteger(working.data?.version)&&working.data?.version===selected.version;
  return <details className="kitchen-picklist" data-testid={plan?'kitchen-picklist':'warehouse-picklist'} onToggle={e=>setOpen(e.currentTarget.open)}>
   <summary>{plan?w('Қоймадан партия таңдау','Подобрать партии со склада'):w('Жұмыс жоспарына арналған іріктеу парағы','Лист отбора рабочего плана')}</summary>
-  {open&&<><button type="button" className="text-button" onClick={()=>setRevision(n=>n+1)}>{w('Қалдықты жаңарту','Обновить остатки')}</button>
-  {plan?<PicklistRead c={c} id={plan.id} day={day} revision={revision}/>:working.loading?<p role="status">{c.t('loading')}</p>:
-   working.error||!working.data||selected&&!validSelection?<p role="status">{w('Жұмыс жоспары расталмады.','Рабочий план не удалось подтвердить.')}</p>:
-   !selected?<p>{w('Осы күнге асүй жоспарын басқарушы әлі таңдамаған.','Управляющий ещё не выбрал рабочий план кухни на эту дату.')}</p>:
-   <PicklistRead c={c} id={selected.production_plan_id} day={day} revision={revision} workingVersion={selected.version}/>}</>}
+  {open&&<><button type="button" className="text-button" disabled={!c.online} onClick={()=>setRevision(n=>n+1)}>{w('Қалдықты жаңарту','Обновить остатки')}</button>
+   {!c.online?<p role="status">{w('Желі жоқ. Байланыс қалпына келгенде қойма қалдығы қайта тексеріледі.','Нет связи. Когда сеть вернётся, остатки будут проверены заново.')}</p>:
+    plan?<PicklistRead c={c} id={plan.id} day={day} revision={revision}/>:<WorkingPicklist c={c} day={day} revision={revision}/>}</>}
  </details>;
+}
+
+function WorkingPicklist({c,day,revision}:{c:Context;day:string;revision:number}){
+ const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
+ const read=useWorkdayData(c,'/working-plan?'+new URLSearchParams({branch_id:c.branch,target_date:day}),revision);
+ if(read.loading)return <p role="status">{c.t('loading')}</p>;
+ const doc=read.data,selected=doc?.selection;
+ const unverified=<p role="status">{w('Жұмыс жоспары расталмады.','Рабочий план не удалось подтвердить.')}</p>;
+ if(read.error||!doc||!Number.isSafeInteger(doc.version)||doc.version<0||!Array.isArray(doc.history))return unverified;
+ if(doc.version===0)return selected===null&&doc.history.length===0?
+  <p>{w('Осы күнге асүй жоспарын басқарушы әлі таңдамаған.','Управляющий ещё не выбрал рабочий план кухни на эту дату.')}</p>:unverified;
+ const latest=doc.history[0];
+ if(!selected||!latest||!identifier(selected.id)||!identifier(selected.production_plan_id)||!identifier(selected.forecast_id)||
+    selected.version!==doc.version||selected.target_date!==day||selected.data_origin!==c.dataContext?.data_origin||
+    selected.usage_mode!==c.dataContext?.usage_mode||!['id','production_plan_id','forecast_id','version','target_date','data_origin','usage_mode']
+    .every(key=>latest[key]===selected[key])||!['unchanged','changed','unknown'].includes(doc.selection_freshness))return unverified;
+ if(doc.selection_freshness!=='unchanged')return <p role="status">{w('Таңдалған жоспардың бастапқы деректері расталмады. Басқарушы жоспарды қайта тексеруі керек.','Основание рабочего плана потеряло актуальность или не проверено. Управляющему нужно сверить план.')}</p>;
+ return <PicklistRead c={c} id={selected.production_plan_id} day={day} revision={revision} workingVersion={selected.version}/>;
 }
