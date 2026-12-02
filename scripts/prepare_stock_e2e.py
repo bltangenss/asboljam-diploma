@@ -25,6 +25,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--database', required=True, help='New SQLite path strictly under .cache')
     parser.add_argument('--credentials-file', type=Path, help='New fixture login JSON under .cache (isolated parallel runs)')
+    parser.add_argument('--menu-launch', action='store_true', help='Include a new dish and two comparable recipes with sales history')
     parser.add_argument('--real-test', action='store_true', help='Generated REAL contract with visible TEST purpose; no enterprise records')
     args = parser.parse_args()
     path = Path(args.database).resolve()
@@ -63,6 +64,18 @@ def main():
         'daily_sales': [dict(date=(cutoff-timedelta(days=history_days-1-index)).isoformat(), branch_id=branch, meal_id=meal, units_sold=20+index%7, available_portions=50, stockout_flag=0, is_open=1, promo=0, price_kzt='1500') for index in range(history_days)],
         'inventory_lots': [dict(branch_id=branch, ingredient_id=ingredient, lot_id=lot, snapshot_date=day.isoformat(), expiry_date=expiry.isoformat(), on_hand_qty=qty, unit='kg') for day, qty in [(baseline,'10'),(next_count,'12')]],
     }
+    if args.menu_launch:
+        for meal_id, meal_name in [('launch-new', 'New pilaf'), ('launch-analogue', 'Pilaf with carrot'), ('launch-unmapped', 'New soup'),
+                                   ('launch-single', 'New oat bowl'), ('launch-oat', 'Oat bowl with berries')]:
+            data['meals'].append(dict(meal_id=meal_id, meal_name=meal_name, base_price_kzt='1500'))
+        for meal_id in ('launch-new', 'launch-analogue'):
+            data['recipes'].append(dict(data['recipes'][0], meal_id=meal_id))
+        data['ingredients'].append(dict(data['ingredients'][0], ingredient_id='launch-oats', ingredient_name='Rolled oats'))
+        for meal_id in ('launch-single', 'launch-oat'):
+            data['recipes'].append(dict(data['recipes'][0], meal_id=meal_id, ingredient_id='launch-oats'))
+        base_sales = list(data['daily_sales'])
+        data['daily_sales'].extend(dict(row, meal_id='launch-oat', units_sold=14) for row in base_sales)
+        data['daily_sales'].extend(dict(row, meal_id='launch-analogue', units_sold=36) for row in base_sales)
     data = {kind:[dict(row, data_origin=data_origin) for row in rows] for kind,rows in data.items()}
     with factory.begin() as db:
         created = bootstrap_tenant(db, organization_id=organization_id, name='ARTIFICIAL ' + ('REAL TEST' if args.real_test else 'SYNTHETIC') + ' stock browser fixture',

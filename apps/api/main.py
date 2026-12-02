@@ -27,6 +27,8 @@ from .demo_data import register_demo_routes
 from .day_close import register_day_close_routes
 from .day_close_transfer import register_day_close_transfer_routes
 from .kitchen_losses import register_kitchen_loss_routes
+from .kitchen_loss_valuation import register_kitchen_loss_valuation
+from .stock_count_bridge import register_stock_count_bridge
 from .cost_insights import register_cost_insight_routes
 from .pos_import import register_pos_import_routes
 from .expiry_actions import register_expiry_action_routes
@@ -43,6 +45,7 @@ from .security import password_hash, token_hash, verify_password
 from .stock import StockError
 from .stock_api import register_stock_routes
 from .meal_reservations import register_reservation_routes
+from .menu_launch import register_menu_launch_routes
 from .stock_dependencies import prepare_procurement_stock
 from .production import public_document, register_production_routes, require_fresh, validate_production_binding
 from .tenants import organization_active, organization_json
@@ -293,6 +296,7 @@ def create_app(database_url=None):
         db.add(Audit(id=uid(),organization_id=user.organization_id,branch_id=branch,actor_id=user.id,action=action,entity_id=entity,details=details or {}))
     register_stock_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     register_reservation_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
+    register_menu_launch_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     def scoped(db,model,user,entity_id):
         row = db.get(model,entity_id)
         if not row or row.organization_id != user.organization_id or row.branch_id not in user.branch_ids:
@@ -307,6 +311,8 @@ def create_app(database_url=None):
     register_day_close_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_day_close_transfer_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
+    register_kitchen_loss_valuation(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
+    register_stock_count_bridge(app, current=current, get_db=get_db)
     register_cost_insight_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     register_pos_import_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_expiry_action_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)

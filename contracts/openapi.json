@@ -1016,6 +1016,66 @@
         }
       }
     },
+    "/api/v1/menu-launch": {
+      "get": {
+        "summary": "Menu Launch",
+        "operationId": "menu_launch_api_v1_menu_launch_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "meal_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Meal Id"
+            }
+          },
+          {
+            "name": "target_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Target Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchScenario"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/production-suggestion": {
       "get": {
         "summary": "Preview Suggestion",
@@ -1891,6 +1951,65 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kitchen-loss-valuation": {
+      "get": {
+        "summary": "Valuation",
+        "operationId": "valuation_api_v1_kitchen_loss_valuation_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KitchenLossValuation"
+                }
               }
             }
           },
@@ -5288,6 +5407,76 @@
   },
   "components": {
     "schemas": {
+      "Analog": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "type": "string",
+            "title": "Meal Name"
+          },
+          "similarity": {
+            "type": "number",
+            "title": "Similarity"
+          },
+          "matched_ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched Ingredients"
+          },
+          "observation_days": {
+            "type": "integer",
+            "title": "Observation Days"
+          },
+          "stockout_days": {
+            "type": "integer",
+            "title": "Stockout Days"
+          },
+          "mean_observed_sales": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Observed Sales"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "selected",
+              "outside_top_three",
+              "low_similarity",
+              "insufficient_weekdays",
+              "missing_recipe"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "meal_name",
+          "similarity",
+          "matched_ingredients",
+          "observation_days",
+          "stockout_days",
+          "mean_observed_sales",
+          "eligible",
+          "reason"
+        ],
+        "title": "Analog"
+      },
       "ApprovalInput": {
         "properties": {
           "expected_version": {
@@ -5878,6 +6067,226 @@
         "title": "KitchenEntry",
         "description": "Measured cooked portions, separate from ingredient stock and model inputs.\n\nAll quantities remain optional in a draft. An absent entry means unmeasured,\nwhile six explicit zeroes represent a measured zero-flow day for this meal."
       },
+      "KitchenLossValuation": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "date_from": {
+            "type": "string",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "title": "Date To"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Currency"
+          },
+          "coverage": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Coverage"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/WasteValueSummary"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WasteValue"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "date_from",
+          "date_to",
+          "data_origin",
+          "usage_mode",
+          "currency",
+          "coverage",
+          "summary",
+          "items"
+        ],
+        "title": "KitchenLossValuation"
+      },
+      "LaunchScenario": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "estimate",
+              "sufficient_own_history",
+              "single_analog",
+              "insufficient_analogs",
+              "missing_recipe"
+            ],
+            "title": "Status"
+          },
+          "method": {
+            "type": "string",
+            "const": "recipe_weekday_analogs_v1",
+            "title": "Method"
+          },
+          "history_start": {
+            "type": "string",
+            "title": "History Start"
+          },
+          "history_end": {
+            "type": "string",
+            "title": "History End"
+          },
+          "own_observation_days": {
+            "type": "integer",
+            "title": "Own Observation Days"
+          },
+          "own_required_days": {
+            "type": "integer",
+            "title": "Own Required Days"
+          },
+          "analog_weeks": {
+            "type": "integer",
+            "title": "Analog Weeks"
+          },
+          "minimum_analog_days": {
+            "type": "integer",
+            "title": "Minimum Analog Days"
+          },
+          "minimum_similarity": {
+            "type": "number",
+            "title": "Minimum Similarity"
+          },
+          "minimum_analogs": {
+            "type": "integer",
+            "title": "Minimum Analogs"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Analog"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "estimated_observed_sales": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Observed Sales"
+          },
+          "observed_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservedRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipe_source": {
+            "type": "string",
+            "enum": [
+              "canonical_csv",
+              "dated_activations"
+            ],
+            "title": "Recipe Source"
+          },
+          "sales_basis": {
+            "type": "string",
+            "const": "current_records_before_target",
+            "title": "Sales Basis"
+          },
+          "recipe_as_of_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe As Of Utc"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "scenario_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "meal_id",
+          "target_date",
+          "status",
+          "method",
+          "history_start",
+          "history_end",
+          "own_observation_days",
+          "own_required_days",
+          "analog_weeks",
+          "minimum_analog_days",
+          "minimum_similarity",
+          "minimum_analogs",
+          "candidates",
+          "estimated_observed_sales",
+          "observed_range",
+          "recipe_source",
+          "sales_basis",
+          "recipe_as_of_utc",
+          "data_origin",
+          "usage_mode",
+          "scenario_date"
+        ],
+        "title": "LaunchScenario"
+      },
       "Line": {
         "properties": {
           "meal_id": {
@@ -6033,6 +6442,24 @@
           "password"
         ],
         "title": "Login"
+      },
+      "ObservedRange": {
+        "properties": {
+          "min": {
+            "type": "integer",
+            "title": "Min"
+          },
+          "max": {
+            "type": "integer",
+            "title": "Max"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "ObservedRange"
       },
       "OnboardingView": {
         "properties": {
@@ -7963,6 +8390,309 @@
           "branch_id"
         ],
         "title": "ViewedInput"
+      },
+      "WasteIngredientCost": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "gross_quantity": {
+            "type": "string",
+            "title": "Gross Quantity"
+          },
+          "unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Kzt"
+          },
+          "estimated_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost Kzt"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "receipt_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Date"
+          },
+          "price_status": {
+            "type": "string",
+            "enum": [
+              "known",
+              "missing_price",
+              "ambiguous_price",
+              "unit_mismatch"
+            ],
+            "title": "Price Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "gross_quantity",
+          "unit_cost_kzt",
+          "estimated_cost_kzt",
+          "receipt_id",
+          "receipt_date",
+          "price_status"
+        ],
+        "title": "WasteIngredientCost"
+      },
+      "WasteValue": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "title": "Business Date"
+          },
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Name"
+          },
+          "waste_portions": {
+            "type": "integer",
+            "title": "Waste Portions"
+          },
+          "waste_reason": {
+            "type": "string",
+            "title": "Waste Reason"
+          },
+          "closure_version": {
+            "type": "integer",
+            "title": "Closure Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unpriced",
+              "missing_recipe",
+              "invalid_recipe"
+            ],
+            "title": "Status"
+          },
+          "recipe_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Version"
+          },
+          "activation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activation Id"
+          },
+          "recipe_effective_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Effective Date"
+          },
+          "estimated_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost Kzt"
+          },
+          "known_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Cost Kzt"
+          },
+          "missing_ingredient_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Ingredient Ids"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/WasteIngredientCost"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "meal_id",
+          "meal_name",
+          "waste_portions",
+          "waste_reason",
+          "closure_version",
+          "status",
+          "recipe_version",
+          "activation_id",
+          "recipe_effective_date",
+          "estimated_cost_kzt",
+          "known_cost_kzt",
+          "missing_ingredient_ids",
+          "ingredients"
+        ],
+        "title": "WasteValue"
+      },
+      "WasteValueSummary": {
+        "properties": {
+          "measured_meal_days": {
+            "type": "integer",
+            "title": "Measured Meal Days"
+          },
+          "observed_waste_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Waste Portions"
+          },
+          "fully_valued_portions": {
+            "type": "integer",
+            "title": "Fully Valued Portions"
+          },
+          "partially_valued_portions": {
+            "type": "integer",
+            "title": "Partially Valued Portions"
+          },
+          "unvalued_portions": {
+            "type": "integer",
+            "title": "Unvalued Portions"
+          },
+          "fully_valued_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fully Valued Cost Kzt"
+          },
+          "partial_known_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial Known Cost Kzt"
+          },
+          "estimated_total_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Total Kzt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "measured_meal_days",
+          "observed_waste_portions",
+          "fully_valued_portions",
+          "partially_valued_portions",
+          "unvalued_portions",
+          "fully_valued_cost_kzt",
+          "partial_known_cost_kzt",
+          "estimated_total_kzt"
+        ],
+        "title": "WasteValueSummary"
       },
       "WorkingPlanInput": {
         "properties": {

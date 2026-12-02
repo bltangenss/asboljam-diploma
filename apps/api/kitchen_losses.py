@@ -37,7 +37,7 @@ def _rate(totals):
     return round(100 * totals['waste_portions'] / totals['sold_portions'], 2) if totals and totals['sold_portions'] else None
 
 
-def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to):
+def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, on_measured_waste=None):
     """Aggregate only validated, balanced measurements with matching recorded sales.
 
     Authorization belongs to the API route; service queries additionally restrict
@@ -139,6 +139,10 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to):
             meal['measured_days'] += 1
             if measured['waste_portions']:
                 reason = kitchen['waste_reason']
+                if on_measured_waste is not None:
+                    on_measured_waste(dict(business_date=day, meal_id=meal_id, meal_name=names.get(meal_id),
+                                           waste_portions=measured['waste_portions'], waste_reason=reason,
+                                           closure_version=closure.version))
                 entry = reasons.setdefault(reason, {'code': reason, 'portions': 0, 'meal_days': 0})
                 entry['portions'] += measured['waste_portions'];entry['meal_days'] += 1
     for meal in meals.values():

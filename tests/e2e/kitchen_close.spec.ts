@@ -166,3 +166,32 @@ test('Kazakh mobile loss report stays within viewport',async({page})=>{
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
  expect(errors).toEqual([]);await page.screenshot({path:'.cache/kitchen-losses-mobile-kk.png',fullPage:true});
 });
+
+test('a manager can see known ingredients for a partially priced write-off without seeing a full total', async ({page}) => {
+ await install(page);
+ let requests = 0;
+ await page.route('**/api/v1/kitchen-loss-valuation?**', async route => {
+  ++requests;
+  const values = Object.fromEntries(new URL(route.request().url()).searchParams);
+  expect(values).toEqual({branch_id:'1', date_from:'2025-12-26', date_to:'2026-01-01'});
+  await route.fulfill({json:{
+   ...values, data_origin:'SYNTHETIC', usage_mode:'DEMO', currency:'KZT',
+   summary:{observed_waste_portions:2, fully_valued_portions:0, partially_valued_portions:2, unvalued_portions:0,
+    fully_valued_cost_kzt:null, partial_known_cost_kzt:'126.50', estimated_total_kzt:null},
+   items:[{business_date:'2026-01-01',meal_id:'001',meal_name:'Бургер',waste_portions:2,status:'partial',known_cost_kzt:'126.50',estimated_cost_kzt:null,recipe_version:'v1',
+    ingredients:[{ingredient_id:'beef',unit:'kg',gross_quantity:'0.2',unit_cost_kzt:'632.50',estimated_cost_kzt:'126.50',receipt_id:'r1',receipt_date:'2025-12-30',price_status:'priced'},{ingredient_id:'oil',unit:'L',gross_quantity:'0.1',unit_cost_kzt:null,estimated_cost_kzt:null,receipt_id:null,receipt_date:null,price_status:'missing'}]}],
+  }});
+ });
+ await page.goto('/kitchen-losses');
+ const panel=page.getByRole('region',{name:'Стоимость сырья',exact:true});
+ await expect(panel).toBeVisible();
+ expect(requests).toBe(0);
+ await panel.getByRole('button',{name:'Рассчитать стоимость'}).click();
+ await expect(panel).toContainText('Для полной суммы не хватает данных');
+ await expect(panel.getByRole('row').last()).toContainText('Известная часть · 126.50 ₸');
+ await expect(panel).toContainText('Рецепт · v1');
+ await panel.getByText('Состав и цены',{exact:true}).click();
+ await expect(panel).toContainText('oil');
+ await expect(panel).toContainText('632.50 ₸/kg');
+ expect(requests).toBe(1);
+});
