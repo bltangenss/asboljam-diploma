@@ -1,0 +1,7 @@
+.approval-overlap{min-width:0;margin-block:1rem;padding:1rem;border:1px solid var(--border);border-radius:12px}
+.approval-overlap h3{margin:0 0 .5rem;font-size:1rem}
+.approval-overlap p,.approval-overlap li{margin:.5rem 0 0;font-size:.875rem;line-height:1.5}
+.approval-overlap ul{padding:0;list-style:none}
+.approval-overlap li+li{border-top:1px solid var(--border);padding-top:.6rem}
+.approval-overlap summary{cursor:pointer;text-decoration:underline}
+.approval-overlap a{display:block;overflow-wrap:anywhere}

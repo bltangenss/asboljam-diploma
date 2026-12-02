@@ -2,6 +2,7 @@ import InputProvenance from './InputProvenance';
 import SupplierOrderDownload from './SupplierOrderDownload';
 import ProcurementBudgetRecovery from './ProcurementBudgetRecovery';
 import ProcurementMenuCapacity from './ProcurementMenuCapacity';
+import ApprovalOverlap from './ApprovalOverlap';
 import ForecastExplanation from './ForecastExplanation';
 import AutoModelEvidence from './AutoModelEvidence';
 import ProductionPlanning,{ProductionBasisSelector,ProductionEvidence,productionQuery,useProductionPlan} from './ProductionPlanning';
@@ -200,7 +201,7 @@ export function Procurement(c:Context & {id?:string}) {
  const forecastId=selection.scope===selectionScope?selection.id:requestedForecast,selectionIssue=selection.scope===selectionScope?selection.issue:null;
  const production=useProductionPlan(c,forecastId,id?'':productionId),productionBlocked=!!productionId&&!production.ready;
  const setForecastId=(value:string)=>setSelection({scope:selectionScope,id:value,issue:null});
- const[editedBudget,setEditedBudget]=useState({scope:'',value:''}),[scenario,setScenario]=useState({scope:'',value:'point'}),[runId,setRunId]=useState(''),[err,setErr]=useState<any>(null),[busy,setBusy]=useState(false),[dialog,setDialog]=useState<'approve'|'reject'|null>(null),[reason,setReason]=useState(''),[ack,setAck]=useState(false),[statusFilter,setStatusFilter]=useState(''),[historyOpen,setHistoryOpen]=useState(false),[runsOpen,setRunsOpen]=useState(false),[evidenceOpen,setEvidenceOpen]=useState(false),[detailsOpen,setDetailsOpen]=useState(false);
+ const[editedBudget,setEditedBudget]=useState({scope:'',value:''}),[scenario,setScenario]=useState({scope:'',value:'point'}),[runId,setRunId]=useState(''),[err,setErr]=useState<any>(null),[busy,setBusy]=useState(false),[reason,setReason]=useState(''),[ack,setAck]=useState(false),[statusFilter,setStatusFilter]=useState(''),[historyOpen,setHistoryOpen]=useState(false),[runsOpen,setRunsOpen]=useState(false),[evidenceOpen,setEvidenceOpen]=useState(false),[detailsOpen,setDetailsOpen]=useState(false);
  const fromPlan=!id&&!!forecastId&&requestedForecast===forecastId&&query.get('branch_id')===branch;
  const suggestedBudget=fromPlan?query.get('budget')||'':'';
  const suggestedStrategy=fromPlan?query.get('strategy'):'';
@@ -211,7 +212,10 @@ export function Procurement(c:Context & {id?:string}) {
  const budget=editedBudget.scope===budgetScope?editedBudget.value:preset||'150000';
  const initialStrategy=suggestedStrategy==='p50'||suggestedStrategy==='p90_stress'?suggestedStrategy:'point';
  const strategy=productionId?'point':scenario.scope===scenarioScope?scenario.value:initialStrategy;
- const idempotency=useRef('');
+ const [draft,setDraft]=useState<{scope:string;id:string;version:number;action:'approve'|'reject';key:string}|null>(null);
+ const [changedDecisionScope,setChangedDecisionScope]=useState('');
+ const decisionScope=JSON.stringify([user?.organization_id,user?.id,user?.role,branch,id,c.dataContext?.source]);
+ const currentDecisionScope=useRef(decisionScope);currentDecisionScope.current=decisionScope;
  useEffect(()=>{setRunId('');setErr(null);setForecastId(requestedForecast)},[branch,id,requestedForecast]);
  useEffect(()=>{setStatusFilter('');setHistoryOpen(false);setRunsOpen(false)},[branch]);
  useEffect(()=>{setEvidenceOpen(false);setDetailsOpen(false)},[branch,id]);
@@ -237,6 +241,22 @@ export function Procurement(c:Context & {id?:string}) {
   else if(linkedForecast.data&&String(linkedForecast.data.branch_id)!==branch)setSelection({scope:selectionScope,id:'',issue:linkedForecast.data.branch_id==null?'unavailable':'foreign'});
  },[needsLinkedForecast,needsQuantiles,linkedForecast.loading,linkedForecast.data,linkedForecast.error,forecastId,branch,selectionScope]);
  const d=state.data||{},r=d.result||d;
+ const reviewed=draft&&draft.scope===decisionScope&&draft.id===d.id&&draft.version===d.version&&
+  d.branch_id===branch&&d.status==='ready'?draft:null;
+ const dialog=reviewed?.action;
+ const decisionKey=useRef<string|null>(null);decisionKey.current=reviewed?.key??null;
+ const invalidDraft=!!draft&&(draft.scope!==decisionScope||(!state.loading&&!reviewed));
+ useEffect(()=>{
+  if(invalidDraft){setDraft(null);setReason('');setAck(false);setChangedDecisionScope(decisionScope)}
+ },[invalidDraft,decisionScope]);
+ function openDecision(action:'approve'|'reject'){
+  if(!id||id!==d.id||d.branch_id!==branch||d.status!=='ready'||!Number.isSafeInteger(d.version)||d.version<1)return;
+  setDraft({scope:decisionScope,id,version:d.version,action,key:crypto.randomUUID()});
+  setReason('');setAck(false);setChangedDecisionScope('');
+ }
+ function reviewUpdatedPlan(){
+  setDraft(null);setReason('');setAck(false);setChangedDecisionScope(decisionScope);refresh();
+ }
  const currentBranch=name(items(branches.data).find(row=>String(row.branch_id)===String(d.branch_id||branch))?.branch_name||d.branch_id||branch);
  const ing=(row:Row)=>name(row.ingredient_name||items(ingredients.data).find(i=>String(i.ingredient_id)===String(row.ingredient_id))?.ingredient_name||row.ingredient_id);
  const supplierName=(row:Row)=>name(row.supplier_name||items(suppliers.data).find(s=>String(s.supplier_id)===String(row.supplier_id))?.supplier_name||row.supplier_id);
@@ -245,7 +265,20 @@ export function Procurement(c:Context & {id?:string}) {
  const filteredPlans=items(state.data).filter(row=>!statusFilter||row.status===statusFilter);
  const dayPlans=!id?items(state.data).filter(row=>row.target_date===(selected?.target_date||shiftDate(c.forecastOrigin,1))):[];
  async function calculate(){if(!canPlan||!online||busy||runId||!forecastId||!validBudget(budget)||!selected||!strategyAvailable||productionBlocked||missingFutureStock)return;setBusy(true);setErr(null);try{const run=await api.post('/procurement',{branch_id:branch,forecast_id:forecastId,budget,strategy:productionId?'point':strategy,...(productionId?{production_plan_id:productionId}:{})});setRunId(run.run_id)}catch(e){setErr(e)}finally{setBusy(false)}}
- async function decision(){if(!canPlan||!online||busy)return;setBusy(true);setErr(null);try{await api.post(`/plans/${id}/${dialog}`,{expected_version:d.version,reason,acknowledge_shortage:ack},{'Idempotency-Key':idempotency.current});setDialog(null);refresh()}catch(e){setErr(e);setDialog(null);refresh()}finally{setBusy(false)}}
+ async function decision(){
+  if(!reviewed||!canPlan||!online||busy||reason.trim().length<3||
+     (reviewed.action==='approve'&&(d.input_freshness!=='unchanged'||Number(r.shortage_count)>0&&!ack)))return;
+  const command=reviewed,csrf=api.csrf;
+  const sameView=()=>currentDecisionScope.current===command.scope&&api.csrf===csrf;
+  setBusy(true);setErr(null);
+  try{
+   await api.post('/plans/'+encodeURIComponent(command.id)+'/'+command.action,
+    {expected_version:command.version,reason,acknowledge_shortage:ack},{'Idempotency-Key':command.key});
+   if(sameView()){if(decisionKey.current===command.key)setDraft(null);refresh()}
+  }catch(error){
+   if(sameView()){if(decisionKey.current===command.key){setErr(error);setDraft(null)}refresh()}
+  }finally{setBusy(false)}
+ }
  const strategyHelp=strategy==='p90_stress'?wording(lang,'Жоғарғы жеке бағалардың қосындысы — стресс сценарийі. Барлық сұранысқа 90% кепілдік бермейді.','Сумма верхних индивидуальных оценок — стрессовый сценарий. Не даёт совместной гарантии 90%.'):strategy==='p50'?wording(lang,'Әр тағамның медианалық бағасы қолданылады.','Используется медианная оценка каждого блюда.'):wording(lang,'Әр тағамның нүктелік болжамы қолданылады.','Используется точечный прогноз каждого блюда.');
  return <div className="planning-page">
   <Heading title={id&&r.target_date?planTitle(r.target_date,lang):t('procurement')} sub={wording(lang,'Не сатып алу керек, қанша тұрады және не жетпейді.','Что купить, сколько это стоит и чего не хватит.')} action={id?<div className="planning-heading-actions"><Button secondary onClick={()=>go('/procurement')}><ChevronLeft size={16}/>{t('viewAll')}</Button><a className="button secondary" href={`/api/v1/plans/${id}/export`}><ArrowDownToLine size={16}/>{t('export')}</a></div>:undefined}/>
@@ -303,8 +336,11 @@ export function Procurement(c:Context & {id?:string}) {
       </button>
     </div>}
    </div>):<div className="planning-no-orders"><ShoppingBasket size={27}/><h3>{wording(lang,'Сатып алуға упаковка таңдалмаған','Упаковки для закупки не выбраны')}</h3><p>{Number(r.shortage_count)>0?wording(lang,'Жоспарда тапшылық бар. Бюджетті, ұсыныстарды және қажеттілікті тексеріңіз.','В плане есть дефицит. Проверьте бюджет, предложения и потребность.'):r.solver_status==='no_purchase_required'?wording(lang,'Осы есептеу бойынша қосымша сатып алу қажет емес.','По этому расчёту дополнительная закупка не нужна.'):wording(lang,'Нөлдік сатып алу қажеттілік жоқ дегенді білдірмейді. Қажеттіліктерді қарап шығыңыз.','Нулевая закупка сама по себе не означает отсутствия потребности. Просмотрите потребности.')}</p></div>}</section>
-   {d.status==='ready'&&<section className="panel approval-panel decision-bar"><span className="approval-icon"><ShieldCheck size={25}/></span><div><h2>{t('confirm')}</h2><p>{t('internalOnly')}</p>{!['admin','manager'].includes(user?.role||'')&&<p>{t('forbidden')}</p>}{d.input_freshness!=='unchanged'&&<p className="text-danger">{wording(lang,'Бастапқы деректердің өзектілігі расталмаған. Бекітуге дейін жаңа есептеу жасаңыз.','Актуальность исходных данных не подтверждена. Перед утверждением выполните новый расчёт.')}</p>}</div><Button secondary disabled={!online||!['admin','manager'].includes(user?.role||'')} onClick={()=>{idempotency.current=crypto.randomUUID();setReason('');setAck(false);setDialog('reject')}}>{t('reject')}</Button><Button disabled={!online||d.input_freshness!=='unchanged'||!['admin','manager'].includes(user?.role||'')} onClick={()=>{idempotency.current=crypto.randomUUID();setReason('');setAck(false);setDialog('approve')}}><Check size={17}/>{t('confirm')}</Button></section>}
-   {dialog&&<Modal title={t(dialog==='approve'?'confirm':'reject')} close={()=>setDialog(null)} closeLabel={t('cancel')}><p className="planning-dialog-date">{planTitle(r.target_date,lang)}</p><p>{wording(lang,'Бөлімше','Филиал')}: <strong>{currentBranch}</strong></p><div className="dialog-summary"><span>{t('version')} {d.version}</span><strong>{money(r.total_cost)}</strong><Badge tone={r.shortage_count?'amber':'green'}>{t('shortage')}: {r.shortage_count}</Badge></div><p>{t('internalOnly')}</p><label>{t('reason')}<textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} required/></label>{Number(r.shortage_count)>0&&dialog==='approve'&&<label className="checkbox-label"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>{t('acknowledge')}</label>}<div className="dialog-actions"><Button secondary onClick={()=>setDialog(null)}>{t('cancel')}</Button><Button disabled={!canPlan||!online||busy||reason.trim().length<3||(dialog==='approve'&&Number(r.shortage_count)>0&&!ack)} onClick={decision}>{t(dialog==='approve'?'confirm':'reject')}</Button></div></Modal>}
+   {changedDecisionScope===decisionScope&&id===d.id&&d.branch_id===branch&&<p role="status">{wording(lang,'Жоспар немесе оның нұсқасы өзгерді. Шешім қабылдау үшін терезені қайта ашыңыз.','План или его версия изменились. Откройте решение заново.')}</p>}
+   {id===d.id&&d.branch_id===branch&&d.status==='ready'&&<section className="panel approval-panel decision-bar"><span className="approval-icon"><ShieldCheck size={25}/></span><div><h2>{t('confirm')}</h2><p>{t('internalOnly')}</p>{!['admin','manager'].includes(user?.role||'')&&<p>{t('forbidden')}</p>}{d.input_freshness!=='unchanged'&&<p className="text-danger">{wording(lang,'Бастапқы деректердің өзектілігі расталмаған. Бекітуге дейін жаңа есептеу жасаңыз.','Актуальность исходных данных не подтверждена. Перед утверждением выполните новый расчёт.')}</p>}</div><Button secondary disabled={!online||!['admin','manager'].includes(user?.role||'')} onClick={()=>openDecision('reject')}>{t('reject')}</Button><Button disabled={!online||d.input_freshness!=='unchanged'||!['admin','manager'].includes(user?.role||'')} onClick={()=>openDecision('approve')}><Check size={17}/>{t('confirm')}</Button></section>}
+   {dialog&&<Modal title={t(dialog==='approve'?'confirm':'reject')} close={()=>setDraft(null)} closeLabel={t('cancel')}><p className="planning-dialog-date">{planTitle(r.target_date,lang)}</p><p>{wording(lang,'Бөлімше','Филиал')}: <strong>{currentBranch}</strong></p><div className="dialog-summary"><span>{t('version')} {d.version}</span><strong>{money(r.total_cost)}</strong><Badge tone={r.shortage_count?'amber':'green'}>{t('shortage')}: {r.shortage_count}</Badge></div><p>{t('internalOnly')}</p>
+    {dialog==='approve'&&id===d.id&&d.branch_id===branch&&<ApprovalOverlap key={JSON.stringify([c.user.id,branch,id,d.version,c.dataContext?.source])} context={c} plan={{...r,...d}} onStale={reviewUpdatedPlan}/>}
+    <label>{t('reason')}<textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} required/></label>{Number(r.shortage_count)>0&&dialog==='approve'&&<label className="checkbox-label"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>{t('acknowledge')}</label>}<div className="dialog-actions"><Button secondary onClick={()=>setDraft(null)}>{t('cancel')}</Button><Button disabled={!canPlan||!online||busy||reason.trim().length<3||(dialog==='approve'&&Number(r.shortage_count)>0&&!ack)} onClick={decision}>{t(dialog==='approve'?'confirm':'reject')}</Button></div></Modal>}
   </>:null}</DataState>
  </div>;
 }

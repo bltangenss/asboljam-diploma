@@ -2907,6 +2907,66 @@
         }
       }
     },
+    "/api/v1/plans/{plan_id}/approval-overlap": {
+      "get": {
+        "summary": "Read",
+        "operationId": "read_api_v1_plans__plan_id__approval_overlap_get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "expected_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Expected Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOverlap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/day-close/transfer/preview": {
       "post": {
         "summary": "Preview",
@@ -7229,6 +7289,123 @@
         ],
         "title": "ApprovalInput"
       },
+      "ApprovalOverlap": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "plan_version": {
+            "type": "integer",
+            "title": "Plan Version"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "overlap",
+              "clear",
+              "partial",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "candidate_incomplete",
+                "candidate_source_unverified",
+                "approved_evidence_incomplete",
+                "scan_limit"
+              ]
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/apps__api__procurement_overlap__Coverage"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OverlapRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "plan_version",
+          "branch_id",
+          "target_date",
+          "data_origin",
+          "usage_mode",
+          "source",
+          "status",
+          "reasons",
+          "coverage",
+          "rows"
+        ],
+        "title": "ApprovalOverlap"
+      },
+      "ApprovedQuantity": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "plan_version": {
+            "type": "integer",
+            "title": "Plan Version"
+          },
+          "approved_qty": {
+            "type": "string",
+            "title": "Approved Qty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "plan_version",
+          "approved_qty"
+        ],
+        "title": "ApprovedQuantity"
+      },
       "BankTransfer": {
         "properties": {
           "amount_kzt": {
@@ -10185,6 +10362,63 @@
         ],
         "title": "OrganizationView"
       },
+      "OverlapRow": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit"
+          },
+          "candidate_qty": {
+            "type": "string",
+            "title": "Candidate Qty"
+          },
+          "approved_qty": {
+            "type": "string",
+            "title": "Approved Qty"
+          },
+          "possible_overlap_qty": {
+            "type": "string",
+            "title": "Possible Overlap Qty"
+          },
+          "approved_plans": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovedQuantity"
+            },
+            "type": "array",
+            "title": "Approved Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "candidate_qty",
+          "approved_qty",
+          "possible_overlap_qty",
+          "approved_plans"
+        ],
+        "title": "OverlapRow"
+      },
       "Pair": {
         "properties": {
           "baseline_date": {
@@ -10903,6 +11137,39 @@
           "city_code"
         ],
         "title": "ProfileInput"
+      },
+      "PublicSource": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "mapping_version": {
+            "type": "string",
+            "title": "Mapping Version"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "mapping_version",
+          "branch_id",
+          "purpose",
+          "version"
+        ],
+        "title": "PublicSource"
       },
       "PurchaseOrderLink": {
         "properties": {
@@ -13209,6 +13476,29 @@
           "matched_meal_days",
           "unpaired_dates",
           "excluded_meal_pairs"
+        ],
+        "title": "Coverage"
+      },
+      "apps__api__procurement_overlap__Coverage": {
+        "properties": {
+          "checked_plans": {
+            "type": "integer",
+            "title": "Checked Plans"
+          },
+          "incomplete_plans": {
+            "type": "integer",
+            "title": "Incomplete Plans"
+          },
+          "limit_reached": {
+            "type": "boolean",
+            "title": "Limit Reached"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checked_plans",
+          "incomplete_plans",
+          "limit_reached"
         ],
         "title": "Coverage"
       }
