@@ -6,6 +6,7 @@ import type {NavigationPhase} from './navigationGuard';
 import {useWorkdayData} from './workdayData';
 import {cashText,CashDayValues,sourceLabel,validTotals} from './CashDayValues';
 import CashDayPeriod from './CashDayPeriod';
+import CashDrawerDay from './CashDrawerDay';
 import './cash-day.css';
 
 type Mode='create'|'correct'|'void';
@@ -40,17 +41,29 @@ export default function CashDay(c:Context){
 }
 function CashWorkspace({c,today}:{c:Context;today:string}){
  const w=cashText(c.lang),synthetic=c.dataContext?.data_origin==='SYNTHETIC';
- const requested=new URLSearchParams(c.route.split('?')[1]||'').get('cash_day');
+ const search=new URLSearchParams(c.route.split('?')[1]||'');
+ const drawer=search.get('cash_view')==='drawer',requested=search.get('cash_day');
+ const requestedArchive=search.get('cash_archive_day');
+ const archiveDay=drawer&&synthetic&&requestedArchive&&requestedArchive!==today&&shiftDate(requestedArchive,0)===requestedArchive?requestedArchive:null;
+ const [archiveInput,setArchiveInput]=useState('');
  const target=requested&&shiftDate(requested,0)===requested&&requested<=today&&(!synthetic||requested===today)?requested:null;
- const [day,setDay]=useState(target||today),[opened,setOpened]=useState(Boolean(target)),[visited,setVisited]=useState(Boolean(target));
+ const [day,setDay]=useState(target||today),[opened,setOpened]=useState(Boolean(target)||drawer),[visited,setVisited]=useState(Boolean(target)||drawer);
  const [revision,refresh]=useState(0);
- function selectDay(value:string){if(!value||shiftDate(value,0)!==value||value>today||synthetic||value===day)return;const change=()=>setDay(value);if(c.requestTransition)c.requestTransition(change);else change()}
+ function selectDay(value:string){if(!value||shiftDate(value,0)!==value||value>today||synthetic||value===day)return;if(drawer){c.go('/sales?cash_day='+encodeURIComponent(value)+'&cash_view=drawer');return}const change=()=>setDay(value);if(c.requestTransition)c.requestTransition(change);else change()}
  return <details className="cash-workspace panel" open={opened} data-testid="cash-day" onToggle={e=>{setOpened(e.currentTarget.open);if(e.currentTarget.open)setVisited(true)}}>
   <summary><ReceiptText aria-hidden="true" size={21}/><span><strong>{w('Кассаның күндік есебі','Кассовая сводка')}</strong><small>{w('Барлық кассалар бойынша сату, қайтарым және орташа чек','Продажи, возвраты и средний чек по всем кассам')}</small></span></summary>
   {visited&&<div className="cash-body"><p className="cash-context">{c.branchName||c.branch} · {c.dataContext?.data_origin} / {c.dataContext?.usage_mode}{synthetic||c.dataContext?.usage_mode==='TEST'?w(' · Жасанды деректер',' · Искусственные данные'):null}</p>
    <label className="cash-date">{w('Касса күні','Дата кассовой сводки')}<input type="date" value={day} max={today} readOnly={synthetic} onChange={e=>selectDay(e.target.value)}/></label>
-   <CashRecord key={day} c={c} day={day} revision={revision} refresh={()=>refresh(i=>i+1)}/>
-   <CashDayPeriod key={'period-'+day} c={c} day={day} today={today} revision={revision}/>
+   <div className="cash-actions"><button type="button" className="text-button" onClick={()=>c.go('/sales?cash_day='+encodeURIComponent(day)+(drawer?'':'&cash_view=drawer'))}>
+    {drawer?w('Барлық төлемдердің жиынтық есебіне оралу','Вернуться к сводке по всем оплатам'):w('Күн соңындағы қолма-қол ақшаны салыстыру','Сверить наличность на конец дня')}</button></div>
+   {drawer&&archiveDay&&<div className="cash-actions"><p>{w('Мұрағаттағы күн','Архив за дату')} · {date(archiveDay)}</p><button type="button" className="text-button" onClick={()=>c.go('/sales?cash_day='+day+'&cash_view=drawer')}>{w('Ағымдағы касса күніне оралу','Вернуться к сверке за текущий кассовый день')}</button></div>}
+   {drawer?<CashDrawerDay key={archiveDay||day} c={c} day={archiveDay||day} archiveOnly={!!archiveDay}/>:<><CashRecord key={day} c={c} day={day} revision={revision} refresh={()=>refresh(i=>i+1)}/>
+    <CashDayPeriod key={'period-'+day} c={c} day={day} today={today} revision={revision}/></>}
+   {drawer&&synthetic&&!archiveDay&&<details className="cash-period"><summary>{w('Басқа күндегі бұрынғы дерек көзінің мұрағаты','Архив прежнего источника за другую дату')}</summary>
+    <p>{w('Бұрын енгізілген тексеру нәтижесін оқуға болады. Демо касса күні өзгермейді.','Здесь можно прочитать прежние сверки. Рабочая дата демонстрационной кассы сохраняется.')}</p>
+    <label>{w('Мұрағаттағы касса күні','Архивная дата кассы')}<input type="date" value={archiveInput} onChange={e=>setArchiveInput(e.target.value)}/></label>
+    <button type="button" className="text-button" disabled={!archiveInput||archiveInput===today||shiftDate(archiveInput,0)!==archiveInput} onClick={()=>c.go('/sales?cash_day='+day+'&cash_view=drawer&cash_archive_day='+encodeURIComponent(archiveInput))}>{w('Тек оқуға ашу','Открыть для просмотра')}</button>
+   </details>}
   </div>}
  </details>;
 }

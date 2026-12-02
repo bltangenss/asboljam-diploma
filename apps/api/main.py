@@ -27,6 +27,7 @@ from .places_api import register_place_routes
 from .demo_data import cabinet_has_data, register_demo_routes
 from .day_close import register_day_close_routes
 from .cash_day import register_cash_day_routes
+from .cash_drawer import register_cash_drawer
 from .platform_settlements import register_settlement_routes
 from .production_workload import register_workload_routes
 from .kitchen_picklist import register_kitchen_picklist
@@ -341,6 +342,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     register_demo_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_day_close_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_cash_day_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
+    register_cash_drawer(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_settlement_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_workload_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_kitchen_picklist(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)

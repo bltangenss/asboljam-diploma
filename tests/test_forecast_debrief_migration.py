@@ -20,7 +20,7 @@ class ForecastDebriefMigrationTests(unittest.TestCase):
         self.assertNotIn('forecast_debrief_notes',inspect(self.engine).get_table_names())
 
     def test_upgrade_and_repeat_open_without_invented_notes(self):
-        self.old();self.assertEqual(migrate(self.engine),('0021',))
+        self.old();self.assertEqual(migrate(self.engine),migrations.VERSIONS[20:])
         self.assertEqual(migrate(self.engine),())
         with self.engine.connect() as db:
             self.assertEqual(db.scalar(select(func.count()).select_from(DebriefNote)),0)

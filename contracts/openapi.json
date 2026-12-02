@@ -2317,6 +2317,175 @@
         }
       }
     },
+    "/api/v1/cash-drawer-day": {
+      "get": {
+        "summary": "Read",
+        "operationId": "read_api_v1_cash_drawer_day_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "business_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "title": "Business Date"
+            }
+          },
+          {
+            "name": "include_history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include History"
+            }
+          },
+          {
+            "name": "archive_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Archive Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Submit",
+        "operationId": "submit_api_v1_cash_drawer_day_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawerInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cash-drawer-day/void": {
+      "post": {
+        "summary": "Void Report",
+        "operationId": "void_report_api_v1_cash_drawer_day_void_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawerVoid"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform-settlements": {
       "get": {
         "summary": "Reports",
@@ -7743,6 +7912,59 @@
         ],
         "title": "CashReportInput"
       },
+      "CashTender": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Reference"
+          },
+          "source_kind": {
+            "type": "string",
+            "enum": [
+              "cash_tender_report",
+              "cash_register_journal"
+            ],
+            "title": "Source Kind"
+          },
+          "sales_before_refunds_kzt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Before Refunds Kzt"
+          },
+          "refunds_kzt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refunds Kzt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "source_kind",
+          "sales_before_refunds_kzt",
+          "refunds_kzt"
+        ],
+        "title": "CashTender"
+      },
       "CashVoidInput": {
         "properties": {
           "branch_id": {
@@ -8387,6 +8609,29 @@
         ],
         "title": "CostIngredient"
       },
+      "Count": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Reference"
+          },
+          "amount_kzt": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Amount Kzt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "amount_kzt"
+        ],
+        "title": "Count"
+      },
       "CountBridge": {
         "properties": {
           "branch_id": {
@@ -8910,6 +9155,150 @@
           "expected_version"
         ],
         "title": "DraftInput"
+      },
+      "DrawerInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "business_date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Business Date"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "expected_scope_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expected Scope Token"
+          },
+          "scope": {
+            "type": "string",
+            "const": "all_branch_till_drawers",
+            "title": "Scope"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Currency"
+          },
+          "opening": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Count"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cash_tender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashTender"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "movements": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Movements"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Count"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "business_date",
+          "expected_version",
+          "expected_scope_token",
+          "scope",
+          "currency",
+          "opening",
+          "cash_tender",
+          "movements",
+          "counted"
+        ],
+        "title": "DrawerInput"
+      },
+      "DrawerVoid": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "business_date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Business Date"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "expected_scope_token": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expected Scope Token"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "business_date",
+          "expected_version",
+          "expected_scope_token",
+          "reason"
+        ],
+        "title": "DrawerVoid"
       },
       "Exclusion": {
         "properties": {
@@ -10239,6 +10628,64 @@
           "channels"
         ],
         "title": "MenuChannelComparison"
+      },
+      "Movements": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Reference"
+          },
+          "paid_in_kzt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid In Kzt"
+          },
+          "paid_out_excluding_collection_kzt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Out Excluding Collection Kzt"
+          },
+          "collected_kzt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected Kzt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "paid_in_kzt",
+          "paid_out_excluding_collection_kzt",
+          "collected_kzt"
+        ],
+        "title": "Movements"
       },
       "ObservedRange": {
         "properties": {

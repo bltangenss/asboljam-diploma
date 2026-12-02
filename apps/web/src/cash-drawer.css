@@ -1,0 +1,9 @@
+.drawer-day{margin:1rem 0;padding-block:.5rem;min-width:0}
+.drawer-day h3,.drawer-day h4{margin:.75rem 0 .35rem}
+.drawer-day select{display:block;max-width:100%;margin:.3rem 0}
+.drawer-day input,.drawer-day fieldset{min-width:0}
+.drawer-day summary{cursor:pointer}
+.drawer-form .drawer-group{margin:.75rem 0}
+.drawer-day .drawer-group legend{font-size:.9rem}
+.drawer-day .cash-history p,.drawer-day option{overflow-wrap:anywhere}
+.drawer-values>details{margin:.8rem 0}
