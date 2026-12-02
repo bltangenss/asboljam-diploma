@@ -35,6 +35,7 @@ from .day_close_transfer import register_day_close_transfer_routes
 from .poster_day_close import register_poster_day_routes
 from .kitchen_losses import register_kitchen_loss_routes
 from .kitchen_loss_valuation import register_kitchen_loss_valuation
+from .kitchen_loss_comparison import register_loss_comparison
 from .stock_count_bridge import register_stock_count_bridge
 from .cost_insights import register_cost_insight_routes
 from .pos_import import register_pos_import_routes
@@ -347,6 +348,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     register_poster_day_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_valuation(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
+    register_loss_comparison(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_stock_count_bridge(app, current=current, get_db=get_db)
     register_cost_insight_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     register_pos_import_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)

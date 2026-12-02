@@ -3249,6 +3249,86 @@
         }
       }
     },
+    "/api/v1/kitchen-losses/comparison": {
+      "get": {
+        "summary": "Read",
+        "operationId": "read_api_v1_kitchen_losses_comparison_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "baseline_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Baseline From"
+            }
+          },
+          {
+            "name": "baseline_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Baseline To"
+            }
+          },
+          {
+            "name": "comparison_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Comparison From"
+            }
+          },
+          {
+            "name": "comparison_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Comparison To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/count-bridge": {
       "get": {
         "summary": "Report",
@@ -7897,6 +7977,137 @@
         ],
         "title": "CollectionResponse"
       },
+      "Comparison": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparisonSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "const": "matched_meal_weekday_v1",
+            "title": "Method"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "no_comparable_pairs"
+            ],
+            "title": "Status"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "common_exposure_sold": {
+            "type": "integer",
+            "title": "Common Exposure Sold"
+          },
+          "standardized": {
+            "$ref": "#/components/schemas/Rates"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/apps__api__kitchen_loss_comparison__Coverage"
+          },
+          "date_pairs": {
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            },
+            "type": "array",
+            "title": "Date Pairs"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/Exclusion"
+            },
+            "type": "array",
+            "title": "Exclusions"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/MealComparison"
+            },
+            "type": "array",
+            "title": "Meals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "data_origin",
+          "usage_mode",
+          "source",
+          "method",
+          "status",
+          "baseline",
+          "comparison",
+          "common_exposure_sold",
+          "standardized",
+          "coverage",
+          "date_pairs",
+          "exclusions",
+          "meals"
+        ],
+        "title": "Comparison"
+      },
+      "ComparisonSource": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "mapping_version": {
+            "type": "string",
+            "title": "Mapping Version"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "test_fixture",
+              "pilot"
+            ],
+            "title": "Purpose"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "mapping_version",
+          "branch_id",
+          "purpose",
+          "version"
+        ],
+        "title": "ComparisonSource"
+      },
       "CostBasis": {
         "properties": {
           "capacity": {
@@ -8522,6 +8733,38 @@
           "expected_version"
         ],
         "title": "DraftInput"
+      },
+      "Exclusion": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "absent_meal",
+              "not_offered",
+              "missing_kitchen",
+              "incomplete_kitchen",
+              "stockout",
+              "zero_sales",
+              "sales_mismatch"
+            ],
+            "title": "Reason"
+          },
+          "baseline": {
+            "type": "integer",
+            "title": "Baseline"
+          },
+          "comparison": {
+            "type": "integer",
+            "title": "Comparison"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "baseline",
+          "comparison"
+        ],
+        "title": "Exclusion"
       },
       "FactorFillInput": {
         "properties": {
@@ -9409,6 +9652,53 @@
         ],
         "title": "MealCapacity"
       },
+      "MealComparison": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Name"
+          },
+          "matched_meal_days": {
+            "type": "integer",
+            "title": "Matched Meal Days"
+          },
+          "common_exposure_sold": {
+            "type": "integer",
+            "title": "Common Exposure Sold"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/PeriodTotals"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/PeriodTotals"
+          },
+          "standardized": {
+            "$ref": "#/components/schemas/Rates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "meal_name",
+          "matched_meal_days",
+          "common_exposure_sold",
+          "baseline",
+          "comparison",
+          "standardized"
+        ],
+        "title": "MealComparison"
+      },
       "MealCostComparison": {
         "properties": {
           "meal_id": {
@@ -9895,6 +10185,77 @@
         ],
         "title": "OrganizationView"
       },
+      "Pair": {
+        "properties": {
+          "baseline_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Date"
+          },
+          "comparison_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison Date"
+          },
+          "baseline_status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "unpaired",
+              "missing_closure",
+              "draft",
+              "no_service",
+              "source_mismatch",
+              "missing_seal",
+              "invalid_seal",
+              "inconsistent_closure"
+            ],
+            "title": "Baseline Status"
+          },
+          "comparison_status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "unpaired",
+              "missing_closure",
+              "draft",
+              "no_service",
+              "source_mismatch",
+              "missing_seal",
+              "invalid_seal",
+              "inconsistent_closure"
+            ],
+            "title": "Comparison Status"
+          },
+          "matched_meal_days": {
+            "type": "integer",
+            "title": "Matched Meal Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "baseline_date",
+          "comparison_date",
+          "baseline_status",
+          "comparison_status",
+          "matched_meal_days"
+        ],
+        "title": "Pair"
+      },
       "PasswordChange": {
         "properties": {
           "current_password": {
@@ -9917,6 +10278,106 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "Period": {
+        "properties": {
+          "sold_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold Portions"
+          },
+          "waste_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waste Portions"
+          },
+          "waste_per_100_sold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waste Per 100 Sold"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sold_portions",
+          "waste_portions",
+          "waste_per_100_sold",
+          "date_from",
+          "date_to"
+        ],
+        "title": "Period"
+      },
+      "PeriodTotals": {
+        "properties": {
+          "sold_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold Portions"
+          },
+          "waste_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waste Portions"
+          },
+          "waste_per_100_sold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waste Per 100 Sold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sold_portions",
+          "waste_portions",
+          "waste_per_100_sold"
+        ],
+        "title": "PeriodTotals"
       },
       "PosMapping": {
         "properties": {
@@ -10487,6 +10948,50 @@
           "run_id"
         ],
         "title": "QueuedResponse"
+      },
+      "Rates": {
+        "properties": {
+          "baseline_per_100": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Per 100"
+          },
+          "comparison_per_100": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison Per 100"
+          },
+          "difference_per_100": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference Per 100"
+          }
+        },
+        "type": "object",
+        "required": [
+          "baseline_per_100",
+          "comparison_per_100",
+          "difference_per_100"
+        ],
+        "title": "Rates"
       },
       "RecipeActivationCommit": {
         "properties": {
@@ -12673,6 +13178,39 @@
           "reason"
         ],
         "title": "WorkloadSave"
+      },
+      "apps__api__kitchen_loss_comparison__Coverage": {
+        "properties": {
+          "calendar_pairs": {
+            "type": "integer",
+            "title": "Calendar Pairs"
+          },
+          "eligible_calendar_pairs": {
+            "type": "integer",
+            "title": "Eligible Calendar Pairs"
+          },
+          "matched_meal_days": {
+            "type": "integer",
+            "title": "Matched Meal Days"
+          },
+          "unpaired_dates": {
+            "type": "integer",
+            "title": "Unpaired Dates"
+          },
+          "excluded_meal_pairs": {
+            "type": "integer",
+            "title": "Excluded Meal Pairs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calendar_pairs",
+          "eligible_calendar_pairs",
+          "matched_meal_days",
+          "unpaired_dates",
+          "excluded_meal_pairs"
+        ],
+        "title": "Coverage"
       }
     }
   }
