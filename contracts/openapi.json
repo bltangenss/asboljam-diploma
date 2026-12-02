@@ -2068,6 +2068,81 @@
         }
       }
     },
+    "/api/v1/stock/count-bridge": {
+      "get": {
+        "summary": "Report",
+        "operationId": "report_api_v1_stock_count_bridge_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "start_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Id"
+            }
+          },
+          {
+            "name": "end_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountBridge"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cost-insights": {
       "get": {
         "summary": "Read Cost Insights",
@@ -5691,6 +5766,364 @@
           "next_cursor"
         ],
         "title": "CollectionResponse"
+      },
+      "CountBridge": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "no_ledger",
+              "need_two_counts",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "checkpoints": {
+            "items": {
+              "$ref": "#/components/schemas/CountCheckpoint"
+            },
+            "type": "array",
+            "title": "Checkpoints"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CountCheckpoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CountCheckpoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start_source_freshness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Source Freshness"
+          },
+          "end_source_freshness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Source Freshness"
+          },
+          "movement_count": {
+            "type": "integer",
+            "title": "Movement Count",
+            "default": 0
+          },
+          "intermediate_count_count": {
+            "type": "integer",
+            "title": "Intermediate Count Count",
+            "default": 0
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CountBridgeLot"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "data_origin",
+          "usage_mode",
+          "status",
+          "checkpoints"
+        ],
+        "title": "CountBridge"
+      },
+      "CountBridgeLot": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "lot_id": {
+            "type": "string",
+            "title": "Lot Id"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "expiry_date": {
+            "type": "string",
+            "title": "Expiry Date"
+          },
+          "expired_at_close": {
+            "type": "boolean",
+            "title": "Expired At Close"
+          },
+          "opening_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Qty"
+          },
+          "opening_basis": {
+            "type": "string",
+            "enum": [
+              "counted",
+              "introduced_by_receipt",
+              "unknown"
+            ],
+            "title": "Opening Basis"
+          },
+          "received_qty": {
+            "type": "string",
+            "title": "Received Qty"
+          },
+          "recipe_usage_qty": {
+            "type": "string",
+            "title": "Recipe Usage Qty"
+          },
+          "waste_qty": {
+            "type": "string",
+            "title": "Waste Qty"
+          },
+          "adjustment_qty": {
+            "type": "string",
+            "title": "Adjustment Qty"
+          },
+          "reversal_qty": {
+            "type": "string",
+            "title": "Reversal Qty"
+          },
+          "expected_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Qty"
+          },
+          "counted_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted Qty"
+          },
+          "unexplained_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unexplained Qty"
+          },
+          "intermediate_count_delta_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intermediate Count Delta Qty"
+          },
+          "closing_variance_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Variance Qty"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "matched",
+              "shortage",
+              "surplus",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/CountMovement"
+            },
+            "type": "array",
+            "title": "Movements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "lot_id",
+          "unit",
+          "expiry_date",
+          "expired_at_close",
+          "opening_qty",
+          "opening_basis",
+          "received_qty",
+          "recipe_usage_qty",
+          "waste_qty",
+          "adjustment_qty",
+          "reversal_qty",
+          "expected_qty",
+          "counted_qty",
+          "unexplained_qty",
+          "intermediate_count_delta_qty",
+          "closing_variance_qty",
+          "status",
+          "movements"
+        ],
+        "title": "CountBridgeLot"
+      },
+      "CountCheckpoint": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "count"
+            ],
+            "title": "Kind"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "ledger_version": {
+            "type": "integer",
+            "title": "Ledger Version"
+          },
+          "through_sequence": {
+            "type": "integer",
+            "title": "Through Sequence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "date",
+          "ledger_version",
+          "through_sequence"
+        ],
+        "title": "CountCheckpoint"
+      },
+      "CountMovement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sequence": {
+            "type": "integer",
+            "title": "Sequence"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "receipt",
+              "waste",
+              "recipe_usage",
+              "adjustment",
+              "reversal"
+            ],
+            "title": "Kind"
+          },
+          "business_date": {
+            "type": "string",
+            "title": "Business Date"
+          },
+          "source_reference": {
+            "type": "string",
+            "title": "Source Reference"
+          },
+          "delta_qty": {
+            "type": "string",
+            "title": "Delta Qty"
+          },
+          "reverses_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverses Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sequence",
+          "kind",
+          "business_date",
+          "source_reference",
+          "delta_qty",
+          "reverses_id"
+        ],
+        "title": "CountMovement"
       },
       "DemoDataInput": {
         "properties": {

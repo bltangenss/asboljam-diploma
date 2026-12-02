@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
 import {api,type Context,type Row,date,name} from './shared';
 import {stockText} from './stockCopy';
+import StockCountBridge from './StockCountBridge';
 
 type Props={context:Context;position:Row|null;catalog:Row;disabled:boolean;revision:string;onChanged:()=>void;onLockChange:(value:boolean)=>void};
 type Preview={body:Row;response:Row;key:string;contextKey:string};
@@ -71,8 +72,9 @@ export default function StockCountAnchors({context:c,position,catalog,disabled,r
  }
  // Keep the component mounted during parent refresh, including an uncertain POST.
  if(available)seenLedger.current=true;
- if(!seenLedger.current&&!history?.total&&!preview&&!done)return null;
- return <details className="panel stock-body stock-count-anchors" id="stock-count-anchors"><summary>{s('anchors')}</summary>
+ const bridge=<StockCountBridge key={JSON.stringify([c.branch,contextKey,revision,c.revision])} context={c} disabled={locked}/>;
+ if(!seenLedger.current&&!history?.total&&!preview&&!done)return bridge;
+ return <>{bridge}<details className="panel stock-body stock-count-anchors" id="stock-count-anchors"><summary>{s('anchors')}</summary>
   <p className="stock-help">{s('anchorHint')}</p><p className="stock-help">{s('anchorDateRule')}</p>
   {!canWrite&&<p className="alert info">{s('anchorReadOnly')}</p>}
   {contextChanged&&<p className="alert warning" role="alert">{s('STOCK_CONTEXT_CHANGED')}</p>}
@@ -95,5 +97,5 @@ export default function StockCountAnchors({context:c,position,catalog,disabled,r
    <p className="stock-help">{history.items.length} / {history.total}</p>
   </>:<p className="stock-empty">{s('anchorEmpty')}</p>}
   <div className="stock-actions"><button className="button secondary" disabled={!cursor||locked} onClick={()=>edit(()=>setCursor(''))}>{s('previous')}</button><button className="button secondary" disabled={!history?.next_cursor||locked} onClick={()=>edit(()=>setCursor(history?.next_cursor||''))}>{s('next')}</button></div>
- </details>;
+ </details></>;
 }

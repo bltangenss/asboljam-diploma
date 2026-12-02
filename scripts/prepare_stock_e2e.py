@@ -27,6 +27,7 @@ def main():
     parser.add_argument('--credentials-file', type=Path, help='New fixture login JSON under .cache (isolated parallel runs)')
     parser.add_argument('--menu-launch', action='store_true', help='Include a new dish and two comparable recipes with sales history')
     parser.add_argument('--real-test', action='store_true', help='Generated REAL contract with visible TEST purpose; no enterprise records')
+    parser.add_argument('--count-bridge', action='store_true', help='Add a third physical count and a newly discovered liquid lot')
     args = parser.parse_args()
     path = Path(args.database).resolve()
     output = ROOT / '.cache' / 'stock-e2e-login.json'
@@ -76,6 +77,14 @@ def main():
         base_sales = list(data['daily_sales'])
         data['daily_sales'].extend(dict(row, meal_id='launch-oat', units_sold=14) for row in base_sales)
         data['daily_sales'].extend(dict(row, meal_id='launch-analogue', units_sold=36) for row in base_sales)
+    if args.count_bridge:
+        final_count = (next_count + timedelta(days=1)).isoformat()
+        data['ingredients'].append(dict(data['ingredients'][0], ingredient_id='bridge-liquid',
+            ingredient_name='Fixture liquid', unit='L'))
+        data['inventory_lots'].extend([
+            dict(data['inventory_lots'][0], snapshot_date=final_count, on_hand_qty='9.625'),
+            dict(data['inventory_lots'][0], snapshot_date=final_count, ingredient_id='bridge-liquid',
+                 lot_id='LIQ-007', unit='L', on_hand_qty='0.500001')])
     data = {kind:[dict(row, data_origin=data_origin) for row in rows] for kind,rows in data.items()}
     with factory.begin() as db:
         created = bootstrap_tenant(db, organization_id=organization_id, name='ARTIFICIAL ' + ('REAL TEST' if args.real_test else 'SYNTHETIC') + ' stock browser fixture',
