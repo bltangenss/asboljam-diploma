@@ -20,6 +20,11 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def css_sha(path: Path) -> str:
+    """Hash CSS as Git stores text, regardless of CRLF in the checkout."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def write(relative: str, value: dict) -> None:
     path = ROOT / relative
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,8 +269,8 @@ def design_tokens() -> dict:
     return {
         "schema_version": "1.0",
         "provenance": {"status": "extracted_from_implemented_css_not_supplied_original",
-                       "source": "apps/web/src/style.css", "sha256": sha(path),
-                       "additional_styles": [{"source": str(p.relative_to(ROOT)).replace('\\', '/'), "sha256": sha(p)} for p in sorted((ROOT / "apps/web/src").glob('*.css')) if p != path],
+                       "source": "apps/web/src/style.css", "sha256": css_sha(path),
+                       "additional_styles": [{"source": str(p.relative_to(ROOT)).replace('\\', '/'), "sha256": css_sha(p)} for p in sorted((ROOT / "apps/web/src").glob('*.css')) if p != path],
                        "generator": "scripts/generate_contracts.py",
                        "notice": "Handoff snapshot of actual CSS. Original token JSON was not supplied; this is not a claim of completed accessibility certification."},
         "color": {
