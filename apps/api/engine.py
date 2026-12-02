@@ -276,18 +276,17 @@ def _features(past: np.ndarray, target: date, category: int) -> list[float]:
             float(np.std(past[-7:])), float(np.std(past[-28:]))]
 
 
+def _fit_hgb(x: np.ndarray, y: np.ndarray, quantile: float | None):
+    return HistGradientBoostingRegressor(
+        loss="squared_error" if quantile is None else "quantile",
+        quantile=quantile, learning_rate=0.08, max_iter=70,
+        max_leaf_nodes=15, min_samples_leaf=15,
+        categorical_features=[0, 1, 2], early_stopping=False, random_state=SEED,
+    ).fit(x, y)
+
+
 def _fit_boosting(x: np.ndarray, y: np.ndarray, *, point_only: bool = False) -> list:
-    models = []
-    for quantile in ((None,) if point_only else (None, 0.1, 0.5, 0.9)):
-        estimator = HistGradientBoostingRegressor(
-            loss="squared_error" if quantile is None else "quantile",
-            quantile=quantile, learning_rate=0.08, max_iter=70,
-            max_leaf_nodes=15, min_samples_leaf=15,
-            categorical_features=[0, 1, 2], early_stopping=False, random_state=SEED,
-        )
-        estimator.fit(x, y)
-        models.append(estimator)
-    return models
+    return [_fit_hgb(x, y, quantile) for quantile in ((None,) if point_only else (None, 0.1, 0.5, 0.9))]
 
 
 def _boost_predictions(models: list, x: np.ndarray) -> tuple:

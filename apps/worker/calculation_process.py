@@ -58,9 +58,15 @@ def calculate_snapshot(payload, snapshot, kind, *, forecast_fn=None, procurement
     context = snapshot.get('execution_context')
     context_argument = {'execution_context': context} if context is not None else {}
     if kind == 'forecast':
+        calibrated = payload.get('calibrate_upper', False)
+        if type(calibrated) is not bool or calibrated and payload['model'] != 'hist_gradient_boosting':
+            raise ValueError('The optional preparation guide requires a history-only HGB forecast.')
         factor_argument = {'factors': snapshot['day_factors']} if 'day_factors' in snapshot else {}
         result = forecast_fn(snapshot['sales'], payload['branch_id'], payload['origin'], payload['model'],
                              **context_argument, **factor_argument)
+        if calibrated:
+            from apps.api.prep_upper import guide
+            result['metadata']['prep_upper'] = guide(snapshot['sales'], payload['branch_id'], payload['origin'])
         names = {r['meal_id']: r['meal_name'] for r in snapshot.get('meals', [])}
         for item in result['predictions']:
             item['meal_name'] = names.get(str(item['meal_id']), str(item['meal_id']))

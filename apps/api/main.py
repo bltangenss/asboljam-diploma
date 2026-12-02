@@ -93,6 +93,7 @@ class ForecastInput(StrictModel):
     origin: date | None = None
     expected_finalization_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,64}$')
     model: Literal['seasonal_naive_7','rolling_mean_28','hist_gradient_boosting','hist_gradient_boosting_factors','auto_history'] = 'seasonal_naive_7'
+    calibrate_upper: bool = Field(default=False, strict=True)
 class ProcurementInput(StrictModel):
     branch_id: str
     forecast_id: str
@@ -561,6 +562,8 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     @app.post('/api/v1/forecasts',status_code=202,response_model=QueuedResponse)
     def create_forecast(data:ForecastInput,request:Request,user=Depends(current),db=Depends(get_db)):
         roles(user,'admin','manager');branch_access(db,user,data.branch_id)
+        if data.calibrate_upper and data.model != 'hist_gradient_boosting':
+            fail('PREP_UPPER_MODEL_REQUIRED','Верхний ориентир доступен для HGB по истории продаж.',422)
         context=execution_context(db,user.organization_id,data.branch_id,data.origin.isoformat() if data.origin else None,
             expected_finalization_id=data.expected_finalization_id)
         origin=context['origin']

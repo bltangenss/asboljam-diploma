@@ -5,3 +5,8 @@
 .meal-reliability-main dd{margin:.2rem 0 0;font-size:1.25rem;font-weight:650;font-variant-numeric:tabular-nums}
 .meal-reliability p{margin:.45rem 0;line-height:1.5}
 .meal-reliability summary{padding:.35rem 0;cursor:pointer}
+.reserve-choice{margin-top:.75rem;padding-top:.7rem;border-top:1px solid var(--border);max-width:36rem}
+.forecast-method-sheet>label{display:grid;gap:.4rem}
+.planning-options .reserve-choice label{display:flex;align-items:flex-start;gap:.5rem}
+.planning-options .reserve-choice input[type=checkbox]{width:1rem;height:1rem;flex:0 0 auto;margin-top:.15rem}
+.reserve-choice small{display:block;margin-top:.4rem}

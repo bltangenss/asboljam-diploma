@@ -7293,6 +7293,11 @@
             ],
             "title": "Model",
             "default": "seasonal_naive_7"
+          },
+          "calibrate_upper": {
+            "type": "boolean",
+            "title": "Calibrate Upper",
+            "default": false
           }
         },
         "additionalProperties": false,

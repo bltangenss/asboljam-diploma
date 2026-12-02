@@ -175,7 +175,7 @@ details>.sheet{position:fixed;top:0;right:0;bottom:0;z-index:50;width:min(860px,
 .planning-composer .planning-options>summary .planning-eyebrow{font-size:10px;letter-spacing:.06em;color:var(--muted)}
 .planning-composer .planning-options>summary strong{font-size:14px;font-weight:600;line-height:1.2;color:var(--ink)}
 .planning-composer .planning-options[open]>summary{border-style:solid;border-color:var(--ink);color:var(--ink)}
-.planning-composer .planning-options>label{position:absolute;top:calc(100% + 6px);left:0;z-index:12;width:min(340px,80vw);margin:0;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 16px 40px #14141724}
+.planning-composer .planning-options>.forecast-method-sheet{position:absolute;top:calc(100% + 6px);left:0;z-index:12;width:min(340px,80vw);margin:0;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 16px 40px #14141724}
 .planning-composer .planning-form-actions{margin:0;align-self:flex-end;gap:14px}
 .planning-composer .planning-help{margin-top:12px;max-width:none}
 .planning-composer .planning-blocker,.planning-composer .alert{margin-top:12px}
@@ -185,7 +185,7 @@ details>.sheet{position:fixed;top:0;right:0;bottom:0;z-index:50;width:min(860px,
   .composer-arrow{display:none}
   .planning-composer .planning-preview{align-self:stretch}
   .planning-composer .planning-options{align-self:stretch}
-  .planning-composer .planning-options>label{position:static;width:auto;margin-top:8px;box-shadow:none}
+  .planning-composer .planning-options>.forecast-method-sheet{position:static;width:auto;margin-top:8px;box-shadow:none}
   .planning-composer .planning-form-actions{margin:0}
 }
 
