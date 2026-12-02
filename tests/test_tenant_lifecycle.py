@@ -92,7 +92,8 @@ class TenantLifecycleTests(unittest.TestCase):
         settings = client.get('/api/v1/settings').json()
         self.assertEqual(settings['organization'], dict(id='A', name='Fixture A', timezone='Asia/Qyzylorda',
             currency='KZT', status='active', data_policy='synthetic_only', provenance='operator_bootstrap'))
-        self.assertEqual(settings['onboarding'], {'branch_count': 0, 'can_import_branches': True, 'data_policy': 'synthetic_only'})
+        self.assertEqual(settings['onboarding'], {'branch_count': 0, 'can_import_branches': True, 'data_policy': 'synthetic_only',
+                                                  'can_load_demo': False, 'needs_menu': False})
         self.assertEqual(settings['user']['branch_ids'], [])
         self.assertEqual(client.get('/api/v1/branches').json()['total'], 0)
         self.branch(client)
@@ -105,7 +106,8 @@ class TenantLifecycleTests(unittest.TestCase):
     def test_unconfigured_can_manage_identity_but_all_operational_routes_are_denied(self):
         client = self.login('U')
         settings = client.get('/api/v1/settings').json()
-        self.assertEqual(settings['onboarding'], {'branch_count': 0, 'can_import_branches': False, 'data_policy': 'unconfigured'})
+        self.assertEqual(settings['onboarding'], {'branch_count': 0, 'can_import_branches': False, 'data_policy': 'unconfigured',
+                                                  'can_load_demo': False, 'needs_menu': False})
         self.assertIsNone(settings['data_origin'])
         self.assertIsNone(settings['scenario_date'])
         for path in ('users', 'audit', 'imports/template/branches', 'session/me'):

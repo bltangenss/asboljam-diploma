@@ -11,7 +11,7 @@ import io
 
 from fastapi import Depends
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .cities import city as find_city
@@ -75,6 +75,12 @@ def csv_text(kind, rows):
     return output.getvalue()
 
 
+def cabinet_has_data(db, organization_id):
+    """A branch alone is enough to open a cabinet and does not prevent a demo."""
+    return db.scalar(select(Record.id).where(
+        Record.organization_id == organization_id, Record.kind != 'branches').limit(1)) is not None
+
+
 def load_demo_data(db, organization_id, branch_id):
     """Validate and insert the demo into an empty cabinet; the caller commits."""
     try:
@@ -89,7 +95,7 @@ def load_demo_data(db, organization_id, branch_id):
     place = find_city(profile.city_code) if profile else None
     if place is None:
         raise DemoDataError('BRANCH_CITY_REQUIRED', 'Алдымен бөлімшенің қаласын таңдаңыз.', 422)
-    if db.scalar(select(func.count()).select_from(Record).where(Record.organization_id == organization_id, Record.kind != 'branches')):
+    if cabinet_has_data(db, organization_id):
         raise DemoDataError('DEMO_DATA_NOT_EMPTY', 'Кабинетте деректер бар: демо тек бос кабинетке жүктеледі.', 409)
     try:
         rows = demo_rows(branch_id, place['code'], profile.establishment_type)

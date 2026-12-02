@@ -53,7 +53,15 @@ export default function Imports(c:Context) {
  const canImport=c.dataContext?.operations_enabled===true&&['admin','manager','warehouse'].includes(user?.role||'');
  const types=user?.role==='admin'?['daily_sales','inventory_lots','branches','meals','ingredients','recipes','suppliers','supplier_offers','calendar','day_factors']
   :user?.role==='warehouse'?['inventory_lots']:['manager','analyst'].includes(user?.role||'')?correctionKinds:[];
- const [kind,setKind]=useState(()=>{const requested=new URLSearchParams(c.route.split('?')[1]||'').get('kind');return requested&&types.includes(requested)?requested:user?.role==='admin'&&!branch?'branches':user?.role==='warehouse'?'inventory_lots':'daily_sales'});
+ const [kind,setKind]=useState(()=>{
+  const requested=new URLSearchParams(c.route.split('?')[1]||'').get('kind');
+  if(requested&&types.includes(requested))return requested;
+  if(user?.role==='admin'){
+   if(!branch)return 'branches';
+   if(c.workspace?.onboarding.needs_menu)return 'meals';
+  }
+  return user?.role==='warehouse'?'inventory_lots':'daily_sales';
+ });
  const [mode,setMode]=useState<'append'|'correction'>(()=>new URLSearchParams(c.route.split('?')[1]||'').get('mode')==='correction'&&correctionKinds.includes(kind)?'correction':'append'),[reason,setReason]=useState(''),[correctsBatch,setCorrectsBatch]=useState('');
  const [sourceId,setSourceId]=useState('manual_csv'),[mappingVersion,setMappingVersion]=useState('canonical-v1'),[declaredHash,setDeclaredHash]=useState('');
  const [filename,setFilename]=useState(''),[fileSize,setFileSize]=useState<number|null>(null),[dragging,setDragging]=useState(false),[text,setText]=useState(''),[preview,setPreview]=useState<ImportBatchView|null>(null);

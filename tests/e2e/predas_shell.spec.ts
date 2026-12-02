@@ -21,7 +21,7 @@ async function install(page:Page,{empty=false}:{empty?:boolean}={}){
   }
   let json:any={items:[],total:0,next_cursor:null};
   if(path==='/session/me')json={user,csrf_token:'synthetic-csrf'};
-  if(path==='/settings')json={organization:{id:'org-new',name:'Алматы кофе',timezone:'Asia/Almaty',currency:'KZT',status:'active',data_policy:'synthetic_only',provenance:'self_registration'},onboarding:{branch_count:1,data_policy:'synthetic_only'},data_context:url.searchParams.has('branch_id')?context():{...context(),branch_id:null}};
+  if(path==='/settings')json={organization:{id:'org-new',name:'Алматы кофе',timezone:'Asia/Almaty',currency:'KZT',status:'active',data_policy:'synthetic_only',provenance:'self_registration'},onboarding:{branch_count:1,data_policy:'synthetic_only',can_load_demo:!state.loaded,needs_menu:!state.loaded},data_context:url.searchParams.has('branch_id')?context():{...context(),branch_id:null}};
   if(path==='/branches')json={items:[{branch_id:'1',branch_name:'Алматы кофе'}],total:1};
   if(path==='/branch-profiles')json={items:[{branch_id:'1',city_code:'almaty',city:almaty,establishment_type:'cafe'}]};
   if(path==='/cities')json={items:[almaty],establishment_types:types};

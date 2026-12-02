@@ -23,7 +23,7 @@ from .accounts import CredentialError, change_password, lock_user, revoke_user_a
 from .config import load_settings
 from .db import AuthSession, Audit, Forecast, Idempotency, ImportBatch, Job, LoginAttempt, Organization, Plan, ProductionPlan, Record, RefreshToken, User, make_engine, migrate, sessions
 from .places_api import register_place_routes
-from .demo_data import register_demo_routes
+from .demo_data import cabinet_has_data, register_demo_routes
 from .day_close import register_day_close_routes
 from .day_close_transfer import register_day_close_transfer_routes
 from .kitchen_losses import register_kitchen_loss_routes
@@ -148,6 +148,8 @@ class OrganizationView(BaseModel):
 class OnboardingView(BaseModel):
     branch_count: int
     can_import_branches: bool
+    can_load_demo: bool
+    needs_menu: bool
     data_policy: Literal['synthetic_only','real_only','unconfigured']
 class SettingsResponse(BaseModel):
     organization: OrganizationView
@@ -817,11 +819,16 @@ def create_app(database_url=None):
         if branch_id: branch_access(db,user,branch_id)
         branch_count=db.scalar(select(func.count()).select_from(Record).where(
             Record.organization_id==organization.id,Record.kind=='branches'))
+        setup_admin=user.role=='admin' and bool(user.branch_ids) and branch_count>0 and organization.data_policy in {'synthetic_only','real_only'}
+        can_load_demo=setup_admin and organization.data_policy=='synthetic_only' and not cabinet_has_data(db,organization.id)
+        needs_menu=setup_admin and (can_load_demo or db.scalar(select(Record.id).where(
+            Record.organization_id==organization.id,Record.kind=='meals').limit(1)) is None)
         origin_metadata=metadata(db,user.organization_id)
         return {**origin_metadata,'organization':organization_json(organization),
             'data_context':workspace_context(db,organization.id,branch_id),
             'timezone':organization.timezone,'currency':organization.currency,
             'onboarding':{'branch_count':branch_count,'can_import_branches':user.role=='admin' and organization.data_policy in {'synthetic_only','real_only'},
+                          'can_load_demo':can_load_demo,'needs_menu':needs_menu,
                           'data_policy':organization.data_policy},
             'language':'kk-KZ','read_only':True,'user':user_json(user),'forecast_horizon_days':1}
     @app.get('/api/v1/users')

@@ -6985,6 +6985,14 @@
             "type": "boolean",
             "title": "Can Import Branches"
           },
+          "can_load_demo": {
+            "type": "boolean",
+            "title": "Can Load Demo"
+          },
+          "needs_menu": {
+            "type": "boolean",
+            "title": "Needs Menu"
+          },
           "data_policy": {
             "type": "string",
             "enum": [
@@ -6999,6 +7007,8 @@
         "required": [
           "branch_count",
           "can_import_branches",
+          "can_load_demo",
+          "needs_menu",
           "data_policy"
         ],
         "title": "OnboardingView"
