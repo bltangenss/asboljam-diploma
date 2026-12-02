@@ -49,6 +49,7 @@ from .meal_reservations import register_reservation_routes
 from .menu_launch import register_menu_launch_routes
 from .workday_price_rises import register_workday_price_rises
 from .stock_dependencies import prepare_procurement_stock
+from .supplier_order import SupplierOrderError, supplier_order_csv
 from .production import public_document, register_production_routes, require_fresh, validate_production_binding
 from .tenants import organization_active, organization_json
 from .data_policy import (DataPolicyError, ensure_rows, execution_context, metadata,
@@ -800,6 +801,22 @@ def create_app(database_url=None):
         rows += [{**common,'row_type':'requirement',**r} for r in plan.result.get('requirements',[])]
         rows += [{**common,'row_type':'purchase',**r} for r in plan.result.get('lines',[])]
         return Response(safe_csv(rows),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':f'attachment; filename="plan-{plan.id}.csv"'})
+    @app.get('/api/v1/plans/{plan_id}/supplier-order', response_class=Response,
+             responses={200: {'content': {'text/csv': {}}}})
+    def export_supplier_order(plan_id: str, supplier_id: str = Query(pattern=r'^[A-Za-z0-9_-]{1,64}$'),
+                              version: int = Query(ge=1), language: Literal['kk', 'ru'] = 'kk',
+                              user=Depends(current), db=Depends(get_db)):
+        roles(user, 'admin', 'manager', 'analyst')
+        plan = scoped(db, Plan, user, plan_id)
+        try:
+            sheet = supplier_order_csv(plan, supplier_id, version, language, result_metadata(plan.result))
+        except SupplierOrderError as exc:
+            fail(exc.code, {'SUPPLIER_ORDER_NOT_APPROVED': 'Алдымен жоспарды бекітіңіз.',
+                            'STALE_VERSION': 'Жоспардың нұсқасы өзгерді.',
+                            'SUPPLIER_ORDER_EMPTY': 'Осы жеткізушіге арналған тауар жоқ.',
+                            'SUPPLIER_ORDER_INCOMPLETE': 'Сақталған өтінім деректері толық емес.'}[exc.code], exc.status)
+        return Response(sheet, media_type='text/csv; charset=utf-8', headers={
+            'Content-Disposition': f'attachment; filename="order-{supplier_id}-v{version}.csv"'})
     @app.get('/api/v1/audit')
     def audit_list(branch_id:str|None=None,limit:int=Query(50,ge=1,le=200),cursor:int=Query(0,ge=0),user=Depends(current),db=Depends(get_db)):
         roles(user,'admin','manager','analyst')

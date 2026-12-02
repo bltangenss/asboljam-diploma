@@ -69,6 +69,46 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(c.post('/api/v1/forecasts',json={'branch_id':'1'},headers={'X-CSRF-Token':'wrong'}).status_code,403)
         self.assertEqual(c.post('/api/v1/forecasts',json={'branch_id':'1'},headers={'Origin':'https://evil.example'}).status_code,403)
         self.assertEqual(c.get('/api/v1/sales?limit=201').status_code,422)
+
+    def test_supplier_order_only_after_approval_and_only_for_selected_recipient(self):
+        plan_id = self.ready_plan()
+        with self.factory.begin() as db:
+            plan = db.get(Plan, plan_id)
+            def line(supplier, item, unit, pack, count, quantity, unit_price, amount):
+                return dict(supplier_id=supplier, supplier_name='Vendor '+supplier, ingredient_id=item,
+                            unit=unit, pack_qty=pack, packs=count, purchased_qty=quantity,
+                            unit_cost_kzt=unit_price, line_cost_kzt=amount)
+            plan.result = {**plan.result, 'data_origin':'SYNTHETIC', 'budget':'909999',
+                'lines':[line('007', '011', 'kg', '0.75', 3, '2.25', '537.21', '1208.7225'),
+                         line('008', '013', 'kg', '6', 1, '6', '700', '4200'),
+                         line('007', '012', 'L', '2', 1, '2', '0', '0')],
+                'requirements':[{'ingredient_id':'011','ingredient_name':'=Test name'},
+                                {'ingredient_id':'012','ingredient_name':'Сүт, пастерленген'},
+                                {'ingredient_id':'013','ingredient_name':'Private item from other order'}]}
+        url = '/api/v1/plans/'+plan_id+'/supplier-order'
+        params = dict(supplier_id='007', version=2, language='ru')
+        client = self.client_for('manager@test.local')
+        self.assertEqual(client.get(url,params=params).json()['detail']['code'],'SUPPLIER_ORDER_NOT_APPROVED')
+        decision = client.post('/api/v1/plans/'+plan_id+'/approve',headers={'Idempotency-Key':'supplier-'+plan_id},
+                               json=dict(expected_version=1, reason='Reviewed for supplier', acknowledge_shortage=True))
+        self.assertEqual(decision.status_code,200,decision.text)
+        response = client.get(url,params=params)
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertIn('no-store',response.headers['cache-control'])
+        self.assertEqual(response.content[:3],b'\xef\xbb\xbf')
+        records = list(csv.DictReader(io.StringIO(response.content.decode('utf-8-sig'))))
+        self.assertEqual([(r['Код товара'],r['Единица'],r['Сумма, ₸']) for r in records],
+                         [('011','kg','1208.7225'),('012','L','0'),('','','1208.7225')])
+        self.assertEqual(records[0]['Товар'],"'=Test name")
+        self.assertEqual(records[1]['Товар'],'Сүт, пастерленген')
+        self.assertTrue(all(r['Код поставщика']=='007' and 'SYNTHETIC / DEMO' in r['Режим данных'] for r in records))
+        self.assertTrue(all(v not in response.text for v in ('909999','Vendor 008','Private item from other order','shortage','actor_id')))
+        self.assertEqual(client.get(url,params=params|dict(version=1)).status_code,409)
+        self.assertEqual(client.get(url,params=params|dict(supplier_id='009')).status_code,404)
+        self.assertEqual(self.client_for('foreign@test.local').get(url,params=params).status_code,404)
+        self.assertEqual(self.client_for('warehouse@test.local').get(url,params=params).status_code,403)
+        self.assertIn('Барлығы',self.client_for('analyst@test.local').get(url,params=params|dict(language='kk')).text)
+        self.assertEqual(client.get(url,params=params).content,response.content)
     def test_branch_and_organization_isolation(self):
         c=self.client_for('manager@test.local')
         self.assertEqual(c.get('/api/v1/branches').json()['total'],1)

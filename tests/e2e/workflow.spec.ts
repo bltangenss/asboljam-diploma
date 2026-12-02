@@ -70,6 +70,7 @@ test('login → CSV validation/commit → sales → forecast → procurement →
  const planResponse=await page.request.get('/api/v1/plans/'+new URL(page.url()).pathname.split('/').pop());expect(planResponse.status()).toBe(200);
  const calculatedPlan=await planResponse.json(),result=page.locator('.procurement-result');
  expect(calculatedPlan.lines.length).toBeGreaterThan(0);
+ await expect(result.getByRole('button',{name:/^Өтінімді жүктеу/})).toHaveCount(0);
  await expect(result.getByRole('heading',{name:'Не сатып алу керек',exact:true})).toBeVisible();
  await expect(result.locator('.supplier-order-group')).toHaveCount(new Set(calculatedPlan.lines.map((line:{supplier_id:string})=>line.supplier_id)).size);
  await expect(result.locator('.supplier-order-group tbody tr')).toHaveCount(calculatedPlan.lines.length);
@@ -82,6 +83,19 @@ test('login → CSV validation/commit → sales → forecast → procurement →
  await evidence.locator(':scope>summary').click();
  await expect(result.locator('.supplier-order-group tbody tr')).toHaveCount(calculatedPlan.lines.length);
  await page.getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByLabel('Шешімнің себебі').fill('E2E: reviewed synthetic daily plan');const ack=page.getByLabel('Тапшылықты қарап, растаймын');if(await ack.count())await ack.check();await page.getByRole('dialog').getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();await expect(page.locator('.context-line').getByText('Бекітілді',{exact:true})).toBeVisible();
+ const supplierGroup=result.locator('.supplier-order-group').first();
+ const orderPromise=page.waitForEvent('download');
+ await supplierGroup.getByRole('button',{name:/^Өтінімді жүктеу/}).click();
+ const order=await orderPromise;
+ expect(order.suggestedFilename()).toContain(calculatedPlan.lines[0].supplier_id+'-v2.csv');
+ const orderPath=artifactDirectory+'/approved-supplier.csv';
+ await order.saveAs(orderPath);
+ const sheet=fs.readFileSync(orderPath,'utf8');
+ expect(sheet).toContain('SYNTHETIC / DEMO');
+ expect(sheet).toContain('Барлығы');
+ const recipients=calculatedPlan.lines.filter((line:{supplier_id:string})=>line.supplier_id===calculatedPlan.lines[0].supplier_id);
+ expect(sheet.trim().split(/\r?\n/)).toHaveLength(recipients.length+2);
+ expect(sheet).not.toContain('shortage_count');
  const downloadPromise=page.waitForEvent('download');await page.getByRole('link',{name:'CSV жүктеу'}).click();const download=await downloadPromise;expect(download.suggestedFilename()).toMatch(/\.csv$/);await download.saveAs(artifactDirectory+'/approved-plan.csv');
  await page.screenshot({path:artifactDirectory+'/procurement-desktop.png',fullPage:true,animations:'disabled'});await page.locator('.app-header').getByRole('button',{name:'Бүгін',exact:true}).click();await expect(page.locator('.metric-value').first()).not.toHaveText('—');await page.screenshot({path:artifactDirectory+'/dashboard-desktop.png',fullPage:true,animations:'disabled'});
  await page.setViewportSize({width:390,height:844});await checkMobileDrawer(page,390);await page.screenshot({path:artifactDirectory+'/dashboard-mobile.png',fullPage:true,animations:'disabled'});
