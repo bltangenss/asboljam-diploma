@@ -26,7 +26,11 @@ async function install(page:Page,language='kk',kind='forecast') {
    if(state.fail)return route.abort('failed');
    return route.fulfill({json:{id:'job-status-fixture',run_id:'job-status-fixture',kind,...state}});
   }
-  if(path==='/forecasts'&&kind==='procurement')return route.fulfill({json:{items:[{id:'input-forecast',model:'seasonal_naive_7',target_date:'2026-01-01'}],total:1}});
+  if(kind==='procurement'){
+   const input={id:'input-forecast',branch_id:'1',model:'seasonal_naive_7',target_date:'2026-01-01',predictions:[{meal_id:'soup',forecast:12,p10:null,p50:null,p90:null}]};
+   if(path==='/forecasts')return route.fulfill({json:{items:[input],total:1}});
+   if(path==='/forecasts/'+input.id)return route.fulfill({json:input});
+  }
   if(path==='/forecasts/saved-result')return route.fulfill({json:{id:'saved-result',branch_id:'1',model:'seasonal_naive_7',target_date:'2026-01-01',predictions:[],data_origin:'SYNTHETIC'}});
   return route.fulfill({json:{items:[],total:0,next_cursor:null}});
  });
