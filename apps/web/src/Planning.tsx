@@ -1,6 +1,7 @@
 import InputProvenance from './InputProvenance';
 import SupplierOrderDownload from './SupplierOrderDownload';
 import ProcurementBudgetRecovery from './ProcurementBudgetRecovery';
+import ProcurementMenuCapacity from './ProcurementMenuCapacity';
 import ForecastExplanation from './ForecastExplanation';
 import AutoModelEvidence from './AutoModelEvidence';
 import ProductionPlanning,{ProductionBasisSelector,ProductionEvidence,productionQuery,useProductionPlan} from './ProductionPlanning';
@@ -289,6 +290,7 @@ export function Procurement(c:Context & {id?:string}) {
    <div className={`planning-check ${r.constraints_valid===true?'verified':'unverified'}`}><ShieldCheck size={19}/><span>{r.constraints_valid===true?wording(lang,'Упаковка, бюджет және сыйымдылық шектеулері тексерілді.','Ограничения упаковок, бюджета и вместимости проверены.'):wording(lang,'Шектеулер тексерілгені расталмаған. Нәтижені тексеріңіз.','Проверка ограничений не подтверждена. Проверьте результат.')}</span></div>
    {Number(r.shortage_count)>0&&<section className="shortage-decision" aria-label={wording(lang,'Не жетпейді','Чего не хватит')}><div><AlertTriangle size={23}/><h2>{wording(lang,'Не жетпейді','Чего не хватит')} · {r.shortage_count}</h2></div><p>{wording(lang,'Бұл қажеттілікті жоспар толық жаппайды. Есептеудің «оптимал» мәртебесі тапшылық жоқ дегенді білдірмейді.','План покрывает эту потребность не полностью. Оптимальный статус решателя не означает отсутствия дефицита.')}</p><ul>{shortages.map(row=><li key={row.ingredient_id}><strong>{ing(row)}</strong><span>{fmt(row.shortage_qty,3)} {row.unit}</span></li>)}</ul>
     {id&&d.id===id&&d.branch_id===branch&&r.budget_recovery&&<ProcurementBudgetRecovery context={c} plan={{...r,...d}} report={r.budget_recovery} requirements={requirements} canPlan={canPlan}/>}
+    {id&&d.id===id&&d.branch_id===branch&&r.demand_basis==='production_plan'&&r.production_plan_evidence?.id&&<ProcurementMenuCapacity key={JSON.stringify([c.user.id,branch,id,d.version])} context={c} plan={{...r,...d}}/>}
    </section>}
    {d.status==='approved'&&<DecisionReceipt key={`${d.id}:${d.branch_id}:${d.version}`} plan={d} context={c}/>}
    <section className="panel procurement-result"><div className="panel-heading"><div><h2>{wording(lang,'Не сатып алу керек','Что купить')}</h2><p>{wording(lang,'Жеткізушілер бойынша. Упаковка саны, мөлшері және құны.','По поставщикам. Количество упаковок, фасовка и стоимость.')}</p></div></div>{supplierGroups.length?supplierGroups.map(group=><div className="supplier-order-group" key={group.key}><h3>{supplierName(group.rows[0])}<span>{group.rows.length} {wording(lang,'жол','поз.')}</span></h3><Table t={t} rows={group.rows} columns={[{key:'ingredient_id',label:t('ingredient'),render:ing},{key:'packs',label:t('packs'),numeric:true,render:row=>fmt(row.packs)},{key:'pack_qty',label:t('pack'),numeric:true,render:row=>`${fmt(row.pack_qty,3)} ${row.unit??'—'}`},{key:'purchased_qty',label:t('quantity'),numeric:true,render:row=>`${fmt(row.purchased_qty,3)} ${row.unit??'—'}`},{key:'line_cost_kzt',label:t('lineCost'),numeric:true,render:row=>money(row.line_cost_kzt)}]}/>

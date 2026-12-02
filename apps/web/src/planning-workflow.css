@@ -53,3 +53,7 @@
 }
 .shortage-decision .budget-recovery ul { grid-template-columns: 1fr; }
 .shortage-decision .budget-recovery li { display: block; }
+.procurement-menu-capacity { margin-top: 18px; padding-top: 16px; border-top: 1px solid #dfbd7c; }
+.procurement-menu-capacity summary { cursor: pointer; font-weight: 600; line-height: 1.5; }
+.procurement-menu-capacity p { max-width: 78ch; line-height: 1.55; }
+.procurement-menu-capacity td, .procurement-menu-capacity th { padding: 8px; }

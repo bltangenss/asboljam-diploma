@@ -2857,6 +2857,56 @@
         }
       }
     },
+    "/api/v1/plans/{plan_id}/kitchen-capacity": {
+      "get": {
+        "summary": "Kitchen Capacity",
+        "operationId": "kitchen_capacity_api_v1_plans__plan_id__kitchen_capacity_get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacityReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/day-close/transfer/preview": {
       "post": {
         "summary": "Preview",
@@ -7030,6 +7080,195 @@
         ],
         "title": "CancelInput"
       },
+      "CapacityReport": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "plan_version": {
+            "type": "integer",
+            "title": "Plan Version"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "production_plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Plan Id"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "data_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage Mode"
+          },
+          "method": {
+            "type": "string",
+            "const": "reserved_maxmin_portions_v1",
+            "title": "Method"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "minima_infeasible",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "manual_plan_required",
+                  "evidence_mismatch",
+                  "snapshot_unavailable",
+                  "calculation_limit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "bookings_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_recorded",
+                  "frozen"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookings Basis"
+          },
+          "requested_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Total"
+          },
+          "allocated_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocated Total"
+          },
+          "total_optimal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Optimal"
+          },
+          "minimum_share": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverageFraction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MealCapacity"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/IngredientCapacity"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "plan_version",
+          "branch_id",
+          "forecast_id",
+          "production_plan_id",
+          "target_date",
+          "data_origin",
+          "usage_mode",
+          "method",
+          "status",
+          "reason",
+          "bookings_basis",
+          "requested_total",
+          "allocated_total",
+          "total_optimal",
+          "minimum_share",
+          "rows",
+          "ingredients"
+        ],
+        "title": "CapacityReport"
+      },
       "CashReportInput": {
         "properties": {
           "branch_id": {
@@ -7991,6 +8230,24 @@
         ],
         "title": "CountMovement"
       },
+      "CoverageFraction": {
+        "properties": {
+          "numerator": {
+            "type": "integer",
+            "title": "Numerator"
+          },
+          "denominator": {
+            "type": "integer",
+            "title": "Denominator"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numerator",
+          "denominator"
+        ],
+        "title": "CoverageFraction"
+      },
       "DemoDataInput": {
         "properties": {
           "branch_id": {
@@ -8257,6 +8514,96 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ImportSource"
+      },
+      "IngredientCapacity": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit"
+          },
+          "usable_stock": {
+            "type": "string",
+            "title": "Usable Stock"
+          },
+          "planned_delivery": {
+            "type": "string",
+            "title": "Planned Delivery"
+          },
+          "available_qty": {
+            "type": "string",
+            "title": "Available Qty"
+          },
+          "minimum_required_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Required Qty"
+          },
+          "minimum_short_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Short Qty"
+          },
+          "used_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used Qty"
+          },
+          "remaining_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Qty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "usable_stock",
+          "planned_delivery",
+          "available_qty",
+          "minimum_required_qty",
+          "minimum_short_qty",
+          "used_qty",
+          "remaining_qty"
+        ],
+        "title": "IngredientCapacity"
       },
       "InspectInput": {
         "properties": {
@@ -8794,6 +9141,65 @@
           "password"
         ],
         "title": "Login"
+      },
+      "MealCapacity": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "type": "string",
+            "title": "Meal Name"
+          },
+          "requested_portions": {
+            "type": "integer",
+            "title": "Requested Portions"
+          },
+          "confirmed_minimum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Minimum"
+          },
+          "allocated_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocated Portions"
+          },
+          "reduction_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reduction Portions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "meal_name",
+          "requested_portions",
+          "confirmed_minimum",
+          "allocated_portions",
+          "reduction_portions"
+        ],
+        "title": "MealCapacity"
       },
       "MealCostComparison": {
         "properties": {
