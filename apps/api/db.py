@@ -464,6 +464,32 @@ class Audit(Base):
     entity_id: Mapped[str] = mapped_column(String(64))
     details: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[str] = mapped_column(String(64), default=now)
+class MealReservation(Base):
+    __tablename__ = 'meal_reservations'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(64))
+    branch_id: Mapped[str] = mapped_column(String(64))
+    service_date: Mapped[str] = mapped_column(String(10))
+    reference: Mapped[str] = mapped_column(String(120))
+    lines: Mapped[list] = mapped_column(JSON)
+    source_fingerprint: Mapped[str] = mapped_column(String(64))
+    data_origin: Mapped[str] = mapped_column(String(16))
+    usage_mode: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(String(64))
+    cancelled_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    cancelled_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    cancellation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    __table_args__ = (
+        UniqueConstraint('organization_id', 'branch_id', 'service_date', 'reference', name='uq_meal_reservation_reference'),
+        CheckConstraint("(status='confirmed' AND version=1 AND cancelled_at IS NULL AND cancelled_by IS NULL AND cancellation_reason IS NULL) OR "
+                        "(status='cancelled' AND version=2 AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL AND cancellation_reason IS NOT NULL)",
+                        name='ck_meal_reservation_state'),
+    )
+
+
 class Idempotency(Base):
     __tablename__ = 'idempotency_keys'
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

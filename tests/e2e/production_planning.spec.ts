@@ -56,7 +56,7 @@ test.describe('kitchen capacity',()=>{
  function proposal(url:string){
   const args=new URL(url).searchParams,capacity=Number(args.get('capacity'));
   const total=Math.min(10,capacity),first=Math.ceil(total/2);
-  return {branch_id:'1',forecast_id:forecastId,target_date:'2026-01-01',method:'interval_minimax_v1',priority:args.get('priority'),capacity,total_portions:total,unconstrained_total:10,rows:[{meal_id:'meal-a',portions:first,unconstrained_portions:5},{meal_id:'meal-b',portions:total-first,unconstrained_portions:5}]};
+  return {branch_id:'1',forecast_id:forecastId,target_date:'2026-01-01',method:'interval_minimax_v1',priority:args.get('priority'),capacity,confirmed_total:0,reservations_fingerprint:null as string|null,total_portions:total,unconstrained_total:10,rows:[{meal_id:'meal-a',confirmed_minimum:0,portions:first,unconstrained_portions:5},{meal_id:'meal-b',confirmed_minimum:0,portions:total-first,unconstrained_portions:5}]};
  }
  test('preview requires explicit application, edits remain possible and saved basis is visible',async({page})=>{
   const state=await install(page,{intervals:true});await page.route('**/api/v1/production-suggestion?**',route=>route.fulfill({json:proposal(route.request().url())}));await open(page);await describe(page);
@@ -74,6 +74,24 @@ test.describe('kitchen capacity',()=>{
  });
  test('baseline without quantiles explains availability in Kazakh',async({page})=>{
   await install(page,{lang:'kk'});await open(page);await expect(tool(page)).toContainText('p10–p90 аралығы бар болжам қажет');await expect(tool(page).locator('input')).toHaveCount(0);
+ });
+ test('booked minimum is visible, cannot be undercut, and only its fingerprint goes into the command',async({page})=>{
+  const state=await install(page,{intervals:true});await page.route('**/api/v1/production-suggestion?**',route=>{
+   const report=proposal(route.request().url());report.rows[0].confirmed_minimum=2;report.confirmed_total=2;report.reservations_fingerprint='a'.repeat(64);
+   return route.fulfill({json:report});
+  });await open(page);await tool(page).getByLabel('Лимит кухни, порций').fill('7');await tool(page).getByRole('button',{name:'Рассчитать порции'}).click();
+  await expect(tool(page)).toContainText('Из них по заказам: 2');await tool(page).getByRole('button',{name:'Применить в черновике'}).click();await describe(page);
+  const input=area(page).getByRole('spinbutton').first(),save=editor(page).getByRole('button',{name:'Сохранить новый вариант'});await input.fill('1');
+  await expect(save).toBeDisabled();await expect(area(page)).toContainText('Бауырдақ — минимум 2');await input.fill('2');await save.click();await expect(page.getByTestId('production-saved')).toBeVisible();
+  expect(state.mutations[0].body.suggestion_basis).toEqual({capacity:7,priority:'balanced',reservations_fingerprint:'a'.repeat(64)});
+ });
+ test('unfulfillable bookings show required portions or missing item; malformed minimum cannot be applied',async({page})=>{
+  await install(page,{intervals:true});await page.route('**/api/v1/production-suggestion?**',route=>{
+   const report=proposal(route.request().url());if(report.capacity===1)return route.fulfill({status:409,json:{detail:{code:'PRODUCTION_BOOKINGS_OVER_CAPACITY',required_portions:2,capacity:1}}});
+   if(report.capacity===2)return route.fulfill({status:409,json:{detail:{code:'PRODUCTION_BOOKED_MEAL_MISSING'}}});
+   report.confirmed_total=1;report.rows[0].confirmed_minimum=1;return route.fulfill({json:report});
+  });await open(page);const field=tool(page).getByLabel('Лимит кухни, порций'),calculate=tool(page).getByRole('button',{name:'Рассчитать порции'});
+  await field.fill('1');await calculate.click();await expect(tool(page)).toContainText('Заказано порций — 2, лимит кухни — 1');await field.fill('2');await calculate.click();await expect(tool(page)).toContainText('есть блюдо вне прогноза');await field.fill('4');await calculate.click();await expect(tool(page)).toContainText('Не удалось подтвердить предложение');await expect(tool(page).getByRole('button',{name:'Применить в черновике'})).toHaveCount(0);
  });
  test('late capacity reply cannot supply a new limit and mismatched forecast cannot be applied',async({page})=>{
   await install(page,{intervals:true});let release!:()=>void,started!:()=>void;const pending=new Promise<void>(resolve=>release=resolve),ready=new Promise<void>(resolve=>started=resolve);

@@ -34,3 +34,19 @@ class CapacityAllocationTests(unittest.TestCase):
         for bad in (None,-1,True,float('nan'),float('inf'),11):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 suggest_portions([dict(dish('01',1,10),p10=bad)], 25, 'balanced')
+
+    def test_confirmed_meals_are_a_floor_not_extra_forecast_demand(self):
+        dishes = [dish('1',1,4),dish('2',0,3)]
+        for minimum in (0,1,3,5):
+            for priority,(over,under) in WEIGHTS.items():
+                for cap in range(minimum,9):
+                    result = suggest_portions(dishes,cap,priority,{'1':minimum})
+                    x,y=[r['portions'] for r in result['rows']]
+                    def objective(a,b):
+                        return max(over*(a-1), under*(4-a)) + max(over*b, under*(3-b))
+                    exhaustive=min(objective(a,b) for a in range(minimum,cap+1) for b in range(cap-a+1))
+                    self.assertGreaterEqual(x,minimum)
+                    self.assertLessEqual(x+y,cap)
+                    self.assertEqual(objective(x,y), exhaustive)
+        with self.assertRaises(ValueError):
+            suggest_portions(dishes,1,'balanced',{'1':2})

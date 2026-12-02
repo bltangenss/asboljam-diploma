@@ -51,7 +51,7 @@ class ProductionSuggestionApiTests(unittest.TestCase):
                          ('1','2026-01-01',identifier))
         self.assertEqual((suggestion['priority'],suggestion['method'],suggestion['capacity']),
                          ('balanced','interval_minimax_v1',10))
-        self.assertEqual(suggestion['rows'],[{'meal_id':'1','portions':10,'unconstrained_portions':12}])
+        self.assertEqual(suggestion['rows'],[{'meal_id':'1','portions':10,'unconstrained_portions':12,'confirmed_minimum':0}])
         self.assertEqual((suggestion['total_portions'],suggestion['unconstrained_total']),(10,12))
         self.assertEqual(self.preview(client,identifier,capacity=0).json()['total_portions'],0)
         high = self.preview(client,identifier,capacity=100,priority='avoid_shortage').json()
@@ -75,6 +75,40 @@ class ProductionSuggestionApiTests(unittest.TestCase):
         self.assertEqual(self.preview(client,identifier).json()['detail']['code'],'INPUTS_CHANGED')
         self.assertEqual(self.create(client,body).json()['detail']['code'],'INPUTS_CHANGED')
         self.assertEqual(self.counts(),(0,0,0,0))
+
+    def test_confirmed_meals_floor_and_changed_booking_requires_new_preview(self):
+        client = self.client()
+        identifier = self.interval_forecast(client)
+        params = dict(capacity=20,priority='balanced')
+        before = self.preview(client,identifier,**params).json()
+        self.assertIsNone(before['reservations_fingerprint'])
+        created = client.post('/api/v1/meal-reservations',json=dict(branch_id='1',service_date='2026-01-01',
+            reference='Kitchen booking 01',lines=[dict(meal_id='1',portions=15)]),
+            headers={'Idempotency-Key':'reservation-for-kitchen'})
+        self.assertEqual(created.status_code,201,created.text)
+        limited = self.preview(client,identifier,capacity=14)
+        self.assertEqual(limited.json()['detail']['required_portions'],15)
+        response = self.preview(client,identifier,**params).json()
+        self.assertEqual(response['rows'][0]['portions'],15)
+        stale = self.create(client,self.payload(identifier,15,suggestion_basis=params))
+        self.assertEqual(stale.json()['detail']['code'],'PRODUCTION_BOOKINGS_CHANGED')
+        basis = dict(params,reservations_fingerprint=response['reservations_fingerprint'])
+        short = self.create(client,self.payload(identifier,14,suggestion_basis=basis))
+        self.assertEqual(short.json()['detail']['code'],'PRODUCTION_BELOW_BOOKED_MINIMUM')
+        stored = self.create(client,self.payload(identifier,16,suggestion_basis=basis))
+        self.assertEqual(stored.status_code,201,stored.text)
+        self.assertEqual(stored.json()['suggestion_basis']['confirmed_total'],15)
+        url='/api/v1/production-plans/'+stored.json()['id']+'/reservation-check'
+        self.assertEqual(client.get(url).json()['shortages'],[])
+        second=client.post('/api/v1/meal-reservations',json=dict(branch_id='1',service_date='2026-01-01',
+            reference='Second group',lines=[dict(meal_id='1',portions=4)]),
+            headers={'Idempotency-Key':'second-group-arrived'})
+        self.assertEqual(second.status_code,201,second.text)
+        changed=client.get(url).json()
+        self.assertEqual(changed['confirmed_total'],19)
+        self.assertEqual(changed['shortages'][0]['shortfall'],3)
+        self.assertEqual(client.get(url.removesuffix('/reservation-check')).json()['suggestion_basis']['confirmed_total'],15)
+        self.assertEqual(self.client('B').get(url).status_code,404)
 
     def test_manager_override_persists_with_computed_original_and_exact_replay(self):
         client = self.client()

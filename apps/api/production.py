@@ -32,6 +32,7 @@ class SuggestionBasis(BaseModel):
     model_config = ConfigDict(extra='forbid')
     capacity: Annotated[int, Field(strict=True, ge=0, le=MAX_PORTIONS)]
     priority: Priority
+    reservations_fingerprint: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')] | None = None
 
 
 class ProductionInput(BaseModel):
@@ -132,12 +133,26 @@ def validate_portions(portions, predictions):
 
 
 def register_production_routes(app, *, current, get_db, roles, branch_access, scoped):
-    def suggestion(forecast, capacity, priority):
+    def suggestion(db, forecast, capacity, priority, *, expected_basis=None):
+        from .meal_reservations import confirmed_portions
+        target = forecast.result['target_date']
+        booked = confirmed_portions(db, forecast.organization_id, forecast.branch_id, target)
+        fingerprint = digest(booked) if booked else None
+        if expected_basis is not None and expected_basis.reservations_fingerprint != fingerprint:
+            reject('PRODUCTION_BOOKINGS_CHANGED', 'Тапсырыстар өзгерді. Ұсынысты қайта есептеңіз.', 409)
+        if sum(booked.values()) > capacity:
+            raise HTTPException(409, dict(code='PRODUCTION_BOOKINGS_OVER_CAPACITY',
+                message='Расталған тапсырыстар асүй шегінен асты.', required_portions=sum(booked.values()), capacity=capacity))
+        missing = sorted(booked.keys()-{row['meal_id'] for row in forecast.result.get('predictions',[])})
+        if missing:
+            raise HTTPException(409, dict(code='PRODUCTION_BOOKED_MEAL_MISSING',
+                message='Тапсырыс берілген тағам болжамда жоқ.', meal_ids=missing))
         try:
-            result = suggest_portions(forecast.result.get('predictions'), capacity, priority)
+            result = suggest_portions(forecast.result.get('predictions'), capacity, priority, booked)
         except ValueError:
             reject('PRODUCTION_INTERVAL_REQUIRED', 'Әр тағам үшін жарамды p10, p50, p90 болжамы қажет.', 422)
-        return dict(result, forecast_id=forecast.id, branch_id=forecast.branch_id, target_date=forecast.result['target_date'])
+        return dict(result, forecast_id=forecast.id, branch_id=forecast.branch_id, target_date=target,
+                    reservations_fingerprint=fingerprint)
 
     @app.get('/api/v1/production-suggestion')
     def preview_suggestion(branch_id: SourceId, forecast_id: SourceId, priority: Priority,
@@ -150,7 +165,7 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
             reject('BRANCH_MISMATCH', 'Болжам бөлімшесі сәйкес емес.')
         forecast_context(db, user.organization_id, forecast)
         require_fresh(db, user.organization_id, forecast.result.get('input_lineage'))
-        return suggestion(forecast, capacity, priority)
+        return suggestion(db, forecast, capacity, priority)
 
     @app.post('/api/v1/production-plans', status_code=201)
     def save_production(data: ProductionInput, idempotency_key: str | None = Header(None),
@@ -191,7 +206,11 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
             basis = data.suggestion_basis
             if sum(r['portions'] for r in payload['portions']) > basis.capacity:
                 reject('PRODUCTION_CAPACITY_EXCEEDED', 'Порциялар саны асүйдің көрсетілген шегінен асты.')
-            document['suggestion_basis'] = suggestion(forecast, basis.capacity, basis.priority)
+            evidence = suggestion(db, forecast, basis.capacity, basis.priority, expected_basis=basis)
+            minimums = {r['meal_id']:r['confirmed_minimum'] for r in evidence['rows']}
+            if any(r['portions'] < minimums[r['meal_id']] for r in payload['portions']):
+                reject('PRODUCTION_BELOW_BOOKED_MINIMUM', 'Порциялар саны расталған тапсырыстан аз.')
+            document['suggestion_basis'] = evidence
         row = ProductionPlan(id=identifier, organization_id=user.organization_id, branch_id=data.branch_id,
             forecast_id=forecast.id, target_date=forecast.result['target_date'], actor_id=user.id,
             document=document, input_lineage=deepcopy(forecast.result['input_lineage']),
@@ -237,3 +256,21 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
     def production_detail(production_plan_id: str, user=Depends(current), db=Depends(get_db)):
         roles(user, 'admin', 'manager', 'analyst', 'warehouse')
         return production_view(db, scoped(db, ProductionPlan, user, production_plan_id))
+
+    @app.get('/api/v1/production-plans/{production_plan_id}/reservation-check')
+    def reservation_check(production_plan_id: SourceId, user=Depends(current), db=Depends(get_db)):
+        from .meal_reservations import confirmed_portions
+        roles(user, 'admin', 'manager', 'analyst', 'warehouse')
+        plan = scoped(db, ProductionPlan, user, production_plan_id)
+        branch_access(db, user, plan.branch_id)
+        booked = confirmed_portions(db, plan.organization_id, plan.branch_id, plan.target_date)
+        portions = {p['meal_id']:p for p in plan.document['portions']}
+        shortages = []
+        for meal, count in sorted(booked.items()):
+            line = portions.get(meal,{})
+            planned = line.get('portions',0)
+            if count > planned:
+                shortages.append(dict(meal_id=meal, meal_name=line.get('meal_name'), planned=planned,
+                                      confirmed=count, shortfall=count-planned))
+        return dict(production_plan_id=plan.id, branch_id=plan.branch_id, target_date=plan.target_date,
+                    confirmed_total=sum(booked.values()), shortages=shortages)

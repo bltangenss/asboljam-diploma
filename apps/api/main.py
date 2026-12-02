@@ -42,6 +42,7 @@ from .request_logging import RequestLoggingMiddleware
 from .security import password_hash, token_hash, verify_password
 from .stock import StockError
 from .stock_api import register_stock_routes
+from .meal_reservations import register_reservation_routes
 from .stock_dependencies import prepare_procurement_stock
 from .production import public_document, register_production_routes, require_fresh, validate_production_binding
 from .tenants import organization_active, organization_json
@@ -291,6 +292,7 @@ def create_app(database_url=None):
     def audit(db,user,action,entity,branch=None,details=None):
         db.add(Audit(id=uid(),organization_id=user.organization_id,branch_id=branch,actor_id=user.id,action=action,entity_id=entity,details=details or {}))
     register_stock_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
+    register_reservation_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     def scoped(db,model,user,entity_id):
         row = db.get(model,entity_id)
         if not row or row.organization_id != user.organization_id or row.branch_id not in user.branch_ids:

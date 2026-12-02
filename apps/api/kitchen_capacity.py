@@ -14,7 +14,7 @@ def _quantile(value):
     return Fraction(str(value))
 
 
-def suggest_portions(predictions, capacity, priority):
+def suggest_portions(predictions, capacity, priority, confirmed=None):
     """Minimize sum_i max(Co*(q_i-low_i), Cu*(high_i-q_i)) for integer q.
 
     For each dish every increment up to floor(the continuous optimum) earns
@@ -27,6 +27,9 @@ def suggest_portions(predictions, capacity, priority):
     if not isinstance(predictions, list) or not predictions or len(predictions) > 1000:
         raise ValueError('A saved menu with forecast intervals is required.')
     over, under = WEIGHTS[priority]
+    confirmed = {} if confirmed is None else confirmed
+    if any(type(count) is not int or not 0 <= count <= MAX_PORTIONS for count in confirmed.values()):
+        raise ValueError('Invalid number of confirmed portions.')
     floors, gains = {}, {}
     for row in predictions:
         meal = row.get('meal_id')
@@ -42,19 +45,24 @@ def suggest_portions(predictions, capacity, priority):
 
     # If equally valuable slots are scarce, share in proportion to each dish's
     # floor demand. Largest remainders exhaust capacity; meal ID breaks ties.
-    floor_sum = sum(floors.values())
-    if capacity < floor_sum:
-        shares = {meal: divmod(capacity*count, floor_sum) for meal,count in floors.items()}
-        chosen = {meal: share for meal,(share,_) in shares.items()}
+    if confirmed.keys() - floors.keys() or sum(confirmed.values()) > capacity:
+        raise ValueError('The forecast and kitchen capacity cannot cover all confirmed portions.')
+    remaining = capacity - sum(confirmed.values())
+    extra_floor = {meal:max(count-confirmed.get(meal,0),0) for meal,count in floors.items()}
+    floor_sum = sum(extra_floor.values())
+    if remaining < floor_sum:
+        shares = {meal: divmod(remaining*count, floor_sum) for meal,count in extra_floor.items()}
+        chosen = {meal: confirmed.get(meal,0)+share for meal,(share,_) in shares.items()}
         for meal in sorted(shares, key=lambda m: (-shares[m][1],m))[:capacity-sum(chosen.values())]:
             chosen[meal] += 1
     else:
-        chosen = floors.copy()
-        positive = (meal for meal,gain in gains.items() if gain > 0)
-        for meal in sorted(positive, key=lambda m: (-gains[m],m))[:capacity-floor_sum]:
+        chosen = {meal:max(floor,confirmed.get(meal,0)) for meal,floor in floors.items()}
+        positive = (meal for meal,gain in gains.items() if gain > 0 and chosen[meal]==floors[meal])
+        for meal in sorted(positive, key=lambda m: (-gains[m],m))[:remaining-floor_sum]:
             chosen[meal] += 1
-    rows = [dict(meal_id=meal, portions=chosen[meal],
-                 unconstrained_portions=floors[meal] + int(gains[meal] > 0)) for meal in sorted(chosen)]
+    rows = [dict(meal_id=meal, portions=chosen[meal], confirmed_minimum=confirmed.get(meal,0),
+                 unconstrained_portions=max(confirmed.get(meal,0), floors[meal] + int(gains[meal] > 0))) for meal in sorted(chosen)]
     return dict(method='interval_minimax_v1', priority=priority, capacity=capacity,
+                confirmed_total=sum(confirmed.values()),
                 total_portions=sum(chosen.values()), unconstrained_total=sum(row['unconstrained_portions'] for row in rows),
                 rows=rows)
