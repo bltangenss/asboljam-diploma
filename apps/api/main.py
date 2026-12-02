@@ -42,6 +42,7 @@ from .expiry_actions import register_expiry_action_routes
 from .working_plan import register_working_plan_routes
 from .workday_tasks import register_workday_task_routes
 from .forecast_review import register_forecast_review_routes
+from .forecast_debrief import register_forecast_debrief
 from .factors import MIN_COVERAGE as FACTOR_MIN_COVERAGE, catalogue as factor_catalogue_items
 from .importing import OPERATIONAL_KINDS, SCHEMAS, insert_rows, parse_csv, rows_for, safe_csv, validate_rows
 from .import_service import ImportProblem, batch_view, commit_import, get_batch, list_batches, preview_import
@@ -353,6 +354,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     register_working_plan_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, scoped=scoped)
     register_workday_task_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_forecast_review_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
+    register_forecast_debrief(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     # Unknown emails still pay one scrypt check, so response time does not reveal registered addresses.
     unknown_user_hash = password_hash(secrets.token_urlsafe(24))
     def authenticate(data, request, db):

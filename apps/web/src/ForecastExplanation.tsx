@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {type Context,type Row,date,fmt,name,shiftDate,Table} from './shared';
 import {ForecastFactorDetails} from './ForecastFactors';
+import ForecastDebrief from './ForecastDebrief';
 import './forecast-review.css';
 
 /** Explain only the saved result. Current sales never impersonate its original inputs. */
@@ -34,6 +35,7 @@ export default function ForecastExplanation({forecast,context:c,meals}:{forecast
   {meta.factor_model?.evaluation&&<details className="review-details"><summary>{w('Бағалау мен соңғы есептің белгілері неге бөлек','Почему признаки оценки и итогового расчёта разделены')}</summary><p>{w('Өткен кезеңдегі метрика үшін факторлар тек оқыту күндері бойынша таңдалған. Соңғы болжам үшін — тарихтың шегіне дейін. Сондықтан қолданылған факторлар тізімі өзгеше болуы мүмкін.','Для метрики прошлого периода факторы выбраны только по обучающим дням. Для итогового прогноза — по всей истории до её границы. Поэтому списки использованных факторов могут различаться.')}</p><p>{w('Бағалауда қолданылған кодтар','Коды, использованные при оценке')}: {(meta.factor_model.evaluation.used||[]).map((row:Row)=>row.code).join(', ')||'—'}.</p></details>}
   <p className="muted">{w('Өткен кезең метрикасы болашақ дәлдігіне кепілдік бермейді. p10–p90 номиналы — 80%.','Метрика прошлого периода не гарантирует точность в будущем. Номинал p10–p90 — 80%.')}</p>
   {forecast.input_freshness!=='unchanged'&&<p className="alert warning">{w('Бұл нәтиженің бастапқы деректері өзгерген немесе тексерілмеген.','Исходные данные этого результата изменились или не проверены.')} <button className="text-button" onClick={()=>c.go('/forecasts')}>{w('Болжамды жаңарту','Обновить прогноз')}</button></p>}
+  {result.branch_id===c.branch&&<ForecastDebrief context={c} day={result.target_date} meals={rows} priorOnly/>}
  </details>;
 }
 
