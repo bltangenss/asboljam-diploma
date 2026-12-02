@@ -25,6 +25,7 @@ from .db import AuthSession, Audit, Forecast, Idempotency, ImportBatch, Job, Log
 from .places_api import register_place_routes
 from .demo_data import cabinet_has_data, register_demo_routes
 from .day_close import register_day_close_routes
+from .cash_day import register_cash_day_routes
 from .day_close_transfer import register_day_close_transfer_routes
 from .kitchen_losses import register_kitchen_loss_routes
 from .kitchen_loss_valuation import register_kitchen_loss_valuation
@@ -214,7 +215,7 @@ def create_app(database_url=None):
             return JSONResponse({'detail': {'code': 'PASSWORD_INVALID',
                 'message': 'Құпиясөз өрістерін тексеріңіз: қазіргі 1–1024, жаңа 12–1024 таңба.'}}, 422)
         if request.url.path in {'/api/v1/session/login','/api/v1/auth/token','/api/v1/auth/refresh','/api/v1/users','/api/v1/register',
-                                '/api/v1/imports/pos/inspect','/api/v1/imports/pos/preview',
+                                '/api/v1/imports/pos/inspect','/api/v1/imports/pos/preview','/api/v1/cash-day','/api/v1/cash-day/void',
                                 '/api/v1/day-close/transfer/preview','/api/v1/day-close/transfer/apply'}:
             return JSONResponse({'detail': {'code': 'VALIDATION_ERROR',
                 'message': 'Сұрау өрістерін тексеріңіз.'}}, 422)
@@ -313,6 +314,7 @@ def create_app(database_url=None):
                           metadata=metadata, secure=secure)
     register_demo_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_day_close_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
+    register_cash_day_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_day_close_transfer_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_valuation(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)

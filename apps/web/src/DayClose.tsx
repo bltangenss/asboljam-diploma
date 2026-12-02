@@ -137,6 +137,7 @@ function DayCloseWorkspace({context:c}:{context:Context}){
       onChange={event=>{if(!dirtyRef.current&&event.target.value)setDay(event.target.value)}}/></label>
      :<p className="day-close-note">{copy('Сынақ сценарийі: күн 01.01.2026 болып қалады, компьютер күніне ауыспайды.','Учебный сценарий: дата остаётся 01.01.2026 и не переносится на дату компьютера.')}</p>}
    </header>
+   {['admin','manager','analyst'].includes(c.user.role)&&<button type="button" className="text-button" onClick={()=>c.go('/sales?cash_day='+encodeURIComponent(data.business_date))}>{copy('Осы күннің касса есебі','Кассовая сводка за этот день')}</button>}
    {notice&&<p className="alert success" role="status"><CheckCircle2 size={17}/>{notice}</p>}
    {transferSummary.length>0&&<section className="day-close-card day-close-transfer-summary" aria-label={copy('Файл деректері жобада','Данные файла в черновике')}>
     <h2>{copy('Файл деректері жобада','Данные файла в черновике')}</h2><ul>{transferSummary.map(row=><li key={row.meal_id}><strong>{name(row.meal_name)} · {row.meal_id}</strong>: {copy('сатылғаны','продано')} {row.units_sold} · {copy('бағасы','цена')} {row.price_kzt??copy('көрсетілмеген','не указана')}{row.price_kzt!==null?' ₸':''}</li>)}</ul>

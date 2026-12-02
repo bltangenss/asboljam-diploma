@@ -2,7 +2,7 @@
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, create_engine, event
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -490,6 +490,36 @@ class MealReservation(Base):
         CheckConstraint("(status='confirmed' AND version=1 AND cancelled_at IS NULL AND cancelled_by IS NULL AND cancellation_reason IS NULL) OR "
                         "(status='cancelled' AND version=2 AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL AND cancellation_reason IS NOT NULL)",
                         name='ck_meal_reservation_state'),
+    )
+
+
+class CashDayRevision(Base):
+    __tablename__ = 'cash_day_revisions'
+    organization_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    branch_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    business_date: Mapped[str] = mapped_column(String(10), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))
+    source_kind: Mapped[str | None] = mapped_column(String(32))
+    source_reference: Mapped[str | None] = mapped_column(String(80))
+    currency: Mapped[str] = mapped_column(String(3))
+    sale_receipt_count: Mapped[int | None] = mapped_column(Integer)
+    sales_minor: Mapped[int | None] = mapped_column(BigInteger)
+    refunds_minor: Mapped[int | None] = mapped_column(BigInteger)
+    correction_reason: Mapped[str | None] = mapped_column(String(500))
+    source_fingerprint: Mapped[str] = mapped_column(String(64))
+    data_origin: Mapped[str] = mapped_column(String(16))
+    usage_mode: Mapped[str] = mapped_column(String(16))
+    recorded_at: Mapped[str] = mapped_column(String(64), default=now)
+    recorded_by: Mapped[str] = mapped_column(String(64))
+    __table_args__ = (
+        CheckConstraint("version > 0 AND currency='KZT' AND (version=1 OR correction_reason IS NOT NULL)", name='ck_cash_day_version'),
+        CheckConstraint("(status='reported' AND source_kind IS NOT NULL AND source_kind IN ('z_report','pos_daily_summary') "
+                        "AND source_reference IS NOT NULL AND sale_receipt_count IS NOT NULL AND sale_receipt_count>=0 "
+                        "AND sales_minor IS NOT NULL AND sales_minor>=0 AND refunds_minor IS NOT NULL AND refunds_minor>=0 "
+                        "AND (sale_receipt_count>0 OR sales_minor=0)) OR (status='voided' AND version>1 AND source_kind IS NULL "
+                        "AND source_reference IS NULL AND sale_receipt_count IS NULL AND sales_minor IS NULL AND refunds_minor IS NULL)",
+                        name='ck_cash_day_observation'),
     )
 
 
