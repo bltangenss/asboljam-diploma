@@ -2,12 +2,14 @@ import {useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
 import {api,date,type Context,type Row} from './shared';
 import type {NavigationPhase} from './navigationGuard';
+import {useWorkdayData} from './workdayData';
+import PosterDraftTransfer from './PosterDraftTransfer';
 import './day-close-transfer.css';
 
 export type TransferControl={phase:NavigationPhase;discard:()=>boolean};
 type Mapping={columns:Record<string,string>;date_format:string;decimal_separator:string;ignored_columns:string[]};
 type Preview={kind:string;branch_id:string;business_date:string;expected_version:number;data_origin:string;valid:boolean;can_apply:boolean;proposal_sha256:string|null;received_text_sha256:string;mapping_sha256:string;counts:{rows_seen:number;rows_checked:number;matched_meals:number;filled_fields:number;unchanged_fields:number};scan_complete:boolean;errors:{row_number:number;field:string;code:string}[];conflicts:{meal_id:string;field:string;code:string;current:unknown;incoming:unknown}[];preview:{meal_id:string;meal_name:string;units_sold:number;price_kzt:string|null;filled_fields:string[]}[];draft_only:boolean;operational_writes:boolean};
-type Props={c:Context;data:Row;disabledReason:string;onControl:(control:TransferControl)=>void;onApplied:(receipt:Row,rows:Preview['preview'])=>Promise<void>;onReload:()=>Promise<void>};
+export type TransferProps={c:Context;data:Row;disabledReason:string;onControl:(control:TransferControl)=>void;onApplied:(receipt:Row,rows:Preview['preview'])=>Promise<void>;onReload:()=>Promise<void>};
 const fields=['meal_id','units_sold','price_kzt','date','branch_id','data_origin'];
 const scopeFields=['date','branch_id','data_origin'],canonicalHeader=(header:string)=>header.replace(/^\uFEFF/,'').trim().toLowerCase();
 const labels:Record<string,[string,string]>={meal_id:['Тағам коды','Код блюда'],units_sold:['Сатылған порция','Продано порций'],price_kzt:['Бір порция бағасы, ₸','Цена порции, ₸'],date:['Файлдағы күн','Дата в файле'],branch_id:['Файлдағы бөлімше коды','Код филиала в файле'],data_origin:['Файлдағы деректердің шығу тегі','Происхождение данных в файле'],sales_unit:['Сатылым бірлігі','Единица продаж'],currency:['Валюта','Валюта']};
@@ -15,7 +17,24 @@ const blankMapping=():Mapping=>({columns:{},date_format:'%Y-%m-%d',decimal_separ
 const digest=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 
 /** Sparse sales stay in a draft; CSV contents and exact retry commands live only in memory. */
-export default function DayCloseTransfer({c,data,disabledReason,onControl,onApplied,onReload}:Props){
+export default function DayCloseTransfer(props:TransferProps){
+ const {c,data,disabledReason}=props;
+ const copy=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
+ const [source,setSource]=useState<'none'|'csv'|'poster'>('none');
+ const [revision,retry]=useState(0);
+ const status=useWorkdayData(c,c.dataContext?.data_origin==='REAL'&&data.data_origin==='REAL'?'/day-close/poster/status?branch_id='+encodeURIComponent(c.branch):null,revision);
+ const enabled=status.data?.branch_id===c.branch&&status.data?.enabled===true;
+ return <section className="day-close-transfer" aria-label={copy('Касса сатылымын жобаға қосу','Продажи кассы в черновик')}>
+  <h2>{copy('Кассадан сатылымды толтыру','Заполнить продажи из кассы')}</h2>
+  {disabledReason&&<p role="status">{disabledReason}</p>}
+  {enabled&&source==='none'&&<p>{copy('Таңдаған күндегі порция санын Poster есебінен немесе CSV файлынан алыңыз. Жобаға қоспас бұрын нәтижені тексересіз.','Получите количество проданных порций за день из отчёта Poster или загрузите CSV. Перед переносом в черновик вы увидите результат.')}</p>}
+  <PosterDraftTransfer {...props} active={source==='poster'} available={enabled&&source==='none'} choose={open=>setSource(open?'poster':'none')}/>
+  <div hidden={source==='poster'}><CsvTransfer {...props} posterAvailable={enabled} choose={open=>setSource(open?'csv':'none')}/></div>
+  {status.error&&source==='none'&&<p role="status">{copy('Poster қосылымын тексеру мүмкін болмады.','Не удалось проверить подключение Poster.')} <button className="text-button" onClick={()=>retry(n=>n+1)}>{c.t('retry')}</button></p>}
+ </section>;
+}
+
+function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,posterAvailable}:TransferProps&{choose:(open:boolean)=>void;posterAvailable:boolean}){
  const copy=(kk:string,ru:string)=>c.lang==='kk'?kk:ru,label=(field:string)=>labels[field]?.[c.lang==='kk'?0:1]||field;
  const [open,setOpen]=useState(false),[csv,setCsv]=useState(''),[filename,setFilename]=useState(''),[delimiter,setDelimiter]=useState(',');
  const [headers,setHeaders]=useState<string[]>([]),[mapping,setMapping]=useState<Mapping>(blankMapping),[scopeAck,setScopeAck]=useState(false),[draftAck,setDraftAck]=useState(false);
@@ -23,7 +42,7 @@ export default function DayCloseTransfer({c,data,disabledReason,onControl,onAppl
  const callbacks=useRef({onControl,onApplied,onReload});callbacks.current={onControl,onApplied,onReload};
  const mounted=useRef(true),generation=useRef(0),busyRef=useRef(false),uncertainRef=useRef(false),command=useRef<{body:string;key:string}|null>(null);
  const setPhase=(phase:NavigationPhase)=>callbacks.current.onControl({phase,discard:()=>{if(busyRef.current||uncertainRef.current)return false;reset();return true}});
- function reset(){++generation.current;command.current=null;uncertainRef.current=false;setUncertain(false);setCsv('');setFilename('');setHeaders([]);setMapping(blankMapping());setScopeAck(false);setDraftAck(false);setPreview(null);setError('');setOpen(false);setPhase('clean')}
+ function reset(){++generation.current;command.current=null;uncertainRef.current=false;setUncertain(false);setCsv('');setFilename('');setHeaders([]);setMapping(blankMapping());setScopeAck(false);setDraftAck(false);setPreview(null);setError('');setOpen(false);choose(false);setPhase('clean')}
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;++generation.current;callbacks.current.onControl({phase:'clean',discard:()=>true})}},[]);
  const blocked=Boolean(disabledReason)||Boolean(busy)||uncertain||!c.online;
  const mapped=Object.values(mapping.columns),unused=headers.filter(header=>!mapped.includes(header));
@@ -94,16 +113,14 @@ export default function DayCloseTransfer({c,data,disabledReason,onControl,onAppl
    const unknown=!(problem instanceof ApiError)||problem.status===0||problem.status>=500||problem.code==='CONCURRENT_CLOSE';
    uncertainRef.current=unknown;setUncertain(unknown);
    if(!unknown){command.current=null;setPreview(null);setDraftAck(false)}
-   if(problem instanceof ApiError&&['STALE_VERSION','TRANSFER_PREVIEW_CHANGED','DAY_CLOSED'].includes(problem.code)){busyRef.current=false;setBusy('');reset();await callbacks.current.onReload();if(mounted.current){setOpen(true);setError(explain(problem))}}
+   if(problem instanceof ApiError&&['STALE_VERSION','TRANSFER_PREVIEW_CHANGED','DAY_CLOSED'].includes(problem.code)){busyRef.current=false;setBusy('');reset();await callbacks.current.onReload();if(mounted.current){choose(true);setOpen(true);setError(explain(problem))}}
    else setError(unknown?'':explain(problem));
   }finally{if(current()){busyRef.current=false;setBusy('');setPhase(uncertainRef.current?'uncertain':'dirty')}}
  }
  const mappingField=(field:string)=><label key={field}>{label(field)}<small>{fields.indexOf(field)<2?copy('Міндетті','Обязательно'):copy('Міндетті емес','Необязательно')}</small><select aria-label={label(field)} disabled={blocked} value={mapping.columns[field]||''} onChange={event=>{const columns={...mapping.columns};if(event.target.value)columns[field]=event.target.value;else delete columns[field];changeMapping({...mapping,columns,ignored_columns:mapping.ignored_columns.filter(header=>!Object.values(columns).includes(header))})}}><option value="">{copy('Бағанды таңдаңыз','Выберите колонку')}</option>{headers.map(header=><option key={header} value={header}>{header}</option>)}</select></label>;
- return <section className="day-close-transfer" aria-label={copy('Касса сатылымын жобаға қосу','Продажи кассы в черновик')}>
-  <h2>{copy('Кассадан сатылымды толтыру','Заполнить продажи из кассы')}</h2>
-  <p>{copy('CSV-ден тағам коды мен сатылған порцияны алыңыз. Бағасы міндетті емес. Қалған фактілерді күнді жабу алдында өзіңіз тексересіз.','Перенесите из CSV код блюда и проданные порции. Цена необязательна. Остальные факты вы проверите перед закрытием дня.')}</p>
-  {disabledReason&&<p role="status">{disabledReason}</p>}
-  {!open?<button className="button secondary" disabled={Boolean(disabledReason)||!c.online} onClick={()=>setOpen(true)}>{copy('CSV таңдау және тексеру','Выбрать и проверить CSV')}</button>:<>
+ return <>
+  {(open||!posterAvailable)&&<p>{copy('CSV-ден тағам коды мен сатылған порцияны алыңыз. Бағасы міндетті емес. Қалған фактілерді күнді жабу алдында өзіңіз тексересіз.','Перенесите из CSV код блюда и проданные порции. Цена необязательна. Остальные факты вы проверите перед закрытием дня.')}</p>}
+  {!open?<button className="button secondary" disabled={Boolean(disabledReason)||!c.online} onClick={()=>{choose(true);setOpen(true)}}>{copy('CSV таңдау және тексеру','Выбрать и проверить CSV')}</button>:<>
    <p className="day-transfer-context"><strong>{c.branchName||c.branch} · {date(data.business_date)}</strong> · {c.dataContext?.data_origin==='SYNTHETIC'?copy('Оқу деректері','Учебные данные'):c.dataContext?.usage_mode==='TEST'?copy('Жасанды тексеру деректері','Искусственные тестовые данные'):copy('Мекеме деректері','Данные заведения')}</p>
    <label>{copy('Сатылым CSV файлы','CSV файл продаж')}<input type="file" accept=".csv,text/csv" disabled={blocked} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void selectFile(file)}}/></label>
    {filename&&<p className="day-transfer-filename">{filename}</p>}
@@ -138,5 +155,5 @@ export default function DayCloseTransfer({c,data,disabledReason,onControl,onAppl
    <div className="day-transfer-actions"><button className="text-button" disabled={Boolean(busy)||uncertain} onClick={reset}>{copy('CSV қосуды тоқтату','Отменить перенос CSV')}</button></div>
    <p className="muted">{copy('Файл осы бет ашық тұрғанда ғана жадта сақталады. Баға түсімнен есептелмейді; қайталанған тағамдар біріктірілмейді.','Файл хранится только в памяти открытой страницы. Цена не вычисляется из выручки; повторяющиеся блюда не объединяются.')}</p>
   </>}
- </section>;
+ </>;
 }

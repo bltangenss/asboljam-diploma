@@ -1,0 +1,84 @@
+import {expect,test} from '@playwright/test';
+import {readFileSync,writeFileSync} from 'node:fs';
+import path from 'node:path';
+
+test.skip(!process.env.PREDAS_POSTER_FIXTURE,'Requires a fresh isolated REAL/TEST SQLite and the artificial Poster reader');
+
+test('a manager reviews Poster anomalies, catches a revised report, and recovers the exact saved draft after a lost response',async({page})=>{
+ const fixture=path.resolve(process.env.PREDAS_POSTER_FIXTURE!);
+ const f=JSON.parse(readFileSync(fixture,'utf8'));
+ expect(path.resolve(f.database).startsWith(path.resolve('.cache')+path.sep)).toBe(true);
+ expect(path.dirname(path.resolve(f.database))).toBe(path.dirname(fixture));
+ expect([f.data_origin,f.usage_mode]).toEqual(['REAL','TEST']);
+ const vendor=path.join(path.dirname(fixture),'poster-vendor-fixture.json');
+ expect(JSON.parse(readFileSync(vendor,'utf8'))).toEqual([]);
+ await page.addInitScript(()=>{if(!localStorage.getItem('asboljam-language'))localStorage.setItem('asboljam-language','ru')});
+ await page.goto('/');await page.locator('input[type=email]').fill(f.email);await page.locator('input[type=password]').fill(f.password);
+ await page.getByRole('button',{name:'Войти в систему',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible();
+ async function get(route:string){const r=await page.request.get('/api/v1'+route);expect(r.status()).toBe(200);return r.json()}
+ const user=(await get('/session/me')).user;expect(user.organization_id).toBe(f.organization_id);expect(user.branch_ids).toEqual([f.branch_id]);
+ const today=(await get('/settings?branch_id='+f.branch_id)).data_context.business_date;
+ const dateScope='branch_id='+f.branch_id+'&business_date='+today;
+ const sales='/sales?branch_id='+f.branch_id+'&date_from='+today+'&date_to='+today;
+ expect((await get(sales)).total).toBe(0);
+ const units=(count:string,id='17')=>({product_id:id,modification_id:'0',count,weight_flag:'0',unit:'p'});
+ const upstream=(rows:object[])=>writeFileSync(vendor,JSON.stringify({[today]:rows}));
+ upstream([{...units('0.5'),weight_flag:'1',unit:'kg'},units('1','99'),units('1','18')]);
+ await page.goto('/day-close?date='+today);
+ const panel=page.getByRole('region',{name:'Продажи кассы в черновик',exact:true});
+ const start=panel.getByRole('button',{name:'Получить продажи из Poster',exact:true});
+ const csv=panel.getByRole('button',{name:'Выбрать и проверить CSV',exact:true});
+ await csv.click();await expect(start).toHaveCount(0);
+ await panel.getByRole('button',{name:'Отменить перенос CSV',exact:true}).click();
+ await page.getByRole('button',{name:'Да, работало',exact:true}).click();await expect(start).toBeDisabled();
+ await page.reload();await start.click();
+ const pr=panel.getByTestId('poster-transfer'),apply=pr.getByRole('button',{name:'Добавить продажи Poster в черновик',exact:true});
+ await expect(pr).toContainText('Позиции без сопоставления');await expect(pr).toContainText('Товар 99');
+ await expect(pr).toContainText('Единица продажи отличается от штуки');await expect(pr).toContainText('Исключено по настройке 1');
+ await expect(apply).toHaveCount(0);await expect(csv).toBeHidden();
+ expect((await get('/day-close?'+dateScope)).version).toBe(0);
+ const variant={...units('2.0000'),modification_id:'2'};
+ upstream([units('10.0000')]);
+ const reread=pr.getByRole('button',{name:'Получить отчёт заново',exact:true});
+ const ack=pr.getByRole('checkbox',{name:/Я проверил точку и отчёт/});
+ await reread.click();await expect(pr).toContainText('Одного из привязанных вариантов блюда нет в отчёте');
+ await expect(pr.getByRole('cell',{name:'10',exact:true})).toHaveCount(0);await expect(apply).toHaveCount(0);
+ upstream([units('10.0000'),{...variant,count:'0.5'}]);
+ await reread.click();await expect(pr).toContainText('Количество отрицательное или дробное');
+ await expect(pr.getByRole('cell',{name:'10',exact:true})).toHaveCount(0);await expect(apply).toHaveCount(0);
+ upstream([units('10.0000'),variant,units('1','18')]);
+ await reread.click();await expect(pr.getByRole('cell',{name:'12',exact:true})).toBeVisible();
+ await expect(apply).toBeDisabled();await ack.check();
+ upstream([units('11.0000'),variant,units('1','18')]);
+ await apply.click();await expect(pr.getByRole('alert')).toContainText('Отчёт Poster или черновик изменился');
+ expect((await get('/day-close?'+dateScope)).version).toBe(0);
+ await reread.click();await expect(pr.getByRole('cell',{name:'13',exact:true})).toBeVisible();await ack.check();
+ const sent:{key:string;body:string|null}[]=[];
+ // The first write reaches the real API. Only the response back to the client is dropped.
+ await page.route('**/api/v1/day-close/poster/apply',async route=>{
+  const req=route.request();sent.push({key:req.headers()['idempotency-key'],body:req.postData()});
+  if(sent.length===1){expect((await route.fetch()).status()).toBe(200);await route.abort('failed')}
+  else await route.continue();
+ });
+ await apply.click();
+ await expect(pr).toContainText('Результат сохранения неизвестен');
+ await expect(pr.getByRole('button',{name:'Отменить перенос Poster',exact:true})).toBeDisabled();
+ await expect(page.getByLabel('Дата',{exact:true})).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Да, работало',exact:true})).toBeDisabled();
+ await expect(csv).toBeHidden();expect((await get('/day-close?'+dateScope)).version).toBe(1);
+ await pr.getByRole('button',{name:'Повторить и проверить перенос Poster',exact:true}).click();
+ await expect(page.getByRole('region',{name:'Продажи Poster в черновике',exact:true})).toContainText('продано 13');
+ expect(sent).toHaveLength(2);expect(sent[0]).toEqual(sent[1]);expect(sent[0].key).toBeTruthy();
+ expect(JSON.parse(sent[0].body!)).toMatchObject({branch_id:f.branch_id,business_date:today,expected_version:0,acknowledge_report_scope:true,acknowledge_draft_only:true});
+ const saved=await get('/day-close?'+dateScope);expect([saved.status,saved.version,saved.is_open]).toEqual(['draft',1,null]);
+ const line=saved.meals.find((m:{meal_id:string})=>m.meal_id===f.meal_id).entry;
+ expect(line.units_sold).toBe(13);
+ for(const key of ['price_kzt','promo','state','stockout_flag','stockout_time','replenished_time','available_portions','kitchen'])expect(line[key]??null).toBeNull();
+ expect((await get(sales)).total).toBe(0);
+ await page.evaluate(()=>localStorage.setItem('asboljam-language','kk'));await page.reload();
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Poster сатылымын алу',exact:true}).click();
+ await expect(page.getByTestId('poster-transfer')).toContainText('Жобаға қосылатын жаңа мәндер жоқ.');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

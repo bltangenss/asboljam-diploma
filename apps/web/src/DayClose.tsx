@@ -126,6 +126,7 @@ function DayCloseWorkspace({context:c}:{context:Context}){
   catch(problem){setError(problem)}
  }
  const names=Object.fromEntries(meals.map(meal=>[meal.meal_id,name(meal.meal_name||meal.meal_id)]));
+ const transferTitle=receipt.current?.transfer?.provider==='poster'?copy('Poster сатылымы жобада','Продажи Poster в черновике'):copy('Файл деректері жобада','Данные файла в черновике');
  return <div className="day-close-page">
   <button className="text-button day-close-back" onClick={()=>c.go('/dashboard')}><ArrowLeft size={15}/>{copy('Бүгін','Сегодня')}</button>
   <DataState state={state} t={c.t} retry={c.refresh}>{data&&<>
@@ -139,8 +140,8 @@ function DayCloseWorkspace({context:c}:{context:Context}){
    </header>
    {['admin','manager','analyst'].includes(c.user.role)&&<button type="button" className="text-button" onClick={()=>c.go('/sales?cash_day='+encodeURIComponent(data.business_date))}>{copy('Осы күннің касса есебі','Кассовая сводка за этот день')}</button>}
    {notice&&<p className="alert success" role="status"><CheckCircle2 size={17}/>{notice}</p>}
-   {transferSummary.length>0&&<section className="day-close-card day-close-transfer-summary" aria-label={copy('Файл деректері жобада','Данные файла в черновике')}>
-    <h2>{copy('Файл деректері жобада','Данные файла в черновике')}</h2><ul>{transferSummary.map(row=><li key={row.meal_id}><strong>{name(row.meal_name)} · {row.meal_id}</strong>: {copy('сатылғаны','продано')} {row.units_sold} · {copy('бағасы','цена')} {row.price_kzt??copy('көрсетілмеген','не указана')}{row.price_kzt!==null?' ₸':''}</li>)}</ul>
+   {transferSummary.length>0&&<section className="day-close-card day-close-transfer-summary" aria-label={transferTitle}>
+    <h2>{transferTitle}</h2><ul>{transferSummary.map(row=><li key={row.meal_id}><strong>{name(row.meal_name)} · {row.meal_id}</strong>: {copy('сатылғаны','продано')} {row.units_sold} · {copy('бағасы','цена')} {row.price_kzt??copy('көрсетілмеген','не указана')}{row.price_kzt!==null?' ₸':''}</li>)}</ul>
     <p>{copy('Төменде мекеме жұмыс істеді ме, әр тағам ұсынылды ма — белгілеңіз. Осыдан кейін сатылым мәндері өңдеу өрістерінде көрінеді. Қалған фактілерді тексеріп толтырыңыз.','Ниже отметьте, работало ли заведение и предлагалось ли каждое блюдо. После этого значения продаж появятся в полях редактирования. Проверьте и заполните остальные факты.')}</p>
    </section>}
    {uncertain&&<div className="alert warning day-close-uncertain" role="alert"><div><p>{copy('Сақтау нәтижесі белгісіз. Деректерді өзгертпей, сол сұрауды қайта тексеріңіз.','Результат сохранения неизвестен. Проверьте тот же запрос, прежде чем менять данные.')}</p><button className="button secondary" disabled={Boolean(busy)||!c.online} onClick={()=>uncertain==='save'?void save():uncertain==='close'?void closeDay():void reopen()}>{copy('Сол сақтауды қайта тексеру','Повторить и проверить сохранение')}</button></div></div>}
@@ -148,13 +149,13 @@ function DayCloseWorkspace({context:c}:{context:Context}){
    {error?.code==='STALE_VERSION'&&!uncertain&&<button className="button secondary" disabled={Boolean(busy)} onClick={()=>{dirtyRef.current=false;setDirty(false);receipt.current=null;setReview(false);setError(null);c.refresh()}}>{copy('Жергілікті өзгерістерді тастап, сақталғанын жүктеу','Отменить локальные правки и загрузить сохранённое')}</button>}
    {!data.closable&&!closed&&<p className="alert info">{copy('Бұл күн әлі аяқталмады: деректерді жоба ретінде сақтай аласыз, жабу — күн аяқталғаннан кейін.','День ещё не закончился: факты можно сохранить черновиком, закрыть — после окончания дня.')}</p>}
    {canWrite&&!review&&<DayCloseTransfer key={JSON.stringify([c.branch,data.business_date,c.dataContext?.data_origin,c.dataContext?.source])} c={c} data={data}
-    disabledReason={closed?copy('CSV қосу үшін алдымен күнді түзетуге қайта ашыңыз.','Чтобы перенести CSV, сначала откройте день для исправления.'):uncertain?copy('Алдымен алдыңғы сақтаудың нәтижесін тексеріңіз.','Сначала проверьте результат предыдущего сохранения.'):transferReloading?copy('Қосу расталды. Сақталған жобаның ағымдағы нұсқасын жүктеп жатырмыз.','Перенос подтверждён. Загружаем текущую версию сохранённого черновика.'):dirty||serviceDirty.current?copy('CSV қосудан бұрын формадағы өзгерістерді сақтаңыз.','Сохраните изменения в форме перед переносом CSV.'):busy?copy('Сақтау аяқталғанын күтіңіз.','Дождитесь завершения сохранения.'):''}
+    disabledReason={closed?copy('Сатылымды қосу үшін алдымен күнді түзетуге қайта ашыңыз.','Чтобы перенести продажи, сначала откройте день для исправления.'):uncertain?copy('Алдымен алдыңғы сақтаудың нәтижесін тексеріңіз.','Сначала проверьте результат предыдущего сохранения.'):transferReloading?copy('Қосу расталды. Сақталған жобаның ағымдағы нұсқасын жүктеп жатырмыз.','Перенос подтверждён. Загружаем текущую версию сохранённого черновика.'):dirty||serviceDirty.current?copy('Сатылымды қосудан бұрын формадағы өзгерістерді сақтаңыз.','Сохраните изменения в форме перед переносом продаж.'):busy?copy('Сақтау аяқталғанын күтіңіз.','Дождитесь завершения сохранения.'):''}
     onControl={transferControl} onApplied={async(saved,rows)=>{
      // Adopt the confirmed facts before asynchronous workspace reads can enable a quick manual edit.
      receipt.current=saved;formVersion.current=saved.version;transferReloadVersion.current=saved.version;setTransferReloading(true);setIsOpen(saved.is_open??null);setLines(Object.fromEntries(saved.meals.map((meal:Row)=>[meal.meal_id,{...blank(meal.meal_id),...(meal.entry||{})}])));
      setTransferSummary(rows);setError(null);setNotice(copy('Кассадағы сатылым жобаға қосылды. Мекеме жұмысын, тағамдар мен қалған фактілерді тексеріңіз.','Продажи кассы добавлены в черновик. Проверьте работу заведения, блюда и остальные факты.'));await c.refreshWorkspace();
     }}
-    onReload={async()=>{receipt.current=null;transferReloadVersion.current=data.version;setTransferReloading(true);setError(null);setNotice(copy('Жоба өзгерді. Сақталған нұсқасын жүктеп жатырмыз; CSV-ді қайта тексеріңіз.','Черновик изменился. Загружаем сохранённую версию; проверьте CSV заново.'));await c.refreshWorkspace()}}/>}
+    onReload={async()=>{receipt.current=null;transferReloadVersion.current=data.version;setTransferReloading(true);setError(null);setNotice(copy('Жоба өзгерді. Сақталған нұсқасын жүктеп жатырмыз. Сатылымды қайта тексеріңіз.','Черновик изменился. Загружаем сохранённую версию. Проверьте продажи заново.'));await c.refreshWorkspace()}}/>}
    {closed?<section className="day-close-card is-closed" aria-labelledby="day-closed-title">
      <Lock size={20} aria-hidden="true"/><h2 id="day-closed-title">{copy('Күн жабылды','День закрыт')}</h2>
      <p>{data.closed_at?new Date(data.closed_at).toLocaleString(kk?'kk-KZ':'ru-RU'):'—'} · {data.closed_by||'—'}</p>

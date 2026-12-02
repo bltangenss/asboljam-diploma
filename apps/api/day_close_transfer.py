@@ -183,7 +183,7 @@ def _parse(data, menu):
     return (rows if report['valid'] else []), report
 
 
-def proposal(db, user, data, context):
+def draft_state(db, user, data, context):
     policy = day_policy(db, user.organization_id)
     if data.business_date > policy['editable_until']:
         _reject('BUSINESS_DATE_IN_FUTURE', 'Бұл күн әлі келген жоқ.')
@@ -197,6 +197,11 @@ def proposal(db, user, data, context):
         _reject('DATA_ORIGIN_MISMATCH', 'Жобаның дерек режимі өзгерген.', 409)
     menu = {str(row['meal_id']): row for row in _menu(db, user.organization_id)}
     ensure_rows(context, list(menu.values()))
+    return closure, version, menu
+
+
+def proposal(db, user, data, context):
+    closure, version, menu = draft_state(db, user, data, context)
     rows, report = _parse(data, menu)
     report.update(data_origin=context['data_origin'], usage_mode=context['usage_mode'])
     merged = {line['meal_id']: deepcopy(line) for line in closure.lines} if closure else {}
@@ -237,6 +242,30 @@ def proposal(db, user, data, context):
     return report, draft
 
 
+def transfer_receipt(db, user, key, digest):
+    old = db.scalar(select(Idempotency).where(Idempotency.organization_id == user.organization_id,
+        Idempotency.actor_id == user.id, Idempotency.key == key))
+    if old and old.payload_hash != digest:
+        _reject('IDEMPOTENCY_CONFLICT', 'Кілт басқа сұрауға қолданылған.', 409)
+    return deepcopy(old.response) if old else None
+
+def commit_prefill(db, user, data, context, report, draft, idempotency_key, digest, *, action, extra=None):
+    policy = save_draft_record(db, user, draft)
+    transfer = {key: report[key] for key in ('proposal_sha256', 'received_text_sha256', 'mapping_sha256')}
+    transfer.update(extra or {})
+    transfer.update(matched_meals=report['counts']['matched_meals'], filled_fields=report['counts']['filled_fields'], draft_only=True)
+    db.add(Audit(id=uuid.uuid4().hex, organization_id=user.organization_id, actor_id=user.id, branch_id=data.branch_id,
+        action=action, entity_id=data.branch_id + ':' + data.business_date.isoformat(),
+        details={**transfer, 'business_date': data.business_date.isoformat(), 'version': data.expected_version + 1,
+                 'data_origin': context['data_origin'], 'usage_mode': context['usage_mode']}))
+    db.flush(); db.expire_all()
+    result = {**day_close_view_document(db, user, data.branch_id, data.business_date, policy), 'transfer': transfer}
+    db.add(Idempotency(id=uuid.uuid4().hex, organization_id=user.organization_id, actor_id=user.id,
+        key=idempotency_key, payload_hash=digest, response=result))
+    db.commit()
+    return result
+
+
 def register_day_close_transfer_routes(app, *, current, get_db, roles, branch_access, fail):
     def problem(exc):
         detail = {'code': exc.code, 'message': exc.message}
@@ -258,13 +287,6 @@ def register_day_close_transfer_routes(app, *, current, get_db, roles, branch_ac
         if data.acknowledge_file_scope is not True:
             _reject('TRANSFER_CONFIRM_REQUIRED', 'Файлдың таңдалған күн мен бөлімшеге тиесілі екенін растаңыз.')
         return context
-
-    def receipt(db, user, key, digest):
-        old = db.scalar(select(Idempotency).where(Idempotency.organization_id == user.organization_id,
-            Idempotency.actor_id == user.id, Idempotency.key == key))
-        if old and old.payload_hash != digest:
-            _reject('IDEMPOTENCY_CONFLICT', 'Кілт басқа сұрауға қолданылған.', 409)
-        return deepcopy(old.response) if old else None
 
     @app.post('/api/v1/day-close/transfer/preview')
     def preview(data: TransferPreviewInput, user=Depends(current), db=Depends(get_db)):
@@ -289,7 +311,7 @@ def register_day_close_transfer_routes(app, *, current, get_db, roles, branch_ac
                 _reject('POS_HEADER_INVALID', 'CSV UTF-8 файлын таңдаңыз.')
             digest = _hash({'action': VERSION, 'request': data.model_dump(mode='json', exclude={'csv_text'}),
                             'received_text_sha256': received_hash})
-            old = receipt(db, user, idempotency_key, digest)
+            old = transfer_receipt(db, user, idempotency_key, digest)
             if old is not None:
                 return old
             report, draft = proposal(db, user, data, context)
@@ -301,25 +323,14 @@ def register_day_close_transfer_routes(app, *, current, get_db, roles, branch_ac
                 _reject('TRANSFER_NO_CHANGES', 'Бұл мәндер жобада бұрыннан бар.', 409)
             if data.proposal_sha256 != report['proposal_sha256']:
                 _reject('TRANSFER_PREVIEW_CHANGED', 'Файл, сәйкестік не жоба өзгерген. Қайта тексеріңіз.', 409)
-            policy = save_draft_record(db, user, draft)
-            transfer = {key: report[key] for key in ('proposal_sha256', 'received_text_sha256', 'mapping_sha256')}
-            transfer.update(matched_meals=report['counts']['matched_meals'], filled_fields=report['counts']['filled_fields'], draft_only=True)
-            db.add(Audit(id=uuid.uuid4().hex, organization_id=user.organization_id, actor_id=user.id, branch_id=data.branch_id,
-                action='day_close.sales_file_prefilled', entity_id=data.branch_id + ':' + data.business_date.isoformat(),
-                details={**transfer, 'business_date': data.business_date.isoformat(), 'version': data.expected_version + 1,
-                         'data_origin': context['data_origin'], 'usage_mode': context['usage_mode']}))
-            db.flush(); db.expire_all()
-            result = {**day_close_view_document(db, user, data.branch_id, data.business_date, policy), 'transfer': transfer}
-            db.add(Idempotency(id=uuid.uuid4().hex, organization_id=user.organization_id, actor_id=user.id,
-                key=idempotency_key, payload_hash=digest, response=result))
-            db.commit()
-            return result
+            return commit_prefill(db, user, data, context, report, draft, idempotency_key, digest,
+                                  action='day_close.sales_file_prefilled')
         except DayCloseError as exc:
             db.rollback(); problem(exc)
         except IntegrityError:
             db.rollback()
             try:
-                old = receipt(db, user, idempotency_key, digest)
+                old = transfer_receipt(db, user, idempotency_key, digest)
                 if old is not None:
                     return old
             except DayCloseError as exc:
