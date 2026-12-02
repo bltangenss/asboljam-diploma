@@ -1229,6 +1229,67 @@
         }
       }
     },
+    "/api/v1/production-cost-comparison": {
+      "get": {
+        "summary": "Preview Costs",
+        "operationId": "preview_costs_api_v1_production_cost_comparison_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "forecast_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Forecast Id"
+            }
+          },
+          {
+            "name": "capacity",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Capacity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionCostComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/production-plans": {
       "post": {
         "summary": "Save Production",
@@ -5805,6 +5866,108 @@
         ],
         "title": "CollectionResponse"
       },
+      "CostBasis": {
+        "properties": {
+          "capacity": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Capacity"
+          },
+          "cost_fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Cost Fingerprint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capacity",
+          "cost_fingerprint"
+        ],
+        "title": "CostBasis"
+      },
+      "CostIngredient": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "net_qty_per_portion": {
+            "type": "string",
+            "title": "Net Qty Per Portion"
+          },
+          "yield_factor": {
+            "type": "string",
+            "title": "Yield Factor"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "receipt_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Date"
+          },
+          "unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Kzt"
+          },
+          "price_status": {
+            "type": "string",
+            "enum": [
+              "known",
+              "missing_price",
+              "ambiguous_price",
+              "unit_mismatch"
+            ],
+            "title": "Price Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "net_qty_per_portion",
+          "yield_factor",
+          "receipt_id",
+          "receipt_date",
+          "unit_cost_kzt",
+          "price_status"
+        ],
+        "title": "CostIngredient"
+      },
       "CountBridge": {
         "properties": {
           "branch_id": {
@@ -6957,6 +7120,193 @@
         ],
         "title": "Login"
       },
+      "MealCostComparison": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "type": "string",
+            "title": "Meal Name"
+          },
+          "p10": {
+            "type": "number",
+            "title": "P10"
+          },
+          "p50": {
+            "type": "number",
+            "title": "P50"
+          },
+          "p90": {
+            "type": "number",
+            "title": "P90"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "missing_menu_price",
+              "missing_recipe",
+              "invalid_recipe",
+              "incomplete_prices"
+            ],
+            "title": "Status"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "menu_price_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Price Kzt"
+          },
+          "menu_price_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Price Sha256"
+          },
+          "ingredient_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Cost Kzt"
+          },
+          "underage_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underage Cost Kzt"
+          },
+          "recipe_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Version"
+          },
+          "activation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activation Id"
+          },
+          "recipe_effective_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Effective Date"
+          },
+          "recipe_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Sha256"
+          },
+          "missing_ingredient_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Ingredient Ids"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/CostIngredient"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          },
+          "confirmed_minimum": {
+            "type": "integer",
+            "title": "Confirmed Minimum"
+          },
+          "balanced_portions": {
+            "type": "integer",
+            "title": "Balanced Portions"
+          },
+          "weighted_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Portions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "meal_name",
+          "p10",
+          "p50",
+          "p90",
+          "status",
+          "issues",
+          "menu_price_kzt",
+          "menu_price_sha256",
+          "ingredient_cost_kzt",
+          "underage_cost_kzt",
+          "recipe_version",
+          "activation_id",
+          "recipe_effective_date",
+          "recipe_sha256",
+          "missing_ingredient_ids",
+          "ingredients",
+          "confirmed_minimum",
+          "balanced_portions",
+          "weighted_portions"
+        ],
+        "title": "MealCostComparison"
+      },
       "ObservedRange": {
         "properties": {
           "min": {
@@ -7298,6 +7648,148 @@
         ],
         "title": "ProcurementInput"
       },
+      "ProductionCostComparison": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "incomplete_costs"
+            ],
+            "title": "Status"
+          },
+          "method": {
+            "type": "string",
+            "const": "receipt_cost_minimax_v1",
+            "title": "Method"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "price_as_of": {
+            "type": "string",
+            "title": "Price As Of"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Currency"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "capacity": {
+            "type": "integer",
+            "title": "Capacity"
+          },
+          "confirmed_total": {
+            "type": "integer",
+            "title": "Confirmed Total"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MealCostComparison"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "reservations_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservations Fingerprint"
+          },
+          "balanced_total_portions": {
+            "type": "integer",
+            "title": "Balanced Total Portions"
+          },
+          "weighted_total_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Total Portions"
+          },
+          "weighted_objective_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Objective Kzt"
+          },
+          "balanced_objective_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balanced Objective Kzt"
+          },
+          "cost_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Fingerprint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "method",
+          "branch_id",
+          "forecast_id",
+          "target_date",
+          "price_as_of",
+          "currency",
+          "data_origin",
+          "usage_mode",
+          "capacity",
+          "confirmed_total",
+          "rows",
+          "reservations_fingerprint",
+          "balanced_total_portions",
+          "weighted_total_portions",
+          "weighted_objective_kzt",
+          "balanced_objective_kzt",
+          "cost_fingerprint"
+        ],
+        "title": "ProductionCostComparison"
+      },
       "ProductionInput": {
         "properties": {
           "branch_id": {
@@ -7335,6 +7827,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SuggestionBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostBasis"
               },
               {
                 "type": "null"

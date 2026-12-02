@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 import uuid
 
 from fastapi import Depends, Header, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -35,6 +35,12 @@ class SuggestionBasis(BaseModel):
     reservations_fingerprint: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')] | None = None
 
 
+class CostBasis(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    capacity: Annotated[int, Field(strict=True, ge=0, le=MAX_PORTIONS)]
+    cost_fingerprint: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
+
+
 class ProductionInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
     branch_id: SourceId
@@ -43,6 +49,13 @@ class ProductionInput(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
     portions: list[ProductionPortion] = Field(min_length=1, max_length=1000)
     suggestion_basis: SuggestionBasis | None = None
+    cost_basis: CostBasis | None = None
+
+    @model_validator(mode='after')
+    def one_basis(self):
+        if self.cost_basis is not None and self.suggestion_basis is not None:
+            raise ValueError('Choose one basis for the cooking plan.')
+        return self
 
     @field_validator('name', 'reason', mode='before')
     @classmethod
@@ -133,10 +146,13 @@ def validate_portions(portions, predictions):
 
 
 def register_production_routes(app, *, current, get_db, roles, branch_access, scoped):
-    def suggestion(db, forecast, capacity, priority, *, expected_basis=None):
+    from .production_costs import ProductionCostComparison, compare_costs, saved_cost_basis
+
+    def suggestion(db, forecast, capacity, priority, *, expected_basis=None, booked=None):
         from .meal_reservations import confirmed_portions
         target = forecast.result['target_date']
-        booked = confirmed_portions(db, forecast.organization_id, forecast.branch_id, target)
+        if booked is None:
+            booked = confirmed_portions(db, forecast.organization_id, forecast.branch_id, target)
         fingerprint = digest(booked) if booked else None
         if expected_basis is not None and expected_basis.reservations_fingerprint != fingerprint:
             reject('PRODUCTION_BOOKINGS_CHANGED', 'Тапсырыстар өзгерді. Ұсынысты қайта есептеңіз.', 409)
@@ -167,6 +183,18 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
         require_fresh(db, user.organization_id, forecast.result.get('input_lineage'))
         return suggestion(db, forecast, capacity, priority)
 
+    @app.get('/api/v1/production-cost-comparison', response_model=ProductionCostComparison)
+    def preview_costs(branch_id: SourceId, forecast_id: SourceId, capacity: Annotated[int, Query(ge=0, le=MAX_PORTIONS)],
+                      user=Depends(current), db=Depends(get_db)):
+        roles(user, 'admin', 'manager', 'analyst', 'warehouse')
+        branch_access(db, user, branch_id)
+        forecast = scoped(db, Forecast, user, forecast_id)
+        if forecast.branch_id != branch_id:
+            reject('BRANCH_MISMATCH', 'Болжам бөлімшесі сәйкес емес.')
+        forecast_context(db, user.organization_id, forecast)
+        require_fresh(db, user.organization_id, forecast.result.get('input_lineage'))
+        return compare_costs(db, forecast, capacity, suggestion)[0]
+
     @app.post('/api/v1/production-plans', status_code=201)
     def save_production(data: ProductionInput, idempotency_key: str | None = Header(None),
                         user=Depends(current), db=Depends(get_db)):
@@ -190,6 +218,9 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
             scoped(db, ProductionPlan, user, old.production_plan_id)
             return old.response
         context = forecast_context(db, user.organization_id, forecast)
+        def changed_basis():
+            reject('PRODUCTION_COST_BASIS_CHANGED', 'Бағалар, болжам немесе тапсырыстар өзгерді. Салыстыруды қайта ашыңыз.', 409)
+
         require_fresh(db, user.organization_id, forecast.result.get('input_lineage'))
         validate_portions(payload['portions'], forecast.result.get('predictions'))
         predictions = {row['meal_id']: row for row in forecast.result['predictions']}
@@ -202,15 +233,36 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
             execution_context=deepcopy(context),
             portions=[dict(row, meal_name=predictions[row['meal_id']].get('meal_name', row['meal_id']),
                            forecast_point=predictions[row['meal_id']].get('point_forecast')) for row in payload['portions']])
-        if data.suggestion_basis is not None:
-            basis = data.suggestion_basis
+        basis = data.suggestion_basis or data.cost_basis
+        if basis is not None:
             if sum(r['portions'] for r in payload['portions']) > basis.capacity:
                 reject('PRODUCTION_CAPACITY_EXCEEDED', 'Порциялар саны асүйдің көрсетілген шегінен асты.')
-            evidence = suggestion(db, forecast, basis.capacity, basis.priority, expected_basis=basis)
+            if data.cost_basis is not None:
+                from .data_policy import DataPolicyError
+                from .stock import StockError
+                # Authenticated mutations hold the organization lock through commit.
+                # Receipts, recipe activations, reservations and imports serialize on it.
+                try:
+                    evidence, weights = compare_costs(db, forecast, basis.capacity, suggestion)
+                except (StockError, DataPolicyError) as exc:
+                    if exc.code in ('PRODUCTION_COST_DATE_INVALID', 'PRODUCTION_COST_DAY_CLOSED'):
+                        raise
+                    if exc.status == 409:
+                        changed_basis()
+                    raise
+                except HTTPException as exc:
+                    if exc.status_code in (409, 422):
+                        changed_basis()
+                    raise
+                if evidence['status'] != 'ready' or evidence['cost_fingerprint'] != data.cost_basis.cost_fingerprint:
+                    changed_basis()
+                document['cost_basis'] = saved_cost_basis(evidence, payload['portions'], weights)
+            else:
+                evidence = suggestion(db, forecast, basis.capacity, basis.priority, expected_basis=basis)
+                document['suggestion_basis'] = evidence
             minimums = {r['meal_id']:r['confirmed_minimum'] for r in evidence['rows']}
             if any(r['portions'] < minimums[r['meal_id']] for r in payload['portions']):
                 reject('PRODUCTION_BELOW_BOOKED_MINIMUM', 'Порциялар саны расталған тапсырыстан аз.')
-            document['suggestion_basis'] = evidence
         row = ProductionPlan(id=identifier, organization_id=user.organization_id, branch_id=data.branch_id,
             forecast_id=forecast.id, target_date=forecast.result['target_date'], actor_id=user.id,
             document=document, input_lineage=deepcopy(forecast.result['input_lineage']),

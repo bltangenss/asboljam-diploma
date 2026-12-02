@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowRight,Save} from 'lucide-react';
 import {ApiError} from '../../../packages/api-client';
 import {api,type Context,type Row,Button,ErrorBox,Table,Badge,date,fmt,items,name} from './shared';
@@ -32,6 +32,9 @@ function useProductionList(c:Context,forecastId:string){
 }
 const mealTitle=(row:Row,meals:Row[])=>name(row.meal_name||meals.find(meal=>String(meal.meal_id)===String(row.meal_id))?.meal_name||row.meal_id);
 const integer=(value:string)=>/^\d+$/.test(value)&&Number.isSafeInteger(Number(value))&&Number(value)<=1e9;
+const costDayErrors=new Set(['PRODUCTION_COST_DATE_INVALID','PRODUCTION_COST_DAY_CLOSED']);
+const forecastErrors=new Set(['INPUTS_CHANGED','INPUTS_UNVERIFIED','DAY_FINALIZATION_CHANGED','DAY_FINALIZATION_REVOKED',
+ 'DAY_FINALIZATION_INVALID','DAY_FINALIZATION_REQUIRED','EXECUTION_CONTEXT_INVALID','DATA_ORIGIN_MISMATCH','SOURCE_CONTEXT_CHANGED','SOURCE_BRANCH_MISMATCH']);
 
 export function ProductionEvidence({plan,context:c,meals=[],compact=false}:{plan:Row;context:Context;meals?:Row[];compact?:boolean}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
@@ -40,6 +43,13 @@ export function ProductionEvidence({plan,context:c,meals=[],compact=false}:{plan
   <p className="production-reason"><strong>{w('Себеп','Причина')}: </strong>{plan.reason||'—'}</p>
   <ProductionBookingCheck context={c} plan={plan}/>
   <p className="muted">{date(plan.target_date)} · {w('Сақталған уақыт','Сохранено')}: {plan.created_at?new Date(plan.created_at).toLocaleString(c.lang==='kk'?'kk-KZ':'ru-RU'):'—'} · {plan.usage_mode??'—'}</p>
+  {plan.cost_basis&&<details className="production-help"><summary>{w('Шикізат құнына негізделген жоспар','План с учётом стоимости сырья')} · {date(plan.cost_basis.price_as_of)}</summary>
+    <p>{w('Асүй шегі','Лимит кухни')} · {fmt(plan.cost_basis.capacity)}. {w('Таңдалған порциялардың есептік тәуекелі','Оценка затрат при крайних значениях для выбранных порций')} · {plan.cost_basis.applied_objective_kzt} ₸</p>
+    <ul>{(plan.cost_basis.rows||[]).map((row:Row)=>{
+      const chosen=plan.portions?.find((item:Row)=>item.meal_id===row.meal_id);
+      return <li key={row.meal_id}>{name(chosen?.meal_name||row.meal_id)} · {row.ingredient_cost_kzt} ₸/{w('порция','порц.')} · {w('Ұсынылған порциялар','Предложено порций')} {fmt(row.weighted_portions)} · <strong>{w('Таңдалған порциялар','Выбрано порций')} {fmt(chosen?.portions)}</strong></li>;
+    })}</ul>
+  </details>}
   {plan.suggestion_basis&&<p className="production-help">{w('Ұсыныстың негізі','Основание предложения')}: {w('асүй шегі','лимит кухни')} {fmt(plan.suggestion_basis.capacity)} · {priorityLabel(plan.suggestion_basis.priority,c.lang)}{Number.isInteger(plan.suggestion_basis.confirmed_total)&&<> · {w('тапсырыспен','из них по заказам')} {fmt(plan.suggestion_basis.confirmed_total)}</>}</p>}
   {!compact&&<Table t={c.t} rows={plan.portions||[]} columns={[{key:'meal_id',label:c.t('meal'),render:row=>mealTitle(row,meals)},{key:'forecast_point',label:w('Болжам · порция','Прогноз · порции'),numeric:true,render:row=>fmt(row.forecast_point,1)},{key:'portions',label:w('Дайындау · порция','Приготовить · порции'),numeric:true,render:row=>fmt(row.portions)}]}/>}
   <p className="production-help">{w('Бұл сақталған нұсқа қоймадан шығыс жасамайды және сатып алуды бекітпейді.','Этот сохранённый вариант не списывает склад и не утверждает закупку.')}</p>
@@ -62,7 +72,13 @@ export default function ProductionPlanning(props:{context:Context;forecast:Row;f
 }
 function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onSelect,onLocked}:{context:Context;forecast:Row;forecastId:string;meals:Row[];selectedId:string;onSelect:(id:string)=>void;onLocked?:(locked:boolean)=>void}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru,result=forecast.result||forecast,predictions:Row[]=result.predictions||[];
- const canWrite=c.dataContext?.operations_enabled===true&&['admin','manager'].includes(c.user?.role),sourceReady=forecast.input_freshness==='unchanged';
+ const [decisionError,setDecisionError]=useState('');
+ const onDecisionError=useCallback((code:string)=>{
+  if(costDayErrors.has(code)||forecastErrors.has(code))setDecisionError(code);
+ },[]);
+ const costDayBlocked=costDayErrors.has(decisionError);
+ const canWrite=c.dataContext?.operations_enabled===true&&['admin','manager'].includes(c.user?.role);
+ const sourceReady=forecast.input_freshness==='unchanged'&&!forecastErrors.has(decisionError);
  const selected=useProductionPlan(c,forecastId,selectedId),list=useProductionList(c,forecastId);
  const working=useWorkingPlan(c,selected.data,String(result.target_date||''));
  const[draft,setDraft]=useState(false),[values,setValues]=useState<Record<string,string>>({}),[title,setTitle]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState<any>(null);
@@ -88,14 +104,14 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
  const draftTotal=predictions.reduce((sum,row)=>sum+(integer(values[row.meal_id]??'')?Number(values[row.meal_id]):0),0);
  const overCapacity=suggestionBasis?Math.max(0,draftTotal-suggestionBasis.capacity):0;
  const belowMinimum=predictions.filter(row=>(suggestionBasis?.minimumByMeal[row.meal_id]??0)>0&&integer(values[row.meal_id]??'')&&Number(values[row.meal_id])<suggestionBasis!.minimumByMeal[row.meal_id]);
- const valid=complete&&!belowMinimum.length&&!suggestionBasis?.needsRecheck&&!overCapacity&&title.trim().length>=1&&title.trim().length<=120&&reason.trim().length>=3&&reason.trim().length<=1000;
+ const valid=complete&&!belowMinimum.length&&!suggestionBasis?.needsRecheck&&!(costDayBlocked&&suggestionBasis?.priority==='receipt_cost')&&!overCapacity&&title.trim().length>=1&&title.trim().length<=120&&reason.trim().length>=3&&reason.trim().length<=1000;
  const canSuggest=predictions.length>0&&predictions.every(row=>row.point_forecast!==null&&row.point_forecast!==undefined&&Number.isFinite(Number(row.point_forecast))&&Number(row.point_forecast)>=0&&Math.ceil(Number(row.point_forecast))<=1e9);
  const variants=items(list.data).filter(row=>String(row.branch_id)===c.branch&&String(row.forecast_id)===forecastId);
  if(selected.data&&!variants.some(row=>row.id===selectedId))variants.unshift(selected.data);
  function edit(action:()=>void){if(pending.current||protection.current.uncertain||working.read()!=='clean')return;protection.current.dirty=true;command.current=null;setError(null);action()}
  async function save(){
   if(pending.current||working.read()!=='clean'||!canWrite||!c.online||(!command.current&&(!valid||!sourceReady)))return;
-  if(!command.current)command.current={key:crypto.randomUUID(),body:{branch_id:c.branch,forecast_id:forecastId,name:title.trim(),reason:reason.trim(),...(suggestionBasis?{suggestion_basis:{capacity:suggestionBasis.capacity,priority:suggestionBasis.priority,...(suggestionBasis.reservations_fingerprint?{reservations_fingerprint:suggestionBasis.reservations_fingerprint}:{})}}:{}),portions:predictions.map(row=>({meal_id:String(row.meal_id),portions:Number(values[String(row.meal_id)])}))}};
+  if(!command.current)command.current={key:crypto.randomUUID(),body:{branch_id:c.branch,forecast_id:forecastId,name:title.trim(),reason:reason.trim(),...(suggestionBasis?.priority==='receipt_cost'?{cost_basis:{capacity:suggestionBasis.capacity,cost_fingerprint:suggestionBasis.cost_fingerprint}}:suggestionBasis?{suggestion_basis:{capacity:suggestionBasis.capacity,priority:suggestionBasis.priority,...(suggestionBasis.reservations_fingerprint?{reservations_fingerprint:suggestionBasis.reservations_fingerprint}:{})}}:{}),portions:predictions.map(row=>({meal_id:String(row.meal_id),portions:Number(values[String(row.meal_id)])}))}};
   const attempt=command.current,csrf=api.csrf,requestScope=scope;pending.current=true;setBusy(true);setError(null);
   const current=()=>mounted.current&&requestScope===currentScope.current&&csrf===api.csrf;
   try{const saved=await api.post('/production-plans',attempt.body,{'Idempotency-Key':attempt.key});if(!current())return;
@@ -103,9 +119,11 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
    command.current=null;pending.current=false;protection.current={dirty:false,uncertain:false};setUncertain(false);setDraft(false);setSuggestionBasis(null);setEditorEpoch(x=>x+1);setValues({});setTitle('');setReason('');c.refresh();onSelect(String(saved.id));
   }catch(error){if(current()){
    const known=error instanceof ApiError&&c.t('error_'+error.code)!=='error_'+error.code;
-   if(error instanceof ApiError&&error.code==='PRODUCTION_BOOKINGS_CHANGED'){
+   if(error instanceof ApiError&&['PRODUCTION_BOOKINGS_CHANGED','PRODUCTION_COST_BASIS_CHANGED'].includes(error.code)){
     setSuggestionBasis(previous=>previous?{...previous,needsRecheck:true}:null);
     setError(null);
+   }else if(error instanceof ApiError&&(costDayErrors.has(error.code)||forecastErrors.has(error.code))){
+    onDecisionError(error.code);setError(null);
    }else setError(known?error:{message:w('Сақтау нәтижесі расталмады. Деректерді және сервермен байланысты тексеріңіз.','Результат сохранения не подтверждён. Проверьте данные и соединение с сервером.')});
    const unknown=!(error instanceof ApiError)||error.status===0||error.status>=500||error.code==='PRODUCTION_CONCURRENT_RETRY';protection.current.uncertain=unknown;setUncertain(unknown);if(!unknown)command.current=null;
   }}
@@ -125,15 +143,19 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
   {selectedId&&selected.data&&!selected.ready&&<p className="alert warning" role="alert">{w('Нұсқаның өзектілігі расталмаған. Жаңа болжам мен дайындау нұсқасын жасаңыз.','Актуальность варианта не подтверждена. Создайте новый прогноз и вариант приготовления.')}</p>}
   <Table t={c.t} rows={displayRows} columns={[{key:'meal_id',label:c.t('meal'),render:row=>mealTitle(row,meals)},{key:'point_forecast',label:w('Нүктелік болжам · порция','Точечный прогноз · порции'),numeric:true,render:row=>fmt(row.point_forecast,1)},{key:'portions',label:w('Дайындау · порция','Приготовить · порции'),numeric:true,render:row=>canWrite&&editing?<><input className="production-portions" type="number" min={suggestionBasis?.minimumByMeal[row.meal_id]??0} aria-invalid={belowMinimum.some(meal=>meal.meal_id===row.meal_id)||undefined} max="1000000000" step="1" inputMode="numeric" aria-label={w('Дайындау','Приготовить')+' · '+mealTitle(row,meals)} disabled={locked||!sourceReady} value={values[String(row.meal_id)]??''} onChange={event=>edit(()=>setValues(previous=>({...previous,[String(row.meal_id)]:event.target.value})))} placeholder="—"/>{Boolean(suggestionBasis?.minimumByMeal[row.meal_id])&&<small className="production-minimum">{w('Тапсырыспен','По заказам')}: {fmt(suggestionBasis?.minimumByMeal[row.meal_id])}</small>}</>:selected.data?fmt(row.saved_portions):'—'},...(predictions.some(row=>row.p10!=null)?['p10','p50','p90'].map(key=>({key,label:key,numeric:true,render:(row:Row)=>fmt(row[key],1)})):[])]}/>
   <ProductionPortionHistory context={c} forecast={forecast} forecastId={forecastId} meals={portionMeals} planState={comparisonState}/>
-  {canWrite&&editing?<div data-testid="production-editor" className="production-editor"><ProductionSuggestion key={JSON.stringify([selectedId,editorEpoch,sourceReady,c.revision])} context={c} forecastId={forecastId} target={result.target_date} predictions={predictions} meals={meals} disabled={locked||!sourceReady} hasPortions={Object.values(values).some(value=>value!=='')} onApply={(portions,basis)=>edit(()=>{setValues(portions);setSuggestionBasis(basis)})}/>
+  {canWrite&&editing?<div data-testid="production-editor" className="production-editor"><ProductionSuggestion key={JSON.stringify([selectedId,editorEpoch,sourceReady,c.revision])} context={c} forecastId={forecastId} target={result.target_date} predictions={predictions} meals={meals} disabled={locked||!sourceReady} costDayBlocked={costDayBlocked} onDecisionError={onDecisionError} hasPortions={Object.values(values).some(value=>value!=='')} onApply={(portions,basis)=>edit(()=>{setValues(portions);setSuggestionBasis(basis)})}/>
    {suggestionBasis&&<div className="production-help" role="status">{w('Қолданылған шек','Применённый лимит')}: {fmt(draftTotal)} / {fmt(suggestionBasis.capacity)} · {priorityLabel(suggestionBasis.priority,c.lang)} · {w('Тапсырыспен','По заказам')}: {fmt(suggestionBasis.confirmed_total)}. <button type="button" className="text-button" disabled={locked} onClick={()=>edit(()=>setSuggestionBasis(null))}>{w('Шекті алып тастау','Снять ограничение')}</button></div>}
-   {suggestionBasis?.needsRecheck&&<p className="alert warning" role="alert">{w('Расталған тапсырыстар өзгерді. Порциялар жобада сақталды. Ұсынысты қайта есептеп, жобаға қолданыңыз.','Подтверждённые заказы изменились. Введённые порции сохранены в черновике. Пересчитайте предложение и примените его ещё раз.')}</p>}
+   {suggestionBasis?.needsRecheck&&<p className="alert warning" role="alert">{suggestionBasis.priority==='receipt_cost'?w('Бағалар, рецепт немесе тапсырыстар өзгерді. Жоба сақталды. Салыстыруды жаңартыңыз.','Изменились цены, рецептура или заказы. Порции остались в черновике. Повторите сравнение.') : w('Расталған тапсырыстар өзгерді. Порциялар жобада сақталды. Ұсынысты қайта есептеп, жобаға қолданыңыз.','Подтверждённые заказы изменились. Введённые порции сохранены в черновике. Пересчитайте предложение и примените его ещё раз.')}</p>}
    {belowMinimum.length>0&&<p className="alert warning" role="alert">{w('Тапсырыстар үшін порция жетіспейді','Порций меньше обещанного количества')}: {belowMinimum.map(row=>mealTitle(row,meals)+' — '+w('кемінде ','минимум ')+fmt(suggestionBasis!.minimumByMeal[row.meal_id])).join(', ')}.</p>}
    {overCapacity>0&&<p className="alert warning" role="alert">{w('Шектен асқан порция саны','Превышение лимита в порциях')}: {fmt(overCapacity)}. {w('Порция санын азайтыңыз немесе шекті алып тастаңыз.','Уменьшите количество порций или снимите ограничение.')}</p>}
    <div className="production-draft-actions"><Button secondary disabled={locked||!sourceReady||!canSuggest} onClick={()=>edit(()=>{setSuggestionBasis(null);setEditorEpoch(x=>x+1);setValues(Object.fromEntries(predictions.map(row=>[String(row.meal_id),String(Math.ceil(Number(row.point_forecast)))])))})}>{w('Болжамды жоғарыға дөңгелектеп толтыру','Заполнить прогнозом с округлением вверх')}</Button>{dirty&&<button className="text-button" disabled={locked} onClick={discardDraft}>{w('Сақталмаған өзгерістерді болдырмау','Отменить несохранённые изменения')}</button>}</div><p className="production-help">{w('Толтыру батырмасы әр болжамды келесі бүтін санға дейін арттырады. Сақтауға дейін порцияларды тексеріп өзгертіңіз.','Кнопка заполнения округляет каждый прогноз вверх до целого. Проверьте и измените порции перед сохранением.')}</p>
    {dirty&&!locked&&<p className="alert warning" role="status">{w('Қалдыққа не сатып алуға өту алдында жаңа нұсқаны сақтаңыз немесе сақталмаған өзгерістерді болдырмаңыз.','Перед переходом к остаткам или закупке сохраните новый вариант либо отмените несохранённые изменения.')}</p>}
    <div className="production-form"><label>{w('Нұсқа атауы','Название варианта')}<input maxLength={120} disabled={locked||!sourceReady} value={title} onChange={event=>edit(()=>setTitle(event.target.value))}/></label><label>{w('Неліктен осы порциялар таңдалды','Почему выбраны эти порции')}<textarea minLength={3} maxLength={1000} rows={3} disabled={locked||!sourceReady} value={reason} onChange={event=>edit(()=>setReason(event.target.value))}/></label></div>
-   {!sourceReady&&<p className="alert warning">{w('Бастапқы деректердің өзектілігі расталмаған. Алдымен болжамды қайта есептеңіз.','Актуальность исходных данных не подтверждена. Сначала пересчитайте прогноз.')}</p>}
+   {(!sourceReady||costDayBlocked)&&<div className="alert warning" role="alert">
+    <p>{costDayBlocked?c.t('error_'+decisionError):w('Бастапқы деректердің өзектілігі расталмаған. Алдымен болжамды қайта есептеңіз.','Актуальность исходных данных не подтверждена. Сначала пересчитайте прогноз.')}</p>
+    <a href="/forecasts" target="_blank" rel="noopener noreferrer">{w('Жаңа болжамды бөлек қойындыда ашу','Открыть новый прогноз в отдельной вкладке')}</a>
+    {dirty&&<p>{w('Енгізілген порциялар осы қойындыда қалады.','Введённые порции останутся в этой вкладке.')}</p>}
+   </div>}
    {!complete&&<p className="production-help">{w('Әр тағамға 0-ден 1 000 000 000-ға дейін бүтін сан енгізіңіз. Бос жол нөл емес.','Введите целое число от 0 до 1 000 000 000 для каждого блюда. Пустое поле не равно нулю.')}</p>}
    {uncertain&&<p className="alert warning" role="alert">{w('Сақтау жауабы алынбады. Өрістер уақытша жабық: сол сұрауды қайталап, нәтижені тексеріңіз.','Ответ о сохранении не получен. Поля временно заблокированы: повторите тот же запрос, чтобы проверить результат.')}</p>}
    {error&&<ErrorBox error={error} t={c.t}/>}

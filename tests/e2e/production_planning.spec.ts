@@ -48,6 +48,105 @@ async function install(page:Page,options:FixtureOptions={}){
 }
 const editor=(page:Page)=>page.getByTestId('production-editor');
 const area=(page:Page)=>page.getByTestId('production-planning');
+
+for(const failure of [
+ {code:'PRODUCTION_COST_BASIS_CHANGED',notice:'Повторите сравнение'},
+ {code:'DAY_FINALIZATION_CHANGED',notice:'Сначала пересчитайте прогноз'},
+ {code:'DAY_FINALIZATION_REVOKED',notice:'Сначала пересчитайте прогноз'},
+ {code:'PRODUCTION_COST_DAY_CLOSED',notice:'Смена на дату приготовления уже закрыта'},
+]){
+test('cost-based portions preserve the draft on '+failure.code,async({page})=>{
+ const state=await install(page,{intervals:true});
+ const fingerprint='a'.repeat(64);
+ const rows=[['meal-a','Бауырдақ',5,7],['meal-b','Сорпа',5,3]].map(([meal_id,meal_name,balanced_portions,weighted_portions])=>({
+  meal_id,meal_name,balanced_portions,weighted_portions,confirmed_minimum:0,ingredient_cost_kzt:'200.00',
+  menu_price_kzt:'400.00',recipe_version:'v1',ingredients:[{ingredient_id:'rice',unit:'kg',unit_cost_kzt:'1000.00'}]
+ }));
+ await page.route('**/api/v1/production-cost-comparison?**',route=>route.fulfill({json:{
+  ...origin,currency:'KZT',method:'receipt_cost_minimax_v1',status:'ready',forecast_id:forecastId,branch_id:'1',
+  target_date:'2026-01-01',price_as_of:'2026-01-01',capacity:10,confirmed_total:0,cost_fingerprint:fingerprint,
+  weighted_total_portions:10,balanced_total_portions:10,weighted_objective_kzt:'1000.00',balanced_objective_kzt:'1100.00',rows
+ }}));
+ await page.goto('/forecasts/'+forecastId);
+ const tool=page.getByTestId('production-suggestion');
+ await tool.locator(':scope>summary').click();
+ await tool.getByLabel('Лимит кухни, порций').fill('10');
+ await tool.getByLabel('Приоритет').selectOption('receipt_cost');
+ await tool.getByRole('button',{name:'Сравнить варианты'}).click();
+ await expect(tool).toContainText('1100.00 ₸');
+ expect(state.mutations).toHaveLength(0);
+ await tool.getByRole('button',{name:'Применить в черновике'}).click();
+ await expect(area(page).getByRole('spinbutton').first()).toHaveValue('7');
+ await area(page).getByRole('spinbutton').first().fill('6');
+ await describe(page);
+ let submitted:any;
+ await page.route('**/api/v1/production-plans',async route=>{
+  submitted=route.request().postDataJSON();
+  await route.fulfill({status:409,json:{detail:{code:failure.code,message:'Changed'}}});
+ });
+ await editor(page).getByRole('button',{name:'Сохранить новый вариант'}).click();
+ await expect(editor(page)).toContainText(failure.notice);
+ await expect(area(page).getByRole('spinbutton').first()).toHaveValue('6');
+ expect(submitted.cost_basis).toEqual({capacity:10,cost_fingerprint:fingerprint});
+ expect(submitted.suggestion_basis).toBeUndefined();
+ await expect(editor(page).getByRole('button',{name:'Сохранить новый вариант'})).toBeDisabled();
+ const next=editor(page).getByRole('link',{name:'Открыть новый прогноз в отдельной вкладке'});
+ if(failure.code==='PRODUCTION_COST_BASIS_CHANGED'){
+  await expect(next).toHaveCount(0);
+  await expect(tool.getByRole('button',{name:'Сравнить варианты'})).toBeEnabled();
+ }else{
+  await expect(next).toHaveAttribute('href','/forecasts');
+  await expect(next).toHaveAttribute('target','_blank');
+  await expect(editor(page).getByLabel('Название варианта')).toHaveValue('Обед без супа');
+  if(failure.code==='DAY_FINALIZATION_CHANGED'){
+   const popup=page.waitForEvent('popup');
+   await next.click();
+   const newForecast=await popup;
+   await expect(newForecast).toHaveURL(/\/forecasts$/);
+   await newForecast.close();
+   await expect(area(page).getByRole('spinbutton').first()).toHaveValue('6');
+  }
+ }
+});
+}
+
+test('a closed day reported by comparison leaves manual portions intact',async({page})=>{
+ await install(page,{intervals:true});
+ await page.route('**/api/v1/production-cost-comparison?**',route=>route.fulfill({status:409,
+  json:{detail:{code:'PRODUCTION_COST_DAY_CLOSED',message:'Closed'}}}));
+ await page.goto('/forecasts/'+forecastId);
+ const portions=area(page).getByRole('spinbutton').first();
+ await portions.fill('16');
+ const tool=page.getByTestId('production-suggestion');
+ await tool.locator(':scope>summary').click();
+ await tool.getByLabel('Лимит кухни, порций').fill('20');
+ await tool.getByLabel('Приоритет').selectOption('receipt_cost');
+ const compare=tool.getByRole('button',{name:'Сравнить варианты'});
+ await compare.click();
+ await expect(editor(page)).toContainText('Смена на дату приготовления уже закрыта');
+ await expect(compare).toBeDisabled();
+ await expect(tool.getByRole('button',{name:'Применить в черновике'})).toHaveCount(0);
+ await expect(portions).toHaveValue('16');
+});
+
+test('missing recipe prices prevent applying a monetary allocation',async({page})=>{
+ await install(page,{intervals:true});
+ await page.route('**/api/v1/production-cost-comparison?**',route=>route.fulfill({json:{
+  ...origin,method:'receipt_cost_minimax_v1',status:'incomplete_costs',forecast_id:forecastId,branch_id:'1',
+  target_date:'2026-01-01',price_as_of:'2026-01-01',capacity:10,rows:[{meal_id:'meal-a',meal_name:'Бауырдақ',
+  weighted_portions:null,balanced_portions:5,ingredient_cost_kzt:null,ingredients:[{ingredient_id:'oil',unit:'L',unit_cost_kzt:null}]}]
+ }}));
+ await page.goto('/forecasts/'+forecastId);
+ const tool=page.getByTestId('production-suggestion');
+ await tool.locator(':scope>summary').click();
+ await tool.getByLabel('Лимит кухни, порций').fill('10');
+ await tool.getByLabel('Приоритет').selectOption('receipt_cost');
+ await tool.getByRole('button',{name:'Сравнить варианты'}).click();
+ await expect(tool).toContainText('Для расчёта нужны данные по каждому блюду');
+ await tool.getByText('Основание расчёта',{exact:true}).click();
+ await expect(tool).toContainText('Закупочная цена неизвестна');
+ await expect(tool.getByRole('button',{name:'Применить в черновике'})).toHaveCount(0);
+});
 async function describe(page:Page){await editor(page).getByLabel('Название варианта',{exact:true}).fill('Обед без супа');await editor(page).getByLabel('Почему выбраны эти порции',{exact:true}).fill('Ожидаем заказ группы, суп сегодня не готовим');}
 
 test.describe('kitchen capacity',()=>{

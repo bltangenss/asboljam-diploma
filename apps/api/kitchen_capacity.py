@@ -1,6 +1,7 @@
 """Allocate interchangeable one-portion kitchen slots against forecast intervals."""
 from fractions import Fraction
 from math import isfinite
+from collections import defaultdict
 
 
 # Relative penalties per surplus or missing portion, not monetary costs.
@@ -15,54 +16,82 @@ def _quantile(value):
 
 
 def suggest_portions(predictions, capacity, priority, confirmed=None):
-    """Minimize sum_i max(Co*(q_i-low_i), Cu*(high_i-q_i)) for integer q.
-
-    For each dish every increment up to floor(the continuous optimum) earns
-    exactly Cu. The next increment can earn a smaller positive improvement,
-    and every subsequent increment increases loss. Allocate entire stretches
-    at once so runtime scales with dishes, even for a very large kitchen limit.
-    """
-    if type(capacity) is not int or not 0 <= capacity <= MAX_PORTIONS or priority not in WEIGHTS:
+    if priority not in WEIGHTS:
         raise ValueError('Invalid kitchen capacity or planning priority.')
+    result = _allocate(predictions, capacity, lambda meal: WEIGHTS[priority], confirmed)
+    return dict(method='interval_minimax_v1', priority=priority, **result)
+
+
+def weighted_portions(predictions, capacity, weights, confirmed):
+    """Use one exact rational surplus/shortage pair per dish."""
+    if set(weights) != {row.get('meal_id') for row in predictions}:
+        raise ValueError('Every dish must have a confirmed cost pair.')
+    return _allocate(predictions, capacity, weights.__getitem__, confirmed)
+
+
+def interval_objective(prediction, portions, over, under):
+    return max(over * (portions - _quantile(prediction['p10'])),
+               under * (_quantile(prediction['p90']) - portions), Fraction(0))
+
+
+def _allocate(predictions, capacity, weights_for, confirmed):
+    """Allocate highest marginal decreases of the separable convex integer objective.
+
+    Each dish has at most two positive-gain segments: a run of equal increments
+    before its continuous optimum and possibly one fractional-boundary increment.
+    """
+    if type(capacity) is not int or not 0 <= capacity <= MAX_PORTIONS:
+        raise ValueError('Invalid kitchen capacity.')
     if not isinstance(predictions, list) or not predictions or len(predictions) > 1000:
         raise ValueError('A saved menu with forecast intervals is required.')
-    over, under = WEIGHTS[priority]
     confirmed = {} if confirmed is None else confirmed
     if any(type(count) is not int or not 0 <= count <= MAX_PORTIONS for count in confirmed.values()):
         raise ValueError('Invalid number of confirmed portions.')
-    floors, gains = {}, {}
+    unconstrained, groups = {}, defaultdict(dict)
     for row in predictions:
         meal = row.get('meal_id')
-        if not isinstance(meal, str) or not meal or meal in floors:
+        if not isinstance(meal, str) or not meal or meal in unconstrained:
             raise ValueError('Expected one forecast per dish.')
         low, median, high = (_quantile(row.get(k)) for k in ('p10','p50','p90'))
         if not low <= median <= high:
             raise ValueError('Forecast quantiles must be ordered.')
+        over, under = weights_for(meal)
+        if over < 0 or under < 0:
+            raise ValueError('Cost weights must be nonnegative.')
+        minimum = confirmed.get(meal, 0)
+        # No shortage contribution: the booked floor already minimizes positive loss.
+        if not under:
+            unconstrained[meal] = minimum
+            continue
         crossing = (over*low + under*high) / (over+under)
         floor = crossing.numerator // crossing.denominator
-        floors[meal] = floor
-        gains[meal] = under*(high-floor) - over*(floor+1-low)
+        gain = under*(high-floor) - over*(floor+1-low)
+        if floor > minimum:
+            groups[under][meal] = floor-minimum
+        if gain > 0 and floor >= minimum:
+            groups[gain][meal] = groups[gain].get(meal,0)+1
+        unconstrained[meal] = max(minimum, floor + int(gain > 0))
 
-    # If equally valuable slots are scarce, share in proportion to each dish's
-    # floor demand. Largest remainders exhaust capacity; meal ID breaks ties.
-    if confirmed.keys() - floors.keys() or sum(confirmed.values()) > capacity:
+    if confirmed.keys() - unconstrained.keys() or sum(confirmed.values()) > capacity:
         raise ValueError('The forecast and kitchen capacity cannot cover all confirmed portions.')
     remaining = capacity - sum(confirmed.values())
-    extra_floor = {meal:max(count-confirmed.get(meal,0),0) for meal,count in floors.items()}
-    floor_sum = sum(extra_floor.values())
-    if remaining < floor_sum:
-        shares = {meal: divmod(remaining*count, floor_sum) for meal,count in extra_floor.items()}
-        chosen = {meal: confirmed.get(meal,0)+share for meal,(share,_) in shares.items()}
-        for meal in sorted(shares, key=lambda m: (-shares[m][1],m))[:capacity-sum(chosen.values())]:
+    chosen = {meal:confirmed.get(meal,0) for meal in unconstrained}
+    for gain in sorted(groups, reverse=True):
+        if not remaining:
+            break
+        demand = groups[gain]
+        size = sum(demand.values())
+        available = min(remaining, size)
+        shares = {meal: divmod(available*count, size) for meal,count in demand.items()}
+        for meal, (share, _) in shares.items():
+            chosen[meal] += share
+        left = available - sum(share for share,_ in shares.values())
+        for meal in sorted(shares,key=lambda m:(-shares[m][1],m))[:left]:
             chosen[meal] += 1
-    else:
-        chosen = {meal:max(floor,confirmed.get(meal,0)) for meal,floor in floors.items()}
-        positive = (meal for meal,gain in gains.items() if gain > 0 and chosen[meal]==floors[meal])
-        for meal in sorted(positive, key=lambda m: (-gains[m],m))[:remaining-floor_sum]:
-            chosen[meal] += 1
+        remaining -= available
     rows = [dict(meal_id=meal, portions=chosen[meal], confirmed_minimum=confirmed.get(meal,0),
-                 unconstrained_portions=max(confirmed.get(meal,0), floors[meal] + int(gains[meal] > 0))) for meal in sorted(chosen)]
-    return dict(method='interval_minimax_v1', priority=priority, capacity=capacity,
+                 unconstrained_portions=unconstrained[meal]) for meal in sorted(chosen)]
+    return dict(capacity=capacity,
                 confirmed_total=sum(confirmed.values()),
                 total_portions=sum(chosen.values()), unconstrained_total=sum(row['unconstrained_portions'] for row in rows),
                 rows=rows)

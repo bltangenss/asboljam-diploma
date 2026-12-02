@@ -118,8 +118,12 @@ test('quantile chart uses observed history and exposes the measured model card',
  await page.goto('/');await page.getByLabel('Электрондық пошта').fill(login.email);await page.getByLabel('Құпиясөз').fill(login.password);await page.getByRole('button',{name:'Жүйеге кіру',exact:true}).click();await page.locator('.app-header').getByRole('button',{name:'Болжам',exact:true}).click();
  await page.locator('.planning-options>summary').click();await page.getByLabel('Модель',{exact:true}).selectOption('hist_gradient_boosting');await page.getByRole('button',{name:'Есептеу',exact:true}).click();await expect(page).toHaveURL(/\/forecasts\/[a-f0-9]+$/,{timeout:120000});
  await page.locator('.planning-chart-disclosure>summary').click();await expect(page.getByTestId('forecast-time-chart')).toBeVisible();await expect(page.locator('[data-series="observed"]')).toHaveCount(28);await expect(page.getByTestId('forecast-interval')).toBeVisible();await expect(page.getByTestId('forecast-target-point')).toHaveAttribute('data-date','2026-01-01');
+ // These are modal sheets. Return to the opener before selecting another tool.
+ await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.locator('.planning-chart-disclosure>summary')).toBeFocused();
  await page.locator('.metrics-panel summary').click();await expect(page.locator('.metrics-panel tbody')).toBeVisible();await expect(page.locator('.metrics-panel tbody tr')).toHaveCount(3);await expect(page.locator('.metrics-panel tbody')).toContainText('336');
- // Chips switch sheets like tabs: return to the chart before choosing its meal.
+ await page.getByRole('dialog').getByRole('button',{name:'Жабу',exact:true}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('.metrics-panel>summary')).toBeFocused();
  await page.locator('.planning-chart-disclosure>summary').click();await page.getByLabel('Графиктегі тағам',{exact:true}).selectOption('2');await expect(page.locator('[data-series="observed"]')).toHaveCount(28);await page.screenshot({path:artifactDirectory+'/forecast-quantiles.png',fullPage:true,animations:'disabled'});
  await page.setViewportSize({width:360,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
 });
