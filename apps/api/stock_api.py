@@ -58,6 +58,12 @@ class RecipeUsage(StockInput):
     portions: dict[SourceId, Portions] = Field(min_length=1, max_length=200)
 
 
+class PurchaseOrderLink(StockInput):
+    plan_id: SourceId
+    plan_version: Annotated[int, Field(strict=True, ge=1)]
+    supplier_id: SourceId
+
+
 class StockMovementInput(StockInput):
     branch_id: SourceId
     expected_version: Annotated[int, Field(strict=True, ge=1)]
@@ -66,6 +72,7 @@ class StockMovementInput(StockInput):
     source_reference: str = Field(min_length=1, max_length=128)
     supplier_name: str | None = Field(default=None, min_length=1, max_length=128)
     receipt_basis: ReceiptBasis | None = None
+    purchase_order: PurchaseOrderLink | None = None
     reason: str = Field(min_length=3, max_length=1000)
     lines: list[StockLine] | None = Field(default=None, min_length=1, max_length=500)
     reverses_id: SourceId | None = None
@@ -105,6 +112,7 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
     from . import stock_service as service
     from . import stock_recipes as recipes
     from . import purchase_prices
+    from . import stock_order_receipts as orders
     from .receipt_impact import receipt_impact
 
     def access(request, db, user, branch_id, *, write=False, elevated=False):
@@ -132,6 +140,19 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
         meals = rows_for(db, user.organization_id, 'meals')
         ensure_rows(context, ingredients + meals)
         return {**metadata(db, user.organization_id), 'ingredients': ingredients, 'meals': meals}
+
+    @app.get('/api/v1/stock/receivable-orders')
+    def receivable_orders(request: Request, branch_id: SourceId, business_date: BusinessDate, limit: int = Query(25, ge=1, le=100),
+                          cursor: str = Query('0', min_length=1, max_length=500), user=Depends(current), db=Depends(get_db)):
+        access(request, db, user, branch_id)
+        return orders.receivable_orders(db, user, branch_id, business_date, limit, cursor)
+
+    @app.get('/api/v1/stock/order-reconciliation')
+    def order_reconciliation(request: Request, branch_id: SourceId, as_of: BusinessDate, plan_id: SourceId, supplier_id: SourceId,
+                             plan_version: int = Query(ge=1), user=Depends(current), db=Depends(get_db)):
+        access(request, db, user, branch_id)
+        return orders.order_reconciliation(db, user, branch_id, as_of,
+            dict(plan_id=plan_id, supplier_id=supplier_id, plan_version=plan_version))
 
     @app.get('/api/v1/stock/ledger')
     def position(request: Request, branch_id: SourceId, opening_date: BusinessDate,

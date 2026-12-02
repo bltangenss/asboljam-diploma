@@ -419,7 +419,7 @@ def recipe_requirements_view(db, user, *, branch_id, business_date, portions):
 
 def preview_movement(db, user, *, branch_id, expected_version, kind, business_date,
                      source_reference, reason, lines=None, reverses_id=None, recipe_usage=None, supplier_name=None,
-                     receipt_basis=None):
+                     receipt_basis=None, purchase_order=None):
     """Return signed entries and before/after balances, without persisting them."""
     actor, context = _actor(db, user, branch_id, write=True, kind=kind)
     reason = _reason(reason); source_reference = _reference(source_reference)
@@ -470,6 +470,11 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
         reject('STOCK_RECIPE_INPUT', 'Recipe portions belong only to recipe usage.')
     after, entries = apply_document(latest, effective_lines, kind=kind, business_date=business_date,
                                     ingredients=ingredients, reversal=kind == 'reversal')
+    order_fields = {}
+    if purchase_order is not None:
+        from .stock_order_receipts import bind_order
+        order_fields = bind_order(db, actor, context, branch_id, business_date, kind, receipt_basis, supplier_name, entries, purchase_order)
+        supplier_name = order_fields['purchase_order']['supplier_name']
     from .purchase_prices import bind_receipt_prices
     supplier_fields = bind_receipt_prices(kind, supplier_name, lines, entries,
                                          receipt_basis=receipt_basis, reference=source_reference)
@@ -480,18 +485,18 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
         business_date=business_date, source_reference=source_reference, reason=reason,
         reverses_id=reverses_id, entries=entries, recipe_evidence=recipe_evidence,
         baseline_lineage=ledger.baseline_lineage, count_anchor=_anchor_summary(active_anchor), data_context=context,
-        balances_before=_rows(latest), balances_after=_rows(after), **supplier_fields, **reversal_source)
+        balances_before=_rows(latest), balances_after=_rows(after), **supplier_fields, **reversal_source, **order_fields)
     return {name: deepcopy(evidence[name]) for name in ('operation', 'ledger_id', 'branch_id', 'version', 'sequence',
             'kind', 'business_date', 'source_reference', 'reason', 'reverses_id', 'entries',
             'recipe_evidence', 'balances_before', 'balances_after')} | {
                 'preview_fingerprint': fingerprint(evidence), 'public_context': public_context(context),
-                **supplier_fields, **reversal_source}
+                **supplier_fields, **reversal_source, **order_fields}
 
 
 def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
                   source_reference, reason, expected_fingerprint, idempotency_key,
                   lines=None, reverses_id=None, recipe_usage=None, supplier_name=None, receipt_basis=None,
-                  confirm_internal_receipt=None):
+                  confirm_internal_receipt=None, purchase_order=None):
     actor, context = _actor(db, user, branch_id, write=True, kind=kind)
     key = _key(idempotency_key); expected = _expected_fingerprint(expected_fingerprint)
     reason = _reason(reason); source_reference = _reference(source_reference)
@@ -506,6 +511,8 @@ def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
         options['supplier_name'] = supplier_name
     if receipt_basis is not None:
         options['receipt_basis'] = receipt_basis
+    if purchase_order is not None:
+        options['purchase_order'] = purchase_order
     confirmation = {}
     if receipt_basis == 'internal_market_record':
         if kind != 'receipt' or confirm_internal_receipt is not True:
@@ -537,7 +544,10 @@ def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
     if priced_lines or 'supplier_name' in preview or receipt_basis is not None:
         db.add(StockReceiptPrice(movement_id=movement.id, supplier_name=preview.get('supplier_name'),
                                  priced_lines=priced_lines, receipt_basis=receipt_basis))
-    source = {name: preview[name] for name in ('receipt_basis', 'internal_number', 'original_receipt_basis',
+    if purchase_order is not None:
+        from .stock_order_model import StockReceiptOrder
+        db.add(StockReceiptOrder(movement_id=movement.id, order_fingerprint=preview['order_fingerprint'], **preview['purchase_order']))
+    source = {name: preview[name] for name in ('receipt_basis', 'internal_number', 'purchase_order', 'original_receipt_basis',
                                                'original_internal_number') if name in preview}
     response = dict(ledger_id=ledger.id, movement_id=movement.id, branch_id=branch_id,
         version=expected_version + 1, sequence=movement.sequence, status='posted',
@@ -601,6 +611,8 @@ def list_movements(db, user, *, branch_id, limit=50, cursor=0, receipt_basis=Non
         history = [_movement_view(row) for row in db.scalars(select(StockMovement).where(*selected)
             .order_by(StockMovement.sequence.desc()).offset(cursor).limit(limit))]
         enrich_movement_views(db, history, scope)
+        from .stock_order_receipts import attach_order_history
+        attach_order_history(db, history, scope)
         reversal_links = dict(db.execute(select(StockMovement.reverses_id, StockMovement.id).where(
             *scope, StockMovement.reverses_id.in_([row['id'] for row in history]))).all()) if history else {}
         for row in history:

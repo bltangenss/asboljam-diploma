@@ -1,0 +1,136 @@
+import {useEffect,useState} from 'react';
+import {type Context,type Row,date,name,shiftDate} from './shared';
+import {useWorkdayData} from './workdayData';
+
+export type OrderRef={plan_id:string;plan_version:number;supplier_id:string};
+export type ReceiptOrder=OrderRef&{supplier_name:string;target_date:string};
+type W=(kk:string,ru:string)=>string;
+
+function isOrderKey(value:unknown):value is OrderRef{
+ const row=value as Partial<OrderRef>|null;
+ return !!row&&typeof row.plan_id==='string'&&!!row.plan_id&&Number.isSafeInteger(row.plan_version)&&Number(row.plan_version)>0&&typeof row.supplier_id==='string'&&!!row.supplier_id;
+}
+export function sameReceiptOrder(a:unknown,b:unknown){
+ return isOrderKey(a)&&isOrderKey(b)&&a.plan_id===b.plan_id&&a.plan_version===b.plan_version&&a.supplier_id===b.supplier_id;
+}
+const orderId=(order:OrderRef)=>JSON.stringify([order.plan_id,order.plan_version,order.supplier_id]);
+const decimalText=(value:string)=>String(value).replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1');
+const positive=(value:unknown)=>typeof value==='string'&&/[1-9]/.test(value);
+
+// Receipt quantities and order quantities are decimal strings. Keep all nine supported
+// fractional places when several actual lots cover one ordered ingredient.
+function nanounits(value:unknown){
+ const match=/^(\d+)(?:\.(\d{1,9}))?$/.exec(String(value));
+ return match?BigInt(match[1]+(match[2]||'').padEnd(9,'0')):null;
+}
+function displayUnits(value:bigint){
+ const digits=value.toString().padStart(10,'0');
+ return decimalText(digits.slice(0,-9)+'.'+digits.slice(-9));
+}
+function orderQuery(branch:string,asOf:string,order:OrderRef){
+ return '/stock/order-reconciliation?'+new URLSearchParams({branch_id:branch,as_of:asOf,plan_id:order.plan_id,plan_version:String(order.plan_version),supplier_id:order.supplier_id});
+}
+function scopedReport(data:Row|null,c:Context,asOf:string,order:OrderRef|null){
+ return data&&data.branch_id===c.branch&&data.as_of===asOf&&data.public_context?.data_origin===c.dataContext?.data_origin&&data.public_context?.usage_mode===c.dataContext?.usage_mode&&sameReceiptOrder(data.order,order)&&typeof data.order.supplier_name==='string'&&Array.isArray(data.rows)&&Array.isArray(data.receipts)&&data.totals?data:null;
+}
+
+export function OrderReceiptPreview({context:c,body,preview,ingredientName}:{context:Context;body:Row;preview:Row;ingredientName:(id:string)=>string}){
+ const w:W=(kk,ru)=>c.lang==='kk'?kk:ru;
+ const order=preview.purchase_order;
+ const state=useWorkdayData(c,orderQuery(c.branch,body.business_date,order));
+ const report=scopedReport(state.data,c,body.business_date,order);
+ const remaining=new Map<string,{id:string;unit:string;before:bigint;actual:bigint}>();
+ let complete=!!report;
+ for(const row of report?.rows||[]){
+  const before=nanounits(row.short_qty);
+  if(before===null){complete=false;break}
+  remaining.set(JSON.stringify([row.ingredient_id,row.unit]),{id:row.ingredient_id,unit:row.unit,before,actual:0n});
+ }
+ for(const line of body.lines){
+  const key=JSON.stringify([line.ingredient_id,line.unit]),qty=nanounits(line.quantity);
+  if(qty===null){complete=false;break}
+  const row=remaining.get(key)??{id:line.ingredient_id,unit:line.unit,before:0n,actual:0n};
+  row.actual+=qty;remaining.set(key,row);
+ }
+ return <section data-testid="preview-purchase-order"><h4>{w('Өтінімге тіркеледі','Будет связан с заявкой')} {order.plan_id} · v{order.plan_version} · {order.supplier_name}</h4>
+  {(preview.order_warnings||[]).map((row:Row)=><p className="alert warning" data-testid="order-extra-warning" key={row.ingredient_id+row.unit}>{w('Өтінімнен тыс','Вне заявки')} · {ingredientName(row.ingredient_id)} ({row.unit})</p>)}
+  {state.loading?<p>{c.t('loading')}</p>:!complete?<p className="alert warning">{w('Өтінімдегі ағымдағы қалдықты тексеру мүмкін болмады.','Не удалось проверить текущий остаток по заявке.')}</p>:<div className="stock-table" role="region" tabIndex={0} aria-label={w('Осы жүкқұжаттың әсері','Как накладная изменит остаток заявки')}><table><thead><tr>{[c.t('ingredient'),c.t('unit'),w('Қазір қалды','Осталось до прихода'),w('Бұл жүкқұжатта','В этой накладной'),w('Қалады','Останется'),w('Осы кірістегі артық мөлшер','Из этого прихода сверх заявки')].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+   {Array.from(remaining.values()).filter(row=>row.before>0n||row.actual>0n).map(row=><tr key={row.id+':'+row.unit}><th scope="row">{ingredientName(row.id)}</th><td>{row.unit}</td><td>{displayUnits(row.before)}</td><td>{displayUnits(row.actual)}</td><td>{displayUnits(row.before>row.actual?row.before-row.actual:0n)}</td><td>{displayUnits(row.actual>row.before?row.actual-row.before:0n)}</td></tr>)}
+  </tbody></table></div>}
+ </section>;
+}
+
+export function stockOrderError(code:string,w:W){
+ switch(code){
+ case 'STOCK_ORDER_NOT_FOUND':case 'STOCK_ORDER_NOT_APPROVED':case 'STOCK_ORDER_VERSION':
+  return w('Таңдалған нұсқаны қабылдауға болмайды. Бекітілген өтінімді қайта таңдаңыз.','Эта версия недоступна для приёмки. Выберите утверждённую заявку заново.');
+ case 'STOCK_ORDER_SOURCE_MISMATCH':case 'STOCK_ORDER_INCOMPLETE':
+  return w('Өтінімнің бастапқы деректерін тексеру мүмкін болмады.','Не удалось подтвердить исходные данные заявки.');
+ case 'STOCK_ORDER_SUPPLIER':case 'STOCK_ORDER_BASIS':
+  return w('Өтінімдегі жеткізушінің жүкқұжатын таңдаңыз.','Для этой заявки нужна накладная указанного поставщика.');
+ case 'STOCK_ORDER_DATE':
+  return w('Күнді тексеріңіз: қабылдау өтінім күнінен ерте болмауы тиіс.','Проверьте дату. Приёмку можно связать с заявкой начиная с даты закупки.');
+ case 'STOCK_ORDER_NO_MATCH':case 'STOCK_ORDER_UNIT':
+  return w('Өлшем бірлігін тексеріңіз. Құжатта өтінімнен кемінде бір тауар болуы керек.','Проверьте единицы. В документе должна быть хотя бы одна заказанная позиция.');
+ default:return '';
+ }
+}
+
+type Props={context:Context;revision:number;listOpen:boolean;locked:boolean;canAttach:boolean;hasLedger:boolean;earliestReceipt?:string;receiptDate:string;
+ linked:ReceiptOrder|null;onDetach:()=>void;onAttach:(order:ReceiptOrder,day:string)=>void};
+export default function StockOrderFulfillment({context:c,revision,listOpen,locked,canAttach,hasLedger,earliestReceipt,receiptDate,linked,onDetach,onAttach}:Props){
+ const w:W=(kk,ru)=>c.lang==='kk'?kk:ru;
+ const params=new URLSearchParams(c.route.split('?')[1]||'');
+ const address={plan_id:params.get('receipt_plan')||'',plan_version:Number(params.get('receipt_version')),supplier_id:params.get('receipt_supplier')||''};
+ const requested=params.has('receipt_plan')||params.has('receipt_version')||params.has('receipt_supplier');
+ const direct=requested&&params.get('branch_id')===c.branch&&isOrderKey(address);
+ const maxDay=c.dataContext?.data_origin==='SYNTHETIC'?'2026-01-01':c.dataContext?.business_date||'';
+ const [expanded,setExpanded]=useState(requested),[selectedDay,setAsOf]=useState(maxDay);
+ const asOf=linked?receiptDate:selectedDay;
+ useEffect(()=>{if(linked)setAsOf(receiptDate)},[linked,receiptDate]);
+ const [selected,setSelected]=useState<OrderRef|null>(direct?address:linked);
+ const [cursor,setCursor]=useState(''),[retry,setRetry]=useState(0);
+ const open=listOpen||expanded||!!linked;
+ const dayOK=!!asOf&&shiftDate(asOf,0)===asOf&&(!maxDay||asOf<=maxDay);
+ const listParams=new URLSearchParams({branch_id:c.branch,business_date:asOf,limit:'25'});
+ if(cursor)listParams.set('cursor',cursor);
+ const list=useWorkdayData(c,open&&dayOK?'/stock/receivable-orders?'+listParams:null,revision+retry);
+ const state=useWorkdayData(c,open&&dayOK&&selected?orderQuery(c.branch,asOf,selected):null,revision+retry);
+ const provenance=(data:Row)=>data.public_context?.data_origin===c.dataContext?.data_origin&&data.public_context?.usage_mode===c.dataContext?.usage_mode;
+ const validList=list.data&&list.data.branch_id===c.branch&&list.data.business_date===asOf&&provenance(list.data)&&Array.isArray(list.data.items);
+ const rows:ReceiptOrder[]=validList?list.data!.items.filter((item:ReceiptOrder)=>isOrderKey(item)&&item.supplier_name&&item.target_date):[];
+ const report=scopedReport(state.data,c,asOf,selected);
+ const outstanding=report?.rows.some((row:Row)=>positive(row.short_qty));
+ const extras=report?.rows.some((row:Row)=>positive(row.excess_qty)||row.extra_item);
+ const attached=!!linked&&sameReceiptOrder(linked,selected);
+ const retryButton=<button type="button" className="text-button" disabled={locked} onClick={()=>setRetry(n=>n+1)}>{w('Қайталау','Повторить')}</button>;
+ return <section className="panel stock-body" aria-label={w('Өтінім бойынша қабылдау','Приёмка по заявке')}>
+  {listOpen?<h3>{w('Бекітілген жеткізілімдер','Утверждённые поставки')}</h3>:<button type="button" className="text-button" disabled={locked||!!linked} aria-expanded={open} onClick={()=>setExpanded(!open)}>{w('Бекітілген өтінімді таңдау','Выбрать утверждённую заявку')}</button>}
+  {open&&<>
+   <p className="stock-help">{w('Өтінімді жеткізушінің жүкқұжаттарымен салыстырыңыз. Мұнда осы өтінімге тіркелген кірістер ғана есептеледі.','Сверьте заявку с накладными поставщика. Здесь учтены только приходы, которые связали с этой заявкой.')}</p>
+   {requested&&!direct&&<p className="alert warning">{w('Сілтемедегі филиал немесе нұсқа сәйкес келмейді. Өтінімді осы филиалдан таңдаңыз.','Филиал или версия в ссылке не совпадают. Выберите заявку из списка этой точки.')}</p>}
+   <div className="stock-fields">
+    <label>{w('Қай күнге салыстыру','Сверить на дату')}<input type="date" max={maxDay||undefined} value={asOf} disabled={locked||!!linked} onChange={e=>{setAsOf(e.target.value);setCursor('')}}/>{linked&&<small>{w('Күн кіріс құжатымен бірге өзгереді.','Дату можно изменить в документе прихода.')}</small>}</label>
+    <label>{w('Жеткізуші және өтінім','Поставщик и заявка')}<select data-testid="stock-order-select" disabled={locked||!validList} value={selected?orderId(selected):''} onChange={e=>{onDetach();setSelected(rows.find(row=>orderId(row)===e.target.value)||null)}}>
+     <option value="">{w('Өтінімді таңдаңыз','Выберите заявку')}</option>
+     {selected&&!rows.some(row=>sameReceiptOrder(row,selected))&&<option value={orderId(selected)}>{report?.order.supplier_name||selected.supplier_id} · {selected.plan_id} · v{selected.plan_version}</option>}
+     {rows.map(order=><option key={orderId(order)} value={orderId(order)}>{order.supplier_name} · {date(order.target_date)} · {order.plan_id} · v{order.plan_version}</option>)}
+    </select></label>
+   </div>
+   {!dayOK?<p className="alert warning">{w('Жарамды күнді таңдаңыз.','Выберите допустимую дату.')}</p>:list.loading?<p role="status">{c.t('loading')}</p>:!validList?<p className="alert warning">{w('Өтінімдер тізімі жүктелмеді.','Список заявок не загрузился.')} {retryButton}</p>:!rows.length&&!selected&&<p>{cursor||list.data!.next_cursor?w('Осы бетте қолжетімді өтінім жоқ.','На этой странице доступных заявок нет.'):w('Осы күнге дейін филиалда қабылдауға жарамды бекітілген өтінім жоқ.','На эту дату для точки нет утверждённых заявок для приёмки.')}</p>}
+   {validList&&(cursor||list.data!.next_cursor)&&<div className="stock-actions">{cursor&&<button type="button" className="text-button" disabled={locked} onClick={()=>setCursor('')}>{w('Басына','К началу')}</button>}{list.data!.next_cursor&&<button type="button" className="text-button" disabled={locked} onClick={()=>setCursor(String(list.data!.next_cursor))}>{w('Келесі өтінімдер','Следующие заявки')}</button>}</div>}
+   {selected&&dayOK&&(state.loading?<p role="status">{c.t('loading')}</p>:!report?<p className="alert warning" role="alert">{stockOrderError(state.error?.code,w)||w('Өтінімді салыстыру деректері жүктелмеді.','Сверка заявки недоступна.')} {retryButton}</p>:<div data-testid="order-reconciliation">
+    <h4>{report.order.supplier_name} · {date(report.order.target_date)}</h4>
+    <p className="stock-meta">{w('Өтінім','Заявка')} {report.order.plan_id} · v{report.order.plan_version} · {report.public_context.data_origin} / {report.public_context.usage_mode}</p>
+    <p className={outstanding||extras?'alert warning':'alert info'}>{!report.receipts.some((row:Row)=>row.status==='active')?w('Тіркелген жарамды кіріс жоқ.','Действующих приходов по заявке нет.'):outstanding?w('Өтінім бойынша әлі жеткізілетін тауар бар.','Часть заказанного ещё не получена.'):w('Кірістер тапсырыстағы барлық мөлшерді жабады.','Полученные количества покрывают все заказанные позиции.')} {extras&&w('Жоспардан тыс немесе артық мөлшер бар.','Есть дополнительные позиции или количество сверх заказа.')}</p>
+    <div className="stock-table" role="region" tabIndex={0} aria-label={w('Жеткізілім мөлшері','Количество по поставке')}><table data-testid="order-reconciliation-lines"><thead><tr>{[c.t('ingredient'),c.t('unit'),w('Тапсырыс','Заказано'),w('Алынды','Принято'),w('Қалды','Ещё получить'),w('Артық','Сверх заказа')].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+     {report.rows.map((row:Row)=><tr key={row.ingredient_id+':'+row.unit} data-ingredient={row.ingredient_id}><th scope="row">{name(row.ingredient_name||row.ingredient_id)}{row.extra_item&&<small className="stock-price-lot">{w('Өтінімнен тыс','Вне заявки')}</small>}</th><td>{row.unit}</td>{[row.ordered_qty,row.received_qty,row.short_qty,row.excess_qty].map((qty,i)=><td key={i}>{decimalText(qty)}</td>)}</tr>)}
+    </tbody></table></div>
+    <p>{report.totals.actual_cost_kzt==null?w(`Бағасы көрсетілген тауарлар сомасы ${decimalText(report.totals.known_cost_kzt)} ₸. Бағасыз жолдар саны — ${report.totals.unpriced_line_count}. Толық құны белгісіз.`,`По позициям с ценой получено на ${decimalText(report.totals.known_cost_kzt)} ₸. Строк без цены — ${report.totals.unpriced_line_count}. Полная стоимость неизвестна.`):w(`Тіркелген кірістер сомасы ${decimalText(report.totals.actual_cost_kzt)} ₸.`,`Сумма связанных приходов ${decimalText(report.totals.actual_cost_kzt)} ₸.`)}</p>
+    {report.receipts.length>0&&<details><summary>{w('Байланысқан жүкқұжаттар','Связанные накладные')} ({report.receipts.length})</summary><ul>{report.receipts.map((row:Row)=><li key={row.movement_id}>{date(row.business_date)} · {row.source_reference}{row.status==='reversed'&&` · ${w('Кері жазба','Сторно')} ${date(row.reversal_date)}`}</li>)}</ul></details>}
+    {canAttach&&hasLedger&&!attached&&<><button type="button" className="button secondary" data-testid="attach-stock-order" disabled={locked||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf)}}>{w('Осы өтінімге кіріс енгізу','Записать приход по этой заявке')} · {date(asOf)}</button>{earliestReceipt&&asOf<earliestReceipt&&<p className="stock-help">{w('Жаңа кірісті енгізу үшін кейінгі күнді таңдаңыз. Ең ерте күн','Для нового прихода выберите более позднюю дату. Первый доступный день')} · {date(earliestReceipt)}</p>}</>}
+    {canAttach&&!hasLedger&&<p className="stock-help">{w('Кірісті енгізу үшін алдымен қойма журналын ашыңыз.','Для записи прихода сначала откройте складской журнал.')}</p>}
+   </div>)}
+  </>}
+ </section>;
+}

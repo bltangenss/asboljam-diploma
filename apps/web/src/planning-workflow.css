@@ -24,7 +24,11 @@
 @media(max-width:900px){.planning-next-step{flex-direction:column}.planning-next-actions{max-width:none;flex-direction:row;align-items:center;flex-wrap:wrap}}
 @media(max-width:600px){.planning-day-entry{align-items:flex-start;flex-direction:column}.planning-day-entry,.planning-next-step{padding:22px 20px}.planning-next-actions{width:100%;align-items:stretch;flex-direction:column}.planning-next-actions>.button,.planning-day-entry>.button{width:100%;justify-content:center}.planning-next-actions>.text-button{justify-content:center}.planning-history-disclosure>summary,.planning-runs-disclosure>summary{padding:20px}}
 
-.supplier-order-download {
+.supplier-order-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px 20px;
+  flex-wrap: wrap;
   padding: 0 24px 16px;
 }
 .supplier-order-download [role="alert"] {

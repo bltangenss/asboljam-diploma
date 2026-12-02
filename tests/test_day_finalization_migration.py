@@ -46,7 +46,7 @@ class DayFinalizationMigrationTests(unittest.TestCase):
     def snapshot(self):
         with self.engine.connect() as db:
             return {name: list(db.execute(select(table).order_by(*table.primary_key.columns)).mappings())
-                    for name, table in Base.metadata.tables.items() if name not in migrations.FINALIZATION_TABLE_NAMES + migrations.RECEIPT_PRICE_TABLE_NAMES + migrations.RESERVATION_TABLE_NAMES + migrations.CASH_DAY_TABLE_NAMES}
+                    for name, table in Base.metadata.tables.items() if name not in migrations.FINALIZATION_TABLE_NAMES + migrations.RECEIPT_PRICE_TABLE_NAMES + migrations.RESERVATION_TABLE_NAMES + migrations.CASH_DAY_TABLE_NAMES + migrations.STOCK_ORDER_TABLE_NAMES}
 
     def test_upgrade_preserves_closed_facts_receipts_and_results_without_backfill(self):
         self.prepare(); before = self.snapshot()

@@ -1,0 +1,200 @@
+import {expect,test,type Page} from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+
+// Run with a NEW prepare_stock_e2e.py --supplier-order database, its worker and web server.
+test.skip(!process.env.PREDAS_SUPPLIER_ORDER_FIXTURE,'Requires an isolated receiving fixture and worker');
+
+test('an approved supplier order reconciles measured partial receipts, excess, extras and a reversal',async({browser,page})=>{
+ test.setTimeout(180000);
+ const f=JSON.parse(readFileSync(process.env.PREDAS_SUPPLIER_ORDER_FIXTURE!,'utf8'));
+ const base=new URL(test.info().project.use.baseURL as string).origin;
+ const supplier=f.supplier_order.supplier_id,oil=f.supplier_order.extra_ingredient_id;
+ expect(path.resolve(f.database).startsWith(path.resolve('.cache')+path.sep)).toBe(true);
+ expect(f.organization_id).toMatch(/^stock-browser-[a-f0-9]+$/);
+ expect([f.data_origin,f.usage_mode,f.baseline_date]).toEqual(['SYNTHETIC','DEMO','2026-01-01']);
+ const scope=new URLSearchParams({branch_id:f.branch_id,business_date:f.baseline_date});
+ async function login(actor:Page,email:string,password:string,role:string){
+  await actor.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
+  await actor.goto('/');
+  await actor.locator('input[type=email]').fill(email);
+  await actor.locator('input[type=password]').fill(password);
+  await actor.getByRole('button',{name:'Войти в систему',exact:true}).click();
+  await expect(actor.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible();
+  const session=await read(actor,'/session/me');
+  expect(session.user).toMatchObject({organization_id:f.organization_id,branch_ids:[f.branch_id],role});
+  return {Origin:base,'X-CSRF-Token':session.csrf_token as string};
+ }
+ async function read(actor:Page,route:string){
+  const response=await actor.request.get('/api/v1'+route);
+  expect(response.status(),route).toBe(200);
+  return response.json();
+ }
+ async function post(actor:Page,headers:Record<string,string>,route:string,data:object,status=200){
+  const response=await actor.request.post('/api/v1'+route,{headers,data});
+  expect(response.status(),route).toBe(status);
+  return response.json();
+ }
+ async function result(actor:Page,runId:string){
+  let id='';
+  await expect.poll(async()=>{
+   const run=await read(actor,'/runs/'+runId);
+   expect(run.status).not.toBe('failed');
+   id=run.result_id;
+   return run.status;
+  },{timeout:90000,intervals:[200,400,800]}).toBe('succeeded');
+  return id;
+ }
+ const adminHeaders=await login(page,f.email,f.password,'admin');
+ const suffix=randomUUID(),password=randomUUID();
+ const email=(role:string)=>role+'-'+suffix+'@fixture.invalid';
+ for(const role of ['manager','warehouse','analyst']){
+  await post(page,adminHeaders,'/users',{role,email:email(role),password,branch_ids:[f.branch_id]},201);
+ }
+ const manager=await browser.newContext({baseURL:base}),warehouse=await browser.newContext({baseURL:base}),analyst=await browser.newContext({baseURL:base});
+ try{
+  const m=await manager.newPage(),w=await warehouse.newPage(),a=await analyst.newPage();
+  const managerHeaders=await login(m,email('manager'),password,'manager');
+  const whHeaders=await login(w,email('warehouse'),password,'warehouse');
+  await login(a,email('analyst'),password,'analyst');
+  const opening={branch_id:f.branch_id,baseline_date:f.baseline_date,reason:'Counted rice before delivery'};
+  const openingPreview=await post(w,whHeaders,'/stock/open/preview',opening);
+  await post(w,{...whHeaders,'Idempotency-Key':randomUUID()},'/stock/open',{...opening,expected_fingerprint:openingPreview.preview_fingerprint});
+  const run=await post(m,managerHeaders,'/forecasts',{branch_id:f.branch_id,origin:f.forecast_origin,model:'seasonal_naive_7'},202);
+  const forecastId=await result(m,run.run_id);
+  const planning=await post(m,managerHeaders,'/procurement',{branch_id:f.branch_id,forecast_id:forecastId,budget:'10000',strategy:'point'},202);
+  const planId=await result(m,planning.run_id),draft=await read(m,'/plans/'+planId);
+  expect(draft.status).toBe('ready');
+  expect(draft.lines).toHaveLength(1);
+  expect(draft.lines[0]).toMatchObject({ingredient_id:f.ingredient_id,supplier_id:supplier,unit:'kg',packs:4});
+  expect(Number(draft.lines[0].purchased_qty)).toBe(2);
+  const receivable='/stock/receivable-orders?'+scope;
+  expect((await read(w,receivable)).items).toHaveLength(0);
+  await m.goto('/procurement/'+planId);
+  const supplierGroup=(actor:Page)=>actor.locator('.supplier-order-group').filter({hasText:'Artificial supplier'});
+  await expect(supplierGroup(m)).toBeVisible();
+  await expect(supplierGroup(m).getByRole('button',{name:'Принять на склад'})).toHaveCount(0);
+  await post(m,{...managerHeaders,'Idempotency-Key':randomUUID()},'/plans/'+planId+'/approve',
+   {expected_version:draft.version,reason:'Manager confirmed four half-kilogram packs',acknowledge_shortage:true});
+  const approved=await read(m,'/plans/'+planId);
+  expect(approved.status).toBe('approved');
+  const order={plan_id:planId,plan_version:approved.version,supplier_id:supplier};
+  const candidates=await read(w,receivable);
+  expect(candidates.items).toHaveLength(1);
+  expect(candidates.items[0]).toMatchObject({...order,target_date:f.baseline_date});
+  const orderFile=await m.request.get('/api/v1/plans/'+planId+'/supplier-order',{params:{supplier_id:supplier,version:approved.version,language:'ru'}});
+  expect(orderFile.status()).toBe(200);
+  expect(await orderFile.text()).toContain('Artificial supplier');
+  const reportPath='/stock/order-reconciliation?'+new URLSearchParams({branch_id:f.branch_id,as_of:f.baseline_date,
+   plan_id:planId,plan_version:String(approved.version),supplier_id:supplier});
+  const reports=async()=>read(w,reportPath);
+  const initial=await reports();
+  expect(initial.receipts).toHaveLength(0);
+  expect(initial.rows[0]).toMatchObject({ingredient_id:f.ingredient_id,unit:'kg',ordered_qty:'2',received_qty:'0',short_qty:'2',excess_qty:'0'});
+  const historyPath='/stock/movements?branch_id='+f.branch_id;
+  expect((await read(w,historyPath)).total).toBe(0);
+  async function openFromApproved(actor:Page,role:'manager'|'analyst'){
+   await actor.goto('/procurement/'+planId);
+   await supplierGroup(actor).getByRole('button',{name:role==='manager'?'Принять на склад':'Сверить приёмку',exact:true}).click();
+   await expect(actor).toHaveURL(/\/inventory\?/);
+   const params=Object.fromEntries(new URL(actor.url()).searchParams);
+   expect(params).toMatchObject({task:role==='manager'?'receipt':'orders',branch_id:f.branch_id,
+    receipt_plan:planId,receipt_version:String(approved.version),receipt_supplier:supplier});
+   await expect(actor.getByTestId('order-reconciliation')).toBeVisible();
+  }
+  await openFromApproved(m,'manager');
+  await checkRow(m,f.ingredient_id,['2','0','2','0']);
+  await expect(m.getByTestId('attach-stock-order')).toBeEnabled();
+  expect((await read(m,historyPath)).total).toBe(0);
+  // Open the receiving screen with a warehouse account, choose the document and check actuals.
+  await w.goto('/inventory');
+  const orders=w.locator('[data-stock-task="orders"]'),selector=w.getByTestId('stock-order-select');
+  await orders.click();
+  const choice=selector.locator('option').filter({hasText:planId});
+  await expect(choice).toHaveCount(1);
+  await selector.selectOption((await choice.getAttribute('value'))!);
+  const evidence=w.getByTestId('order-reconciliation');
+  await expect(evidence).toBeVisible();
+  async function checkRow(actor:Page,id:string,quantities:string[]){
+   const row=actor.locator('[data-testid="order-reconciliation-lines"] [data-ingredient="'+id+'"]');
+   await expect(row).toBeVisible();
+   await expect(row.locator('td').last()).toHaveText(quantities[3]);
+   const amounts=await row.locator('td').allTextContents();
+   expect(amounts.slice(-4)).toEqual(quantities);
+  }
+  async function receive(reference:string,price:string,withExtra:boolean){
+   await w.getByTestId('attach-stock-order').click();
+   const form=w.locator('#stock-document');
+   await expect(form.getByLabel('Основание прихода')).toHaveValue('external_invoice');
+   await expect(form.getByLabel('Количество 1',{exact:true})).toHaveValue('');
+   await form.getByLabel('Номер исходного документа',{exact:true}).fill(reference);
+   await form.getByLabel('Причина документа').fill('Измерены фактические партии этой поставки');
+   async function line(n:number,id:string,lot:string,amount:string){
+    await form.getByLabel('Ингредиент '+n,{exact:true}).selectOption(id);
+    await form.getByLabel('Партия '+n,{exact:true}).fill(lot);
+    await form.getByLabel('Срок годности '+n,{exact:true}).fill(f.expiry_date);
+    await form.getByLabel('Количество '+n,{exact:true}).fill(amount);
+   }
+   await line(1,f.ingredient_id,f.lot_id,'1.25');
+   await form.getByLabel(/Фактическая цена закупки 1/).fill(price);
+   if(withExtra){
+    await form.getByRole('button',{name:'Добавить строку'}).click();
+    await line(2,oil,'test-new-oil','0.375');
+    await expect(form.getByLabel(/Фактическая цена закупки 2/)).toHaveValue('');
+   }
+   await form.getByRole('button',{name:'Проверить документ'}).click();
+   await expect(w.getByTestId('preview-purchase-order')).toContainText(planId);
+   if(withExtra)await expect(w.getByTestId('order-extra-warning')).toContainText('Вне заявки');
+   const preview=w.getByRole('region',{name:'Проверка перед проведением'});
+   await preview.getByLabel('Я проверил дату, причину, партии и количества.').check();
+   const response=w.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/stock/movements'&&r.request().method()==='POST');
+   await preview.getByRole('button',{name:'Провести документ'}).click();
+   const receipt=await response;
+   expect(receipt.status()).toBe(200);
+   expect(receipt.request().postDataJSON().purchase_order).toEqual(order);
+   const document=await receipt.json();
+   expect(document.purchase_order).toMatchObject(order);
+   return document;
+  }
+  await checkRow(w,f.ingredient_id,['2','0','2','0']);
+  const first=await receive('TEST-DELIVERY-1','800.32',false);
+  await checkRow(w,f.ingredient_id,['2','1.25','0.75','0']);
+  const partial=await reports();
+  expect(partial.totals).toMatchObject({known_cost_kzt:'1000.4',actual_cost_kzt:'1000.4',unpriced_line_count:0});
+  await receive('TEST-DELIVERY-2','900',true);
+  await checkRow(w,f.ingredient_id,['2','2.5','0','0.5']);
+  await checkRow(w,oil,['0','0.375','0','0.375']);
+  await expect(evidence).toContainText('Полная стоимость неизвестна');
+  const excess=await reports();
+  expect(excess.rows.find((row:{ingredient_id:string})=>row.ingredient_id===oil)).toMatchObject({
+   extra_item:true,unit:'L',actual_cost_kzt:null,unpriced_qty:'0.375'});
+  expect(excess.totals).toMatchObject({known_cost_kzt:'2125.4',actual_cost_kzt:null,unpriced_line_count:1});
+  const reverse={branch_id:f.branch_id,kind:'reversal',business_date:f.baseline_date,expected_version:3,
+   source_reference:'TEST-REVERSE-1',reason:'Повторно сверена первая накладная',reverses_id:first.movement_id};
+  const denied=await w.request.post('/api/v1/stock/movements/preview',{headers:whHeaders,data:reverse});
+  expect(denied.status()).toBe(403);
+  const reversePreview=await post(m,managerHeaders,'/stock/movements/preview',reverse);
+  const reversal=await post(m,{...managerHeaders,'Idempotency-Key':randomUUID()},'/stock/movements',
+   {...reverse,expected_fingerprint:reversePreview.preview_fingerprint});
+  const final=await reports();
+  expect(final.receipts).toHaveLength(2);
+  expect(final.receipts.find((row:{movement_id:string})=>row.movement_id===first.movement_id)).toMatchObject({
+   status:'reversed',reversal_id:reversal.movement_id,reversal_reference:reverse.source_reference});
+  expect(final.totals).toMatchObject({known_cost_kzt:'1125',actual_cost_kzt:null,unpriced_line_count:1});
+  await openFromApproved(a,'analyst');
+  await checkRow(a,f.ingredient_id,['2','1.25','0.75','0']);
+  await checkRow(a,oil,['0','0.375','0','0.375']);
+  await expect(a.getByTestId('attach-stock-order')).toHaveCount(0);
+  await expect(a.locator('#stock-document')).toHaveCount(0);
+  const ledger=await read(a,'/stock/ledger?branch_id='+f.branch_id+'&opening_date='+f.baseline_date);
+  const physical=(id:string)=>ledger.latest.rows.find((row:{ingredient_id:string})=>row.ingredient_id===id);
+  expect(physical(f.ingredient_id)).toMatchObject({unit:'kg',on_hand_qty:'1.65'});
+  expect(physical(oil)).toMatchObject({unit:'L',on_hand_qty:'0.375'});
+  expect(await read(m,'/plans/'+planId)).toMatchObject({status:'approved',version:approved.version,lines:approved.lines});
+ }finally{
+  await analyst.close();
+  await warehouse.close();
+  await manager.close();
+ }
+});
