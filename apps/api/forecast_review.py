@@ -277,10 +277,13 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
         RecordRevision.after_data['date'].as_string() == target).order_by(RecordRevision.revision.desc())):
         revisions.setdefault(revision.natural_key, revision)
     lines = {str(row['meal_id']): row for row in closure.lines} if closure else {}
-    names = {str(row['meal_id']): row.get('meal_name') for row in rows_for(db, organization_id, 'meals')}
+    names = {str(row['meal_id']): row.get('meal_name') for row in rows_for(db, organization_id, 'meals')
+             if row.get('data_origin') == context['data_origin']}
     # Missing historical meals must stay visible even if the current menu has changed.
     meals = sorted(set(predictions) | set(portions) | set(stored) | set(lines))
     rows = []
+    trusted_closure = (closure is not None and closure.status == 'closed' and closure.data_origin == context['data_origin']
+                       and (context['data_origin'] == 'SYNTHETIC' or bool(fact_finalization and fact_finalization['valid'])))
     for meal in meals:
         record, prediction, line = stored.get(meal), predictions.get(meal, {}), lines.get(meal, {})
         status = _fact_status(closure, line, record)
@@ -297,12 +300,19 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
         identity = ({'natural_key': record.natural_key, 'record_id': record.id,
                      'revision': revision.revision if revision else 0, 'sha256': row_digest(record.data)} if record else None)
         stockout = bool(record.data['stockout_flag']) if record and record.data.get('stockout_flag') is not None else None
+        offering = 'unknown'
+        if trusted_closure and status in ('closed', 'not_offered'):
+            if closure.is_open == 1 and line.get('state') == 'sold':
+                offering = 'offered'
+            elif closure.is_open == 0 or status == 'not_offered':
+                offering = 'not_offered'
         plan_paired = status == 'closed' and actual is not None and portions.get(meal) is not None and original.get(meal) is not None
         rows.append({'date': target, 'meal_id': meal, 'meal_name': names.get(meal), 'forecast_point': point,
             'p10': low, 'p90': high, 'planned_portions': portions.get(meal), 'plan_forecast_point': original.get(meal),
             'actual_units': actual, 'delta': point - actual if paired else None,
             'absolute_error': abs(point - actual) if paired else None, 'interval_hit': interval,
             'stockout': stockout, 'stockout_time': line.get('stockout_time'), 'replenished_time': line.get('replenished_time'),
+            'offering_status': offering,
             'fact_status': status, 'fact_identity': identity,
             'eligible_for_performance': paired and kind == 'prospective' and context['usage_mode'] == 'PILOT',
             'plan_comparison_eligible': bool(plan_paired and plan_early and context['usage_mode'] == 'PILOT'),
@@ -402,6 +412,8 @@ def review_period(db, organization_id, branch_id, days=28, end_date=None):
         latest_document = reconcile_day(db, organization_id, branch_id, latest, context=context)
     return {'branch_id': branch_id, 'date_from': start.isoformat(), 'date_to': end.isoformat(), 'timezone': context.get('timezone') or 'UTC',
         'data_origin': context['data_origin'], 'usage_mode': context['usage_mode'], 'selection_rule': SELECTION_RULE,
+        'source': ({k: context['source'][k] for k in ('source_id','mapping_version','branch_id','purpose','version')}
+                   if context['source'] is not None else None),
         'timing_policy': {'cutoff': 'local_midnight_before_target', 'limitation': TIMING_LIMITATION,
                           'synthetic_rule': 'fixed_scenario_demonstration_excluded_from_business_metrics'},
         'summary': {'closed_days': len(closed), 'incomplete_days': sum(not doc['complete'] for doc in documents),

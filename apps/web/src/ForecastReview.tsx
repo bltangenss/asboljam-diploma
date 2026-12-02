@@ -4,6 +4,7 @@ import {ApiError} from '../../../packages/api-client';
 import {api,type Context,type Row,date,fmt,name,Table} from './shared';
 import {useWorkdayData} from './workdayData';
 import ForecastDebrief from './ForecastDebrief';
+import StockoutHistory from './StockoutHistory';
 import type {RegisterNavigationBlocker} from './navigationGuard';
 import './forecast-review.css';
 
@@ -65,6 +66,7 @@ function ReviewWorkspace({context:c}:{context:Context}){
   {latest?<p className="review-summary"><strong>{date(latest.date)}</strong> · {w('жабылу нұсқасы','версия закрытия')} {fmt(latest.closure_version)} · {w('салыстырылған тағамдар','сопоставлено блюд')}: {fmt(latest.matched_observations)} · {w('жетіспейтін жолдар','неполных строк')}: {fmt(latest.missing_observations)}</p>:<p className="review-summary">{w('Жабылған күн жоқ. Сатылымның толықтығын растау үшін күнді жабыңыз.','Нет закрытого дня. Закройте день, чтобы подтвердить полноту продаж.')} <button className="text-button" onClick={()=>c.go('/day-close')}>{w('Күнді жабу','Закрыть день')}<ArrowRight size={14}/></button></p>}
   <p className="review-caveat">{nonBusiness?w('SYNTHETIC / TEST: төмендегі оқу салыстыруы нақты бизнестегі болжам сапасын дәлелдемейді.','SYNTHETIC / TEST: учебное сравнение ниже не подтверждает качество прогнозов для реального бизнеса.'):Number(metrics.n)>0?w('Тек күн басталғанға дейін сақталған болжамдар өнімділік көрсеткішіне кіреді.','В показатели входят только прогнозы, сохранённые до начала целевого дня.'):w('Алдын ала жасалған болжамдар әзірге жоқ. Кейінгі тарихи есептеулер көрсеткішке кірмейді.','Заблаговременных прогнозов пока нет. Исторические пересчёты не входят в показатели.')}</p>
   <details className="review-details"><summary>{w('Тағамдар мен кезеңді салыстыру','Сравнить блюда и период')} · {date(review.date_from)} — {date(review.date_to)}</summary>
+   <StockoutHistory context={c} report={review}/>
    <MetricSummary metrics={metrics} context={c}/>
    <p className="muted">{w('Толық емес күндер','Неполных дней')}: {fmt(summary.incomplete_days)} · {w('Есептен шығарылған күндер','Исключено дней')}: {fmt(summary.excluded_days)} · {w('Тағам біткен бақылаулар','Наблюдений с окончанием блюда')}: {fmt(summary.stockout_observations)}.</p>
    {Number(demo.n)>0&&<details className="review-details review-demo"><summary>{w('Оқу / тестілік салыстыруды бөлек көру','Посмотреть учебное / тестовое сравнение отдельно')}</summary><MetricSummary metrics={demo} context={c}/><p className="muted">{w('Бұл нақты бизнестің болжам сапасы емес.','Это не показатели качества прогнозов реального бизнеса.')}</p></details>}
