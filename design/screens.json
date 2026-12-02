@@ -398,6 +398,50 @@
       ]
     },
     {
+      "id": "workload",
+      "route": "/workload",
+      "component": "apps/web/src/KitchenWorkload.tsx",
+      "title_kk": "Ауысым парақтары",
+      "read_roles": [
+        "admin",
+        "manager",
+        "analyst",
+        "warehouse"
+      ],
+      "api": [
+        "GET /production-plans",
+        "GET /production-plans/{id}",
+        "GET /workload-sheets",
+        "GET /workload-sheets/{id}",
+        "POST /production-plans/{id}/workload/preview",
+        "POST /production-plans/{id}/workload"
+      ],
+      "controls_and_data": [
+        "saved_portions",
+        "batch_labor_norms",
+        "explicit_previous_sheet_norms",
+        "available_minutes_per_cook",
+        "planned_cooks",
+        "known_minutes",
+        "minimum_cooks",
+        "time_shortage",
+        "preview",
+        "explicit_save",
+        "saved_sheets"
+      ],
+      "states": [
+        "loading",
+        "empty",
+        "API_error",
+        "offline_notice",
+        "forbidden",
+        "missing_norms",
+        "stale_plan",
+        "closed_shift",
+        "uncertain_save_retry_same_key"
+      ]
+    },
+    {
       "id": "procurement",
       "route": "/procurement",
       "component": "apps/web/src/Planning.tsx:Procurement",

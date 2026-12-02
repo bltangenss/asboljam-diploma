@@ -20,13 +20,14 @@ normal startup never invents organizations for subsequently orphaned records.
 0017 adds an empty revision ledger for operator-entered aggregate till reports.
 0018 adds explicit links from newly posted receipts to approved supplier orders.
 0019 adds operator-entered delivery-platform statements and their matched bank transfers.
+0020 adds explicitly saved shift workload sheets based on immutable cooking variants.
 """
 from sqlalchemy import CheckConstraint, Column, Float, ForeignKey, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
 
 from .db import Base, now
 
 
-VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019')
+VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020')
 LEGACY_TABLE_NAMES = (
     'users', 'auth_sessions', 'refresh_tokens', 'login_attempts',
     'operational_records', 'import_batches', 'jobs', 'forecasts',
@@ -51,6 +52,7 @@ RESERVATION_TABLE_NAMES = ('meal_reservations',)
 CASH_DAY_TABLE_NAMES = ('cash_day_revisions',)
 STOCK_ORDER_TABLE_NAMES = ('stock_receipt_orders',)
 SETTLEMENT_TABLE_NAMES = ('platform_settlement_revisions',)
+WORKLOAD_TABLE_NAMES = ('production_workload_sheets',)
 # Stable per-database PostgreSQL transaction lock shared by API/worker/migration CLI.
 _MIGRATION_LOCK = 0x4153424F4C4A414D
 
@@ -240,6 +242,11 @@ def _platform_settlement_schema(connection):
     PlatformSettlementRevision.__table__.create(connection, checkfirst=False)
 
 
+def _production_workload_schema(connection):
+    from .production_workload import WorkloadSheet
+    WorkloadSheet.__table__.create(connection, checkfirst=False)
+
+
 def migrate(engine):
     if engine.dialect.name not in {'sqlite', 'postgresql'}:
         raise MigrationError('Unsupported database backend for schema migrations')
@@ -257,7 +264,7 @@ def migrate(engine):
             if applied != VERSIONS[:len(applied)]:
                 raise MigrationError('Unsupported or incomplete migration history; use a compatible application version')
             completed = []
-            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema)):
+            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema, _production_workload_schema)):
                 if version not in applied:
                     operation(connection)
                     connection.execute(text('INSERT INTO schema_migrations (version) VALUES (:version)'), {'version': version})

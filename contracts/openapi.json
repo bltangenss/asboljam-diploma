@@ -2560,6 +2560,238 @@
         }
       }
     },
+    "/api/v1/production-plans/{plan_id}/workload/preview": {
+      "post": {
+        "summary": "Estimate",
+        "operationId": "estimate_api_v1_production_plans__plan_id__workload_preview_post",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production-plans/{plan_id}/workload": {
+      "post": {
+        "summary": "Save",
+        "operationId": "save_api_v1_production_plans__plan_id__workload_post",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workload-sheets": {
+      "get": {
+        "summary": "Listing",
+        "operationId": "listing_api_v1_workload_sheets_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "production_plan_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Production Plan Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workload-sheets/{sheet_id}": {
+      "get": {
+        "summary": "Details",
+        "operationId": "details_api_v1_workload_sheets__sheet_id__get",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/day-close/transfer/preview": {
       "post": {
         "summary": "Preview",
@@ -8148,6 +8380,42 @@
         ],
         "title": "MealCostComparison"
       },
+      "MealNorm": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Meal Id"
+          },
+          "batch_size": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 1.0,
+            "title": "Batch Size"
+          },
+          "minutes_per_batch": {
+            "type": "string",
+            "maxLength": 8,
+            "pattern": "^(0|[1-9][0-9]{0,4})(\\.[0-9]{1,2})?$",
+            "title": "Minutes Per Batch"
+          },
+          "setup_minutes": {
+            "type": "string",
+            "maxLength": 8,
+            "pattern": "^(0|[1-9][0-9]{0,4})(\\.[0-9]{1,2})?$",
+            "title": "Setup Minutes",
+            "default": "0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "meal_id",
+          "batch_size",
+          "minutes_per_batch"
+        ],
+        "title": "MealNorm"
+      },
       "ObservedRange": {
         "properties": {
           "min": {
@@ -10849,6 +11117,133 @@
           "reason"
         ],
         "title": "WorkingPlanInput"
+      },
+      "WorkloadInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "common_minutes": {
+            "type": "string",
+            "maxLength": 8,
+            "pattern": "^(0|[1-9][0-9]{0,4})(\\.[0-9]{1,2})?$",
+            "title": "Common Minutes"
+          },
+          "available_minutes_per_cook": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Available Minutes Per Cook"
+          },
+          "planned_cooks": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Planned Cooks"
+          },
+          "norms": {
+            "items": {
+              "$ref": "#/components/schemas/MealNorm"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Norms"
+          },
+          "norms_source_sheet_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Norms Source Sheet Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "common_minutes",
+          "available_minutes_per_cook",
+          "planned_cooks",
+          "norms"
+        ],
+        "title": "WorkloadInput"
+      },
+      "WorkloadSave": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "common_minutes": {
+            "type": "string",
+            "maxLength": 8,
+            "pattern": "^(0|[1-9][0-9]{0,4})(\\.[0-9]{1,2})?$",
+            "title": "Common Minutes"
+          },
+          "available_minutes_per_cook": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Available Minutes Per Cook"
+          },
+          "planned_cooks": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Planned Cooks"
+          },
+          "norms": {
+            "items": {
+              "$ref": "#/components/schemas/MealNorm"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Norms"
+          },
+          "norms_source_sheet_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Norms Source Sheet Id"
+          },
+          "expected_fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expected Fingerprint"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "common_minutes",
+          "available_minutes_per_cook",
+          "planned_cooks",
+          "norms",
+          "expected_fingerprint",
+          "reason"
+        ],
+        "title": "WorkloadSave"
       }
     }
   }

@@ -54,6 +54,7 @@ export function ProductionEvidence({plan,context:c,meals=[],compact=false}:{plan
   {!compact&&<Table t={c.t} rows={plan.portions||[]} columns={[{key:'meal_id',label:c.t('meal'),render:row=>mealTitle(row,meals)},{key:'forecast_point',label:w('Болжам · порция','Прогноз · порции'),numeric:true,render:row=>fmt(row.forecast_point,1)},{key:'portions',label:w('Дайындау · порция','Приготовить · порции'),numeric:true,render:row=>fmt(row.portions)}]}/>}
   <p className="production-help">{w('Бұл сақталған нұсқа қоймадан шығыс жасамайды және сатып алуды бекітпейді.','Этот сохранённый вариант не списывает склад и не утверждает закупку.')}</p>
   <ProductionPrint plan={plan} context={c}/>
+  {compact&&plan.id&&plan.branch_id===c.branch&&['manager','admin'].includes(c.user.role)&&<Button secondary onClick={()=>c.go('/workload?production_plan_id='+encodeURIComponent(plan.id))}>{w('Аспаздар жүктемесін есептеу','Рассчитать загрузку поваров')}<ArrowRight size={16}/></Button>}
  </section>;
 }
 

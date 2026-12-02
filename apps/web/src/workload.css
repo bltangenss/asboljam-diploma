@@ -1,0 +1,23 @@
+.workload-page { max-width: 1120px; }
+.workload-panel { padding: clamp(16px, 3vw, 32px); margin-bottom: 20px; }
+.workload-panel h2 { margin-top: 0; }
+.workload-editor, .workload-result { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
+.workload-editor h2:not(:first-child) { margin-top: 28px; }
+.workload-panel p { max-width: 76ch; line-height: 1.6; }
+.workload-panel .table-scroll { margin-block: 18px; }
+.workload-panel th, .workload-panel td { padding: 10px 12px; }
+.workload-panel small { display: block; color: var(--muted); margin-top: 5px; }
+.workload-inputs, .workload-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(175px,100%),1fr)); gap: 16px; }
+.workload-panel label { min-width: 0; display: grid; gap: 6px; font-size: 14px; }
+.workload-editor > label { margin: 18px 0 10px; }
+.workload-panel input, .workload-panel select, .workload-panel textarea { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.workload-editor td input { min-width: 90px; max-width: 140px; text-align: end; }
+.workload-copy, .workload-pagination { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+.workload-copy label { max-width: 100%; }
+.workload-copy small { flex-basis: 100%; }
+.workload-metrics { background: var(--canvas); padding: 18px; border-radius: 12px; }
+.workload-metrics dt { font-size: 13px; color: var(--muted); }
+.workload-metrics dd { margin: 6px 0 0; font-size: 24px; font-variant-numeric: tabular-nums; }
+.workload-plans { list-style: none; padding: 0; }
+.workload-plans li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.workload-plans strong { flex: 1; }

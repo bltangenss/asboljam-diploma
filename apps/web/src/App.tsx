@@ -25,6 +25,7 @@ const Reference=lazy(()=>import('./DataPages').then(module=>({default:module.Ref
 const Reports=lazy(()=>import('./DataPages').then(module=>({default:module.Reports})));
 const Forecasts=lazy(()=>import('./Planning').then(module=>({default:module.Forecasts})));
 const MealReservations=lazy(()=>import('./MealReservations'));
+const KitchenWorkload=lazy(()=>import('./KitchenWorkload'));
 const Procurement=lazy(()=>import('./Planning').then(module=>({default:module.Procurement})));
 
 export default function App() {
@@ -172,6 +173,7 @@ export default function App() {
  else if(contextError&&section!=='imports')content=<ErrorBox error={contextError} t={t} retry={()=>void refreshWorkspace()}/>;
  else if(branch&&dataContext?.branch_id!==branch&&section!=='imports')content=<div className="alert info" role="status">{t('workspaceLoading')}</div>;
  else if(section==='meal-reservations')content=<MealReservations key={JSON.stringify([user.organization_id,user.id,user.role,branch,route])} context={ctx}/>;
+ else if(section==='workload')content=<KitchenWorkload key={JSON.stringify([user.organization_id,user.id,user.role,branch,route])} context={ctx}/>;
  else content=section==='dashboard'?<Dashboard {...ctx}/>:section==='day-close'?<DayClose {...ctx}/>:section==='kitchen-losses'?<KitchenLosses {...ctx}/>:section==='cost-insights'?<CostInsights {...ctx}/>:section==='expiry-actions'?<ExpiryActions {...ctx}/>:section==='data'?<DataWorkspace {...ctx}/>:section==='sales'?<Sales {...ctx}/>:section==='forecasts'?<Forecasts {...ctx} id={id}/>:section==='procurement'?<Procurement {...ctx} id={id}/>:section==='imports'?<Imports {...ctx}/>:section==='reports'?<Reports {...ctx}/>:<Reference {...ctx} section={section}/>;
  const city=cities[branch],cityName=city?.name?.[kk?'kk':'ru'];
  const modeText=workspace?t(globalContext?.usage_mode==='TEST'?'testDataContext':globalContext?.usage_mode==='PILOT'?'pilotDataContext':synthetic?'syntheticOnly':globalContext?.data_origin==='REAL'?'realOnly':'dataSetupPending'):t('workspaceLoading');
