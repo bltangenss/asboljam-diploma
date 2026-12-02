@@ -100,3 +100,20 @@ class ExplanationTests(unittest.TestCase):
         explanation = self.explain(result=result)
         self.assertEqual(explanation['rows'][0]['features'], {'lag_1': 83.0, 'menu_price_ratio': 1.0, 'promo': 0.0, 'stockout_recent': 0.0, 'rainfall_mm': 4.0})
         self.assertEqual(explanation['interpretation'], 'reconstructed_inputs_not_causal_contributions')
+
+    def test_explanation_binds_recorded_promotion_and_price_to_the_same_saved_source(self):
+        from apps.api.engine import FACTOR_MODEL, _sales_extras
+        self.sales[-1]['promo'] = 1
+        meta = {'feature_version':'past_sales_v2', 'features':['promo_lag_1','menu_price_ratio'],
+                'factors_hash':_hash(()), 'sales_extras_hash':_hash(_sales_extras(self.sales,'1',date(2025,12,31)))}
+        result = {**self.result, 'model':FACTOR_MODEL, 'metadata':{**self.result['metadata'], 'factor_model':meta}}
+        self.assertEqual(self.explain(result=result)['rows'][0]['features'], {'promo_lag_1':1.0,'menu_price_ratio':1.0})
+
+    def test_changed_sale_price_without_changed_portions_does_not_explain_a_saved_factor_run(self):
+        from apps.api.engine import FACTOR_MODEL, _sales_extras
+        meta = {'feature_version':'past_sales_v2', 'features':['menu_price_ratio'],'factors_hash':_hash(()),
+                'sales_extras_hash':_hash(_sales_extras(self.sales,'1',date(2025,12,31)))}
+        result = {**self.result, 'model':FACTOR_MODEL, 'metadata':{**self.result['metadata'], 'factor_model':meta}}
+        altered = deepcopy(self.sales)
+        altered[-1]['price_kzt']='1201'
+        self.assertEqual(self.explain(result=result,snapshot={'sales':altered})['reason'],'SAVED_INPUT_MISMATCH')

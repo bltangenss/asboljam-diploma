@@ -1,5 +1,6 @@
 import {useId,useState} from 'react';
 import {type Row,useData,items,name,fmt,date,shiftDate,DataState,Empty,Table} from './shared';
+import ForecastMealReliability from './ForecastMealReliability';
 
 type Props={result:any;branch:string;t:(key:string)=>string;lang:'kk'|'ru';meals:Row[]};
 const DAY=86400000;
@@ -19,6 +20,7 @@ export default function ForecastChart({result,branch,t,lang,meals}:Props){
     <div className="panel-heading" style={{flexWrap:'wrap'}}><div><h2>{lang==='kk'?'Сатылым тарихы және келесі күн':'История продаж и следующий день'}</h2><p>{lang==='kk'?'Күн бойынша · порция':'По датам · порции'}</p></div>
       {chosen&&<label style={{minWidth:190,maxWidth:'100%'}}>{t('meal')}<select aria-label={lang==='kk'?'Графиктегі тағам':'Блюдо на графике'} value={String(chosen.meal_id)} onChange={event=>setSelection(event.target.value)}>{predictions.map(row=><option key={row.meal_id} value={String(row.meal_id)}>{mealName(String(row.meal_id))}</option>)}</select></label>}
     </div>
+    {chosen&&<ForecastMealReliability result={result} mealId={String(chosen.meal_id)} mealName={mealName(String(chosen.meal_id))} lang={lang}/>}
     {chosen?knownDates?<Series key={`${result.id||result.model}-${result.target_date}-${chosen.meal_id}-${branch}`} result={result} branch={branch} prediction={chosen} mealName={mealName(String(chosen.meal_id))} t={t} lang={lang}/>:<div className="alert info">{t('forecastOriginUnknown')}</div>:<Empty t={t}/>}
   </section>;
 }

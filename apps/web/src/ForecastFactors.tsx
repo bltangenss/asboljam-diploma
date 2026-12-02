@@ -21,6 +21,8 @@ const reasons:Record<string,[string,string]>={
 const assumptions:Record<string,[string,string]>={
  TARGET_PRICE_LAST_KNOWN:['Болжам күнінің мәзір бағасы — соңғы белгілі баға.','Цена в меню на день прогноза — последняя известная.'],
  TARGET_PROMO_ASSUMED_NONE:['Болжам күніне акция жоспары жүктелмеген, сондықтан акциясыз күн деп алынды.','План акций на день прогноза не загружен, поэтому день считается без акции.'],
+ PRICE_AND_PROMO_PREVIOUS_DAY:['Баға мен акция алдыңғы күнгі сатылымнан алынды. Баға соңғы 28 күннің орташа бағасымен салыстырылады.','Цена и признак акции взяты из продаж предыдущего дня. Цена сопоставлена со средней за предшествующие 28 дней.'],
+ ARCHIVED_FACTOR_PUBLICATION_UNVERIFIED:['Архивте жүктелген күндік факторлардың бастапқы жарияланған уақыты көрсетілмеген.','Для загруженных факторов архив хранит дату события. Время первоначальной публикации в нём отсутствует.'],
 };
 
 export function factorValue(factor:Row|undefined,value:unknown,kk:boolean){
@@ -70,10 +72,14 @@ export function ForecastFactorDetails({meta,context}:{meta:Row;context:Context})
  const kk=context.lang==='kk',copy=(kz:string,ru:string)=>kk?kz:ru;
  const catalogue=useFactorCatalogue(context);
  const named=new Map(items(catalogue.data).map(item=>[item.code,item]));
- const label=(code:string)=>named.get(code)?.name?.[kk?'kk':'ru']||code;
+ const label=(code:string)=>code==='promo_lag_1'?copy('Алдыңғы күні акция болды','Акция в предыдущий день'):
+  code==='promo'?copy('Болжам күніне акция жорамалы','Допущение об акции на день прогноза'):named.get(code)?.name?.[kk?'kk':'ru']||code;
  return <div className="forecast-factors">
   <h2>{copy('Болжам факторлары','Факторы прогноза')}</h2>
-  <p className="reference-footnote">{copy('Факторлы модель тарихтағы сатылымға қоса осы күні алдын ала белгілі деректерді қолданады. Әр фактор оқу кезеңінде де, болжам күнінде де сол күннің мәнімен алынады.','Модель с факторами использует, кроме истории продаж, данные, известные заранее на этот день. Каждый фактор берётся со значением того же дня и в обучении, и в день прогноза.')}</p>
+  <p className="reference-footnote">{meta.feature_version==='past_sales_v2'?
+    copy('Күнтізбе мен жүктелген факторлар жоспарланған күнге қатысты. Баға, акция және тағамның таусылуы алдыңғы күндерден алынады.',
+      'Календарь и загруженные факторы относятся к планируемой дате. Цены, акции и случаи, когда блюдо закончилось, берутся из предыдущих дней.'):
+    copy('Мұнда сақталған есепте қолданылған факторлар мен жорамалдар көрсетілген.','Здесь показаны факторы и допущения сохранённого расчёта.')}</p>
   <h3>{copy('Қолданылды','Использованы')} · {(meta.used||[]).length}</h3>
   <table className="factor-table"><thead><tr><th>{copy('Фактор','Фактор')}</th><th className="numeric">{copy('Болжам күні','День прогноза')}</th><th className="numeric">{copy('Қамту','Покрытие')}</th></tr></thead>
    <tbody>{(meta.used||[]).map((item:Row)=><tr key={item.code}><td>{label(item.code)}</td><td className="numeric">{factorValue(named.get(item.code),item.target_value,kk)}</td><td className="numeric">{fmt(Number(item.coverage)*100,0)}%</td></tr>)}

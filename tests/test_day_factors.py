@@ -77,7 +77,7 @@ class EngineTests(unittest.TestCase):
         meta = result['metadata']['factor_model']
         self.assertEqual([item['code'] for item in meta['used']], ['public_holiday', 'school_holiday'])
         self.assertIn({'code': 'precipitation_mm', 'reason': 'no_data', 'coverage': 0.0}, meta['skipped'])
-        self.assertEqual(meta['assumptions'], ['TARGET_PRICE_LAST_KNOWN', 'TARGET_PROMO_ASSUMED_NONE'])
+        self.assertEqual(meta['assumptions'], ['PRICE_AND_PROMO_PREVIOUS_DAY', 'ARCHIVED_FACTOR_PUBLICATION_UNVERIFIED'])
         self.assertEqual(result['metadata']['features'], meta['features'])
 
     def test_the_target_day_value_is_used_and_later_rows_are_ignored(self):

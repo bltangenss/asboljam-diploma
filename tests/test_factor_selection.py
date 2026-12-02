@@ -30,6 +30,33 @@ def codes(items):
 
 
 class FactorSelectionTests(unittest.TestCase):
+    def test_same_day_till_details_never_enter_its_feature_row(self):
+        sales, rows, _ = history()
+        def matrices(records, origin):
+            return engine._factor_matrices(engine._normalize_sales(records, '1', origin), origin.isoformat(),
+                engine._factor_rows(rows, '1', origin+timedelta(days=1)), engine._sales_extras(records, '1', origin), 'evaluation')
+        current = matrices(sales, LAST)
+        changed = [dict(row, price_kzt='4000', promo=1, stockout_flag=1)
+                   if row['meal_id']=='1' and row['date']==TEST_START.isoformat() else row for row in sales]
+        after = matrices(changed, LAST)
+        np.testing.assert_array_equal(current['x_train'], after['x_train'])
+        np.testing.assert_array_equal(current['x_test'][0], after['x_test'][0])
+        self.assertEqual(after['x_test'][1,-2], 1)
+        self.assertAlmostEqual(after['x_test'][1,-1], 1/7)
+        self.assertAlmostEqual(after['x_test'][1,-3], 4000/((27*1000+4000)/28))
+        # A forecast generated the evening before sees the exact historical test features.
+        previous = matrices(changed, TEST_START-timedelta(days=1))
+        np.testing.assert_array_equal(previous['x_future'][0], after['x_test'][0])
+        np.testing.assert_array_equal(previous['x_future'][1], after['x_test'][engine.TEST_DAYS])
+
+    def test_reporting_a_later_target_factor_cannot_select_a_past_test_model(self):
+        sales, rows, _ = history()
+        full = forecast(sales, rows)
+        missing = forecast(sales, without(rows, 'public_holiday', [TARGET]))
+        self.assertEqual(full['metrics'], missing['metrics'])
+        self.assertEqual(full['metadata']['factor_model']['evaluation'], missing['metadata']['factor_model']['evaluation'])
+        self.assertNotIn('public_holiday', codes(missing['metadata']['factor_model']['used']))
+
     def test_test_day_gaps_do_not_change_the_evaluation_choice(self):
         sales, rows, _ = history()
         full = forecast(sales, rows, 'seasonal_naive_7')['metadata']['factor_model']
@@ -53,11 +80,11 @@ class FactorSelectionTests(unittest.TestCase):
         self.assertEqual(codes(meta['evaluation']['used']), ['public_holiday'])
         self.assertIn({'code': 'school_holiday', 'reason': 'low_coverage', 'coverage': training_coverage},
                       meta['evaluation']['skipped'])
-        self.assertEqual(meta['evaluation']['features'], engine.FEATURES + ['public_holiday'] + list(factors.DERIVED))
+        self.assertEqual(meta['evaluation']['features'], engine.FEATURES + ['public_holiday'] + list(factors.SALES_FACTOR_FEATURES))
         # Through the origin the same factor is covered enough, so only the final refit uses it.
         self.assertEqual({item['code']: item['coverage'] for item in meta['used']},
                          {'public_holiday': 1.0, 'school_holiday': overall_coverage})
-        self.assertEqual(meta['features'], engine.FEATURES + ['public_holiday', 'school_holiday'] + list(factors.DERIVED))
+        self.assertEqual(meta['features'], engine.FEATURES + ['public_holiday', 'school_holiday'] + list(factors.SALES_FACTOR_FEATURES))
 
     def test_training_coverage_survives_missing_test_days_without_filling(self):
         sales, rows, _ = history()
@@ -90,8 +117,8 @@ class FactorSelectionTests(unittest.TestCase):
         for choice in (meta, meta['evaluation']):
             self.assertTrue(all('coverage' in item for item in choice['used'] + choice['skipped']))
             self.assertEqual(len(choice['used']) + len(choice['skipped']), len(factors.IMPORTED))
-        self.assertEqual(meta['assumptions'], ['TARGET_PRICE_LAST_KNOWN', 'TARGET_PROMO_ASSUMED_NONE'])
-        self.assertEqual((meta['min_coverage'], meta['derived']), (factors.MIN_COVERAGE, list(factors.DERIVED)))
+        self.assertEqual(meta['assumptions'], ['PRICE_AND_PROMO_PREVIOUS_DAY', 'ARCHIVED_FACTOR_PUBLICATION_UNVERIFIED'])
+        self.assertEqual((meta['min_coverage'], meta['derived']), (factors.MIN_COVERAGE, list(factors.SALES_FACTOR_FEATURES)))
         for key in ('known_in_advance', 'factors_hash', 'sales_extras_hash'):
             self.assertIn(key, meta)
         self.assertEqual(result['metadata']['features'], meta['features'])

@@ -15,13 +15,15 @@ const catalogue=[
  .concat(['menu_price_ratio','promo','stockout_recent'].map(code=>({code,group:'operations',kind:'number',days:0,target_value:null,origin:'daily_sales',
   sparse:false,name:{kk:'KK '+code,ru:'Фактор '+code},source_hint:'daily_sales',first_date:null,last_date:null})));
 
-async function install(page:Page){
+async function install(page:Page, observedHistory=false){
  await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
  const context={version:1,mode:'synthetic_demo',data_origin:'SYNTHETIC',usage_mode:'DEMO',timezone:'Asia/Qyzylorda',currency:'KZT',branch_id:'1',history_start:'2024-01-01',history_end:'2025-12-31',forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2026-01-01',inventory_dates:['2026-01-01'],dates_editable:false,operations_enabled:true,business_date:'2026-01-01',source:null};
  const metadata={features:['meal_category','public_holiday'],factor_model:{
   used:catalogue.filter(item=>item.origin==='day_factors'&&item.days>=730).map(item=>({code:item.code,coverage:1,target_value:item.target_value===null?null:Number(item.target_value)})).concat([{code:'iftar_minutes',coverage:0.0807,target_value:null}]),
   skipped:[{code:'precipitation_mm',reason:'no_data',coverage:0},{code:'station_trains',reason:'no_data',coverage:0},{code:'office_occupancy_pct',reason:'no_data',coverage:0}],
-  derived:['menu_price_ratio','promo','stockout_recent'],assumptions:['TARGET_PRICE_LAST_KNOWN','TARGET_PROMO_ASSUMED_NONE'],min_coverage:0.9}};
+  derived:['menu_price_ratio',observedHistory?'promo_lag_1':'promo','stockout_recent'],
+  feature_version:observedHistory?'past_sales_v2':undefined,
+  assumptions:observedHistory?['PRICE_AND_PROMO_PREVIOUS_DAY','ARCHIVED_FACTOR_PUBLICATION_UNVERIFIED']:['TARGET_PRICE_LAST_KNOWN','TARGET_PROMO_ASSUMED_NONE'],min_coverage:0.9}};
  const forecast={id:'factor-forecast',branch_id:'1',model:'hist_gradient_boosting_factors',target_date:'2026-01-01',forecast_origin:'2025-12-31',created_at:'2026-01-01T05:00:00Z',data_origin:'SYNTHETIC',input_freshness:'unchanged',
   predictions:[{meal_id:'meal-1',meal_name:'Бешбармак',point_forecast:42,p10:30,p50:41,p90:55}],
   metrics:[{model:'hist_gradient_boosting',mae:4.2,rmse:5,wape:0.21,bias:0.1,coverage:0.81,n_observations:336},{model:'hist_gradient_boosting_factors',mae:3.61,rmse:4.4,wape:0.18,bias:0.05,coverage:0.83,n_observations:336}],
@@ -64,7 +66,7 @@ test('the profile lists the twenty datasets with branch coverage and empty ones 
 test('forecast shows the factors it used, those it skipped and its target-day assumptions',async({page})=>{
  await install(page);await page.goto('/forecasts');
  await page.locator('.planning-options>summary').click();
- await expect(page.getByLabel('Модель',{exact:true}).locator('option')).toHaveText(['Такой же день прошлой недели','Среднее за последние 28 дней','Модель на истории продаж · HGB','Модель с факторами · HGB + 20 факторов']);
+ await expect(page.getByLabel('Модель',{exact:true}).locator('option')).toHaveText(['Подобрать метод по истории филиала','Такой же день прошлой недели','Среднее за последние 28 дней','Модель на истории продаж · HGB','Модель с факторами · HGB + 20 факторов']);
  await page.keyboard.press('Escape');
  await page.goto('/forecasts/factor-forecast');
  const chip=page.locator('.forecast-factors-disclosure');
@@ -78,4 +80,14 @@ test('forecast shows the factors it used, those it skipped and its target-day as
  await expect(sheet.locator('.factor-assumptions')).toContainText('без акции');
  await page.keyboard.press('Escape');await expect(chip).not.toHaveAttribute('open','');
  await expect(chip.locator('summary')).toBeFocused();
+});
+
+test('a new factor run explains exactly when recorded prices and promotions became inputs',async({page})=>{
+ await install(page,true);await page.goto('/forecasts/factor-forecast');
+ await page.locator('.forecast-factors-disclosure>summary').click();
+ const sheet=page.getByRole('dialog',{name:'Факторы прогноза',exact:true});
+ await expect(sheet.getByRole('cell',{name:'Акция в предыдущий день',exact:true})).toBeVisible();
+ await expect(sheet.locator('.factor-assumptions')).toContainText('продаж предыдущего дня');
+ await expect(sheet.locator('.factor-assumptions')).toContainText('Время первоначальной публикации');
+ await expect(sheet.locator('.factor-assumptions')).not.toContainText('без акции');
 });

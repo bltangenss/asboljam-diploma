@@ -48,10 +48,10 @@ _IMPORTED = (
 )
 # Derived from daily_sales; documented next to the imported ones so the list is complete.
 _DERIVED = (
-    ('menu_price_ratio', 'operations', 'Мәзір бағасы (28 күндік орташаға қатысы)', 'Цена в меню к средней за 28 дней',
-     'daily_sales.price_kzt; болжам күніне соңғы белгілі баға алынады'),
-    ('promo', 'operations', 'Жоспарланған акция', 'Запланированная акция',
-     'daily_sales.promo; болжам күніне жоспар берілмесе, акциясыз деп алынады'),
+    ('menu_price_ratio', 'operations', 'Алдыңғы күн бағасының 28 күндік орташаға қатысы', 'Цена прошлого дня к средней за 28 дней',
+     'daily_sales.price_kzt; алдыңғы күннің бағасы және оған дейінгі 28 күндік терезе'),
+    ('promo', 'operations', 'Алдыңғы күні акция болды', 'Акция в предыдущий день',
+     'daily_sales.promo; тек алдыңғы күннің расталған белгісі'),
     ('stockout_recent', 'operations', 'Соңғы 7 күндегі тағам таусылу үлесі', 'Доля дней «блюдо закончилось» за 7 дней',
      'daily_sales.stockout_flag, тек өткен күндер'),
 )
@@ -63,6 +63,9 @@ DERIVED = {code: {'code': code, 'group': group, 'kind': 'number', 'sparse': Fals
                   'name': {'kk': kk, 'ru': ru}, 'source_hint': hint, 'origin': 'daily_sales'}
            for code, group, kk, ru, hint in _DERIVED}
 ORDER = [code for code, *_ in _IMPORTED] + [code for code, *_ in _DERIVED]
+# Keep the catalogue ID "promo" for existing clients. Saved runs distinguish
+# the previous-day observation from the old target-day promotion assumption.
+SALES_FACTOR_FEATURES = ('menu_price_ratio', 'promo_lag_1', 'stockout_recent')
 # A non-sparse factor needs a value on at least this share of training days.
 MIN_COVERAGE = 0.9
 

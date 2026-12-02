@@ -10,7 +10,8 @@ import numpy as np
 from sqlalchemy import select
 
 from .db import Job
-from .engine import FEATURES, FACTOR_MODEL, _features, _hash, _normalize_sales, _series
+from .engine import (FEATURES, FACTOR_MODEL, SALES_FACTOR_FEATURES, _factor_rows, _features, _hash,
+                     _normalize_sales, _sales_extras, _series, prior_sale_factors, sale_factor_history)
 from .sales_comparison import weekday_comparisons
 
 
@@ -36,6 +37,17 @@ def explain_forecast(db, forecast):
     model = result.get('model')
     points = {str(row['meal_id']): row['point_forecast'] for row in result.get('predictions', [])}
     factor_metadata = result.get('metadata', {}).get('factor_model') or {}
+    extra_history = {}
+    if model == FACTOR_MODEL:
+        try:
+            extras = _sales_extras(job.snapshot.get('sales', []), forecast.branch_id, origin)
+            factor_rows = _factor_rows(job.snapshot.get('day_factors'), forecast.branch_id, target)
+        except (ValueError, KeyError, TypeError):
+            return unavailable
+        for field, data in (('sales_extras_hash', extras), ('factors_hash', factor_rows)):
+            if (field in factor_metadata or factor_metadata.get('feature_version') == 'past_sales_v2') and factor_metadata.get(field) != _hash(data):
+                return {**unavailable, 'reason': 'SAVED_INPUT_MISMATCH'}
+        extra_history = sale_factor_history(extras)
     rows = []
     comparable = weekday_comparisons(job.snapshot.get('sales', []), result.get('input_lineage'),
                                      forecast.organization_id, forecast.branch_id, target, series)
@@ -54,14 +66,10 @@ def explain_forecast(db, forecast):
         if model == FACTOR_MODEL:
             for item in factor_metadata.get('used', []):
                 features[item['code']] = item.get('target_value')
-            past = {row['date']: row for row in job.snapshot.get('sales', [])
-                    if str(row.get('branch_id')) == forecast.branch_id and str(row.get('meal_id')) == meal and row['date'] <= origin.isoformat()}
-            prices = [float(past[day.isoformat()]['price_kzt']) for day in days[-28:] if day.isoformat() in past]
-            known = past.get(origin.isoformat(), {}).get('price_kzt')
-            features['menu_price_ratio'] = float(known) / float(np.mean(prices)) if known is not None and prices and np.mean(prices) > 0 else None
-            features['promo'] = 0
-            recent = [past[day.isoformat()].get('stockout_flag') for day in days[-7:] if day.isoformat() in past]
-            features['stockout_recent'] = float(np.mean(recent)) if recent and all(value is not None for value in recent) else None
+            features.update(zip(SALES_FACTOR_FEATURES, prior_sale_factors(target, extra_history[meal]), strict=True))
+            # Archived v1 runs explicitly assumed zero promotion on their target date.
+            if 'promo' in factor_metadata.get('features', []):
+                features['promo'] = 0
             # Stored feature names are authoritative for what this run actually used.
             features = {key: value for key, value in features.items() if key in factor_metadata.get('features', [])}
         rows.append({'meal_id': meal, 'basis': basis, 'comparison_days': comparable.get(meal),

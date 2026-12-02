@@ -25,7 +25,8 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from sklearn.ensemble import HistGradientBoostingRegressor
 from threadpoolctl import threadpool_limits
 
-from .factors import DERIVED, IMPORTED, MIN_COVERAGE, ORDER as FACTOR_ORDER, check_value
+from .factors import IMPORTED, MIN_COVERAGE, ORDER as FACTOR_ORDER, SALES_FACTOR_FEATURES, check_value
+from .forecast_reliability import HoldoutPredictions
 
 
 # Models that read only the sales history; the research comparison keeps exactly these.
@@ -359,7 +360,8 @@ def _evaluate(history: tuple, origin_text: str) -> tuple:
     start_timer = time.perf_counter()
     origin = _date(origin_text, "origin")
     test_start = origin - timedelta(days=TEST_DAYS - 1)
-    window = _history_window(_series(history, origin), test_start)
+    series = _series(history, origin)
+    window = _history_window(series, test_start)
     with threadpool_limits(limits=1):
         boosted = _fit_boosting(window.x_train, window.y_train)
         point, quantiles, crossing = _boost_predictions(boosted, window.x_test)
@@ -383,7 +385,9 @@ def _evaluate(history: tuple, origin_text: str) -> tuple:
         "model_parameters": {"max_iter": 70, "max_leaf_nodes": 15, "learning_rate": 0.08,
                              "min_samples_leaf": 15, "early_stopping": False},
     }
-    return metrics, metadata
+    held_out = HoldoutPredictions(tuple(sorted(series)), window.x_test[:, 0].copy(), window.actual, {
+        MODELS[0]: (window.seasonal, None), MODELS[1]: (window.rolling, None), MODELS[2]: (point, quantiles)})
+    return metrics, metadata, held_out
 
 
 @lru_cache(maxsize=8)
@@ -466,7 +470,7 @@ def _sales_extras(sales: list[dict], branch_id: str, origin: date) -> tuple:
     return tuple(sorted(result))
 
 
-def _factor_plan(table: dict, dates: list, target: date) -> tuple:
+def _factor_plan(table: dict, dates: list, target: date | None) -> tuple:
     """Which imported factors enter the model, and why the others do not."""
     used, skipped = [], []
     for code in FACTOR_ORDER:
@@ -474,7 +478,7 @@ def _factor_plan(table: dict, dates: list, target: date) -> tuple:
             continue
         present = sum(1 for day in dates if code in table.get(day, {}))
         coverage = round(present / len(dates), 4) if dates else 0.0
-        value = table.get(target, {}).get(code)
+        value = table.get(target, {}).get(code) if target is not None else None
         if not present and value is None:
             skipped.append({"code": code, "reason": "no_data", "coverage": 0.0})
         elif IMPORTED[code]["sparse"]:
@@ -483,7 +487,7 @@ def _factor_plan(table: dict, dates: list, target: date) -> tuple:
                 used.append({"code": code, "coverage": coverage, "target_value": value})
             else:
                 skipped.append({"code": code, "reason": "no_training_values", "coverage": 0.0})
-        elif value is None:
+        elif target is not None and value is None:
             skipped.append({"code": code, "reason": "no_target_value", "coverage": coverage})
         elif coverage < MIN_COVERAGE:
             skipped.append({"code": code, "reason": "low_coverage", "coverage": coverage})
@@ -514,9 +518,28 @@ def _factor_selection(history: tuple, origin_text: str, factor_rows: tuple, sele
     target, test_start = origin + timedelta(days=1), origin - timedelta(days=TEST_DAYS - 1)
     dates = sorted({days[index] for days, values in _series(history, origin).values()
                     for index in range(28, len(values)) if selection == "final" or days[index] < test_start})
-    used, skipped = _factor_plan(_factor_table(factor_rows), dates, target)
+    used, skipped = _factor_plan(_factor_table(factor_rows), dates, target if selection == "final" else None)
     return {"used": used, "skipped": skipped, "codes": [item["code"] for item in used],
             "selection_days": SELECTION_DAYS[selection], "days": len(dates)}
+
+
+def sale_factor_history(extras):
+    by_meal = defaultdict(dict)
+    for meal, day, price, promo, stockout in extras:
+        by_meal[meal][_date(day, "sales.date")] = (price, promo, stockout)
+    return by_meal
+
+
+def prior_sale_factors(day, observed):
+    """The same information is available at training, evaluation and service time."""
+    preceding = [observed.get(day - timedelta(days=lag)) for lag in range(1, 29)]
+    previous = preceding[0]
+    prices = [row[0] for row in preceding if row is not None]
+    average = float(np.mean(prices)) if prices else 0.0
+    scaled_price = previous[0] / average if previous is not None and average > 0 else math.nan
+    promo = float(previous[1]) if previous is not None else math.nan
+    stockouts = [row[2] for row in preceding[:7] if row is not None]
+    return [scaled_price, promo, float(np.mean(stockouts)) if stockouts else math.nan]
 
 
 @lru_cache(maxsize=8)
@@ -534,27 +557,12 @@ def _factor_matrices(history: tuple, origin_text: str, factor_rows: tuple, extra
     target, test_start = origin + timedelta(days=1), origin - timedelta(days=TEST_DAYS - 1)
     series = _series(history, origin)
     table = _factor_table(factor_rows)
-    price, promo, stockout = defaultdict(dict), defaultdict(dict), defaultdict(dict)
-    for meal, day, price_value, promo_value, stockout_value in extras:
-        day = _date(day, "sales.date")
-        price[meal][day], promo[meal][day], stockout[meal][day] = price_value, promo_value, stockout_value
+    observed = sale_factor_history(extras)
     codes = plan["codes"]
-
-    def derived(meal: str, day: date) -> list:
-        # Target day: the last known menu price and no promotion unless a plan is imported.
-        known = price[meal].get(day) if day <= origin else price[meal].get(origin)
-        window = [price[meal][day - timedelta(days=step)] for step in range(1, 29)
-                  if day - timedelta(days=step) in price[meal]]
-        mean = float(np.mean(window)) if window else 0.0
-        ratio = known / mean if known is not None and mean > 0 else math.nan
-        planned = promo[meal].get(day, 0) if day <= origin else 0
-        recent = [stockout[meal][day - timedelta(days=step)] for step in range(1, 8)
-                  if day - timedelta(days=step) in stockout[meal]]
-        return [ratio, float(planned), float(np.mean(recent)) if recent else math.nan]
 
     def row(category: int, meal: str, past: np.ndarray, day: date) -> list:
         return (_features(past, day, category) + [table.get(day, {}).get(code, math.nan) for code in codes]
-                + derived(meal, day))
+                + prior_sale_factors(day, observed[meal]))
 
     x_train, y_train, x_test, y_test, x_future, meals = [], [], [], [], [], []
     for category, (meal, (days, values)) in enumerate(sorted(series.items())):
@@ -584,18 +592,19 @@ def _evaluate_factors(history: tuple, origin_text: str, factor_rows: tuple, extr
         point, quantiles, crossing = _boost_predictions(boosted, data["x_test"])
     metrics = _metrics(FACTOR_MODEL, data["y_test"], point, quantiles, crossing, *data["bounds"])
     evaluation = {**{key: data[key] for key in ("used", "skipped", "selection_days", "days")},
-                  "features": FEATURES + data["codes"] + list(DERIVED)}
-    return metrics, evaluation
+                  "features": FEATURES + data["codes"] + list(SALES_FACTOR_FEATURES)}
+    held_out = HoldoutPredictions(tuple(data['meals']), data['x_test'][:, 0].copy(), data['y_test'], {FACTOR_MODEL: (point, quantiles)})
+    return metrics, evaluation, held_out
 
 
 def _factor_metadata(final: dict, evaluation: dict, factor_rows: tuple, extras: tuple) -> dict:
     """What the refit through the origin uses; the metrics row's own choice sits under "evaluation"."""
     return {
-        "features": FEATURES + final["codes"] + list(DERIVED), "used": final["used"], "skipped": final["skipped"],
+        "features": FEATURES + final["codes"] + list(SALES_FACTOR_FEATURES), "used": final["used"], "skipped": final["skipped"],
         "selection_days": final["selection_days"], "days": final["days"], "evaluation": evaluation,
-        "derived": list(DERIVED), "min_coverage": MIN_COVERAGE,
-        "assumptions": ["TARGET_PRICE_LAST_KNOWN", "TARGET_PROMO_ASSUMED_NONE"],
-        "known_in_advance": "Factor values are read for the forecast day itself only because each one is known before that day.",
+        "feature_version": "past_sales_v2", "derived": list(SALES_FACTOR_FEATURES), "min_coverage": MIN_COVERAGE,
+        "assumptions": ["PRICE_AND_PROMO_PREVIOUS_DAY", "ARCHIVED_FACTOR_PUBLICATION_UNVERIFIED"],
+        "known_in_advance": "Sales-derived features use only earlier dates. Imported day factors describe the target date; historical publication times are not recorded.",
         "factors_hash": _hash(factor_rows), "sales_extras_hash": _hash(extras),
     }
 
@@ -645,7 +654,8 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
     if model == AUTO_HISTORY:
         selection = _select_history_model(history, series, origin_day)
         model = selection["selected_model"]
-    metrics, metadata = deepcopy(_evaluate(history, origin))
+    metrics, metadata, held_out = _evaluate(history, origin)
+    metrics, metadata = deepcopy(metrics), deepcopy(metadata)
     if selection is not None:
         metadata["auto_selection"] = selection
     target = origin_day + timedelta(days=1)
@@ -653,14 +663,15 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
     intervals = None
     factor_rows = _factor_rows(factors, branch_id, target)
     extras = _sales_extras(sales, branch_id, origin_day) if factor_rows else ()
-    evaluated = deepcopy(_evaluate_factors(history, origin, factor_rows, extras)) if factor_rows else None
+    evaluated = _evaluate_factors(history, origin, factor_rows, extras) if factor_rows else None
     if evaluated is not None:
-        metrics.append(evaluated[0])
+        metrics.append(deepcopy(evaluated[0]))
         final = deepcopy(_factor_selection(history, origin, factor_rows, "final"))
-        metadata["factor_model"] = _factor_metadata(final, evaluated[1], factor_rows, extras)
+        metadata["factor_model"] = _factor_metadata(final, deepcopy(evaluated[1]), factor_rows, extras)
     if model == FACTOR_MODEL and evaluated is None:
         raise ValueError("The factor model needs at least one usable day factor for this branch")
     if model == FACTOR_MODEL:
+        held_out = evaluated[2]
         factor_meals, points, intervals, raw_crossing = _factor_forecast(history, origin, factor_rows, extras)
         if factor_meals != meals:
             raise ValueError("Factor model meals do not match the sales history")
@@ -694,6 +705,7 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
         **{name: float(intervals[index, column]) if intervals is not None else None
            for column, name in enumerate(("p10", "p50", "p90"))},
     } for index, meal in enumerate(meals)]
+    metadata["meal_backtest"] = held_out.summarize(model, metadata)
     metadata["elapsed_seconds"] = round(time.perf_counter() - started, 6)
     metadata["mode"] = "LIVE_COMPUTE"
     metadata["hash_fields"] = ["meal_id", "date", "units_sold"]
