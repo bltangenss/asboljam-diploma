@@ -159,17 +159,36 @@ function DecisionReceipt({plan,context}:{plan:Row;context:Context}) {
  </section>;
 }
 
+function forecastRows(forecast:Row|undefined|null):Row[] {
+ const rows=forecast?.result?.predictions??forecast?.predictions;
+ return Array.isArray(rows)?rows:[];
+}
+function hasForecastQuantile(rows:Row[],key:'p50'|'p90'){
+ if(!rows.length)return false;
+ const meals=new Set<string>();
+ return rows.every(row=>{
+  if(!row||typeof row.meal_id!=='string'||!row.meal_id||meals.has(row.meal_id))return false;
+  meals.add(row.meal_id);
+  const value=row[key];
+  const numeric=typeof value==='number'?value:typeof value==='string'&&/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)?Number(value):NaN;
+  return Number.isFinite(numeric)&&numeric>=0;
+ });
+}
+
 export function Procurement(c:Context & {id?:string}) {
  const{t,lang,branch,id,revision,refresh,go,user,online}=c;
  const canPlan=c.dataContext?.operations_enabled===true&&['admin','manager'].includes(user?.role||'');
- const state=useData(id?`/plans/${id}`:`/plans?branch_id=${branch}&limit=200`,revision),forecasts=useScopedPlanningData('/forecasts?branch_id='+encodeURIComponent(branch)+'&limit=200',branch+':'+revision),ingredients=useData('/ingredients?limit=200'),suppliers=useData('/suppliers?limit=200'),branches=useData('/branches?limit=200');
+ const forecastScope=JSON.stringify([user?.organization_id,user?.id,branch,revision]);
+ const state=useData(id?`/plans/${id}`:`/plans?branch_id=${branch}&limit=200`,revision),forecasts=useScopedPlanningData('/forecasts?branch_id='+encodeURIComponent(branch)+'&limit=200',forecastScope),ingredients=useData('/ingredients?limit=200'),suppliers=useData('/suppliers?limit=200'),branches=useData('/branches?limit=200');
  const requestedForecast=new URLSearchParams(c.route.split('?')[1]||'').get('forecast')||'',productionId=new URLSearchParams(c.route.split('?')[1]||'').get('production_plan_id')||'',selectionScope=branch+'\0'+requestedForecast;
  const productionSuffix=productionQuery(productionId);
  const[selection,setSelection]=useState<{scope:string;id:string;issue:'foreign'|'unavailable'|null}>({scope:selectionScope,id:requestedForecast,issue:null});
  const forecastId=selection.scope===selectionScope?selection.id:requestedForecast,selectionIssue=selection.scope===selectionScope?selection.issue:null;
  const production=useProductionPlan(c,forecastId,id?'':productionId),productionBlocked=!!productionId&&!production.ready;
  const setForecastId=(value:string)=>setSelection({scope:selectionScope,id:value,issue:null});
- const[budget,setBudget]=useState('150000'),[strategy,setStrategy]=useState('point'),[runId,setRunId]=useState(''),[err,setErr]=useState<any>(null),[busy,setBusy]=useState(false),[dialog,setDialog]=useState<'approve'|'reject'|null>(null),[reason,setReason]=useState(''),[ack,setAck]=useState(false),[statusFilter,setStatusFilter]=useState(''),[historyOpen,setHistoryOpen]=useState(false),[runsOpen,setRunsOpen]=useState(false),[evidenceOpen,setEvidenceOpen]=useState(false),[detailsOpen,setDetailsOpen]=useState(false);
+ const[budget,setBudget]=useState('150000'),[scenario,setScenario]=useState({scope:'',value:'point'}),[runId,setRunId]=useState(''),[err,setErr]=useState<any>(null),[busy,setBusy]=useState(false),[dialog,setDialog]=useState<'approve'|'reject'|null>(null),[reason,setReason]=useState(''),[ack,setAck]=useState(false),[statusFilter,setStatusFilter]=useState(''),[historyOpen,setHistoryOpen]=useState(false),[runsOpen,setRunsOpen]=useState(false),[evidenceOpen,setEvidenceOpen]=useState(false),[detailsOpen,setDetailsOpen]=useState(false);
+ const scenarioScope=JSON.stringify([user?.organization_id,user?.id,branch,forecastId,productionId]);
+ const strategy=scenario.scope===scenarioScope?scenario.value:'point';
  const idempotency=useRef('');
  useEffect(()=>{setRunId('');setErr(null);setForecastId(requestedForecast)},[branch,id,requestedForecast]);
  useEffect(()=>{setStatusFilter('');setHistoryOpen(false);setRunsOpen(false)},[branch]);
@@ -178,18 +197,23 @@ export function Procurement(c:Context & {id?:string}) {
  useEffect(()=>{if(!requestedForecast&&!forecastId&&!selectionIssue&&listedForecasts.length)setForecastId(String(listedForecasts[0].id))},[forecasts.data,requestedForecast,forecastId,selectionIssue]);
  useEffect(()=>{if(id&&state.data?.branch_id&&String(state.data.branch_id)!==branch)c.setBranch(String(state.data.branch_id))},[id,state.data,branch]);
  const listedForecast=listedForecasts.find(f=>f.id===forecastId);
- const needsLinkedForecast=!id&&!!forecastId&&!forecasts.loading&&!listedForecast;
- const linkedForecast=useScopedPlanningData(needsLinkedForecast?'/forecasts/'+encodeURIComponent(forecastId):null,branch+':'+revision);
- const verifiedLinked=needsLinkedForecast&&!linkedForecast.loading&&String(linkedForecast.data?.id)===forecastId&&String(linkedForecast.data?.branch_id)===branch?linkedForecast.data:null;
- const selected=listedForecast||verifiedLinked;
+ const needsLinkedForecast=!id&&!!forecastId&&!forecasts.loading&&(!listedForecast||listedForecast.branch_id==null);
+ const listedRows=forecastRows(listedForecast);
+ const hasListedFields=String(listedForecast?.branch_id)===branch&&listedRows.length>0&&listedRows.every(row=>row&&typeof row==='object'&&'p50' in row&&'p90' in row);
+ const needsQuantiles=!id&&!productionId&&!!listedForecast&&!hasListedFields;
+ const linkedForecast=useScopedPlanningData(needsLinkedForecast||needsQuantiles?'/forecasts/'+encodeURIComponent(forecastId):null,forecastScope);
+ const verifiedLinked=!linkedForecast.loading&&String(linkedForecast.data?.id)===forecastId&&String(linkedForecast.data?.branch_id)===branch?linkedForecast.data:null;
+ const selected=verifiedLinked||(needsLinkedForecast||linkedForecast.data?null:listedForecast);
+ const predictions=forecastRows(verifiedLinked||(hasListedFields?listedForecast:null));
+ const hasP50=hasForecastQuantile(predictions,'p50'),hasP90=hasForecastQuantile(predictions,'p90');
+ const strategyAvailable=!!productionId||strategy==='point'||(strategy==='p50'?hasP50:hasP90);
  const missingFutureStock=Boolean(c.dataContext?.data_origin==='REAL'&&selected?.target_date&&c.dataContext.business_date&&selected.target_date>c.dataContext.business_date&&!c.dataContext.inventory_dates?.includes(selected.target_date));
- const forecastOptions=verifiedLinked?[verifiedLinked,...listedForecasts]:listedForecasts;
+ const forecastOptions=verifiedLinked&&!listedForecast?[verifiedLinked,...listedForecasts]:listedForecasts;
  useEffect(()=>{
-  if(!needsLinkedForecast||linkedForecast.loading)return;
-  if(linkedForecast.error||(linkedForecast.data&&String(linkedForecast.data.id)!==forecastId))setSelection({scope:selectionScope,id:'',issue:'unavailable'});
+  if(!(needsLinkedForecast||needsQuantiles)||linkedForecast.loading)return;
+  if((needsLinkedForecast&&(!linkedForecast.data||linkedForecast.error))||(linkedForecast.data&&String(linkedForecast.data.id)!==forecastId))setSelection({scope:selectionScope,id:'',issue:'unavailable'});
   else if(linkedForecast.data&&String(linkedForecast.data.branch_id)!==branch)setSelection({scope:selectionScope,id:'',issue:linkedForecast.data.branch_id==null?'unavailable':'foreign'});
- },[needsLinkedForecast,linkedForecast.loading,linkedForecast.data,linkedForecast.error,forecastId,branch,selectionScope]);
- useEffect(()=>setStrategy('point'),[forecastId]);
+ },[needsLinkedForecast,needsQuantiles,linkedForecast.loading,linkedForecast.data,linkedForecast.error,forecastId,branch,selectionScope]);
  const d=state.data||{},r=d.result||d;
  const currentBranch=name(items(branches.data).find(row=>String(row.branch_id)===String(d.branch_id||branch))?.branch_name||d.branch_id||branch);
  const ing=(row:Row)=>name(row.ingredient_name||items(ingredients.data).find(i=>String(i.ingredient_id)===String(row.ingredient_id))?.ingredient_name||row.ingredient_id);
@@ -198,7 +222,7 @@ export function Procurement(c:Context & {id?:string}) {
  const supplierGroups=Array.from(new Set(lines.map(row=>String(row.supplier_id)))).map(key=>({key,rows:lines.filter(row=>String(row.supplier_id)===key)}));
  const filteredPlans=items(state.data).filter(row=>!statusFilter||row.status===statusFilter);
  const dayPlans=!id?items(state.data).filter(row=>row.target_date===(selected?.target_date||shiftDate(c.forecastOrigin,1))):[];
- async function calculate(){if(!canPlan||!online||busy||runId||!forecastId||!selected||productionBlocked||missingFutureStock)return;setBusy(true);setErr(null);try{const run=await api.post('/procurement',{branch_id:branch,forecast_id:forecastId,budget,strategy:productionId?'point':strategy,...(productionId?{production_plan_id:productionId}:{})});setRunId(run.run_id)}catch(e){setErr(e)}finally{setBusy(false)}}
+ async function calculate(){if(!canPlan||!online||busy||runId||!forecastId||!selected||!strategyAvailable||productionBlocked||missingFutureStock)return;setBusy(true);setErr(null);try{const run=await api.post('/procurement',{branch_id:branch,forecast_id:forecastId,budget,strategy:productionId?'point':strategy,...(productionId?{production_plan_id:productionId}:{})});setRunId(run.run_id)}catch(e){setErr(e)}finally{setBusy(false)}}
  async function decision(){if(!canPlan||!online||busy)return;setBusy(true);setErr(null);try{await api.post(`/plans/${id}/${dialog}`,{expected_version:d.version,reason,acknowledge_shortage:ack},{'Idempotency-Key':idempotency.current});setDialog(null);refresh()}catch(e){setErr(e);setDialog(null);refresh()}finally{setBusy(false)}}
  const strategyHelp=strategy==='p90_stress'?wording(lang,'Жоғарғы жеке бағалардың қосындысы — стресс сценарийі. Барлық сұранысқа 90% кепілдік бермейді.','Сумма верхних индивидуальных оценок — стрессовый сценарий. Не даёт совместной гарантии 90%.'):strategy==='p50'?wording(lang,'Әр тағамның медианалық бағасы қолданылады.','Используется медианная оценка каждого блюда.'):wording(lang,'Әр тағамның нүктелік болжамы қолданылады.','Используется точечный прогноз каждого блюда.');
  return <div className="planning-page">
@@ -214,8 +238,16 @@ export function Procurement(c:Context & {id?:string}) {
    <div className="composer-row"><label className="planning-field-wide">{t('forecast')}<select aria-label={t('forecast')} disabled={!canPlan} value={forecastId} onChange={e=>{setForecastId(e.target.value);go('/procurement?forecast='+encodeURIComponent(e.target.value))}}><option value="">{wording(lang,'Болжамды таңдаңыз','Выберите прогноз')}</option>{forecastOptions.map(f=><option key={f.id} value={f.id}>{date(f.target_date)} · {modelName(f.model,lang)} · {createdAt(f.created_at,lang)}</option>)}</select></label>
     <label>{t('budget')}<input type="number" min="0" step="0.01" aria-label={t('budget')} aria-describedby="procurement-budget-help" disabled={!canPlan} value={budget} onChange={e=>setBudget(e.target.value)}/></label>
     <span className="planning-preview"><span className="planning-eyebrow">{wording(lang,'Сатып алу күні','День закупки')}</span><strong className="planning-date">{date(selected?.target_date)}</strong></span>
-    {!productionId&&<details className="planning-options"><summary><span className="planning-eyebrow">{wording(lang,'Сценарий','Сценарий')}</span><strong>{strategyName(strategy,lang)}</strong></summary><label className="planning-field-wide">{t('strategy')}<select aria-label={t('strategy')} disabled={!canPlan} value={strategy} onChange={e=>setStrategy(e.target.value)}><option value="point">{strategyName('point',lang)}</option>{selected?.model==='hist_gradient_boosting'&&<><option value="p50">{strategyName('p50',lang)}</option><option value="p90_stress">{strategyName('p90_stress',lang)}</option></>}</select><small>{strategyHelp}</small></label></details>}
-    <div className="planning-form-actions"><Button disabled={!forecastId||!selected||productionBlocked||missingFutureStock||busy||!!runId||!online||!canPlan} onClick={calculate}><SlidersHorizontal size={17}/>{t('calculate')}<ArrowRight size={17}/></Button>{forecastId&&<button className="text-button" onClick={()=>go('/inventory?forecast='+encodeURIComponent(forecastId)+productionSuffix)}>{wording(lang,'Қалдықтарды тексеруге оралу','Вернуться к проверке остатков')}<ArrowRight size={15}/></button>}</div></div>
+    {!productionId&&<details className="planning-options"><summary><span className="planning-eyebrow">{wording(lang,'Сценарий','Сценарий')}</span><strong>{strategyName(strategy,lang)}</strong></summary>
+     <label className="planning-field-wide">{t('strategy')}<select aria-label={t('strategy')} disabled={!canPlan} value={strategy} onChange={e=>setScenario({scope:scenarioScope,value:e.target.value})}>
+      <option value="point">{strategyName('point',lang)}</option>
+      {(hasP50||strategy==='p50')&&<option value="p50" disabled={!hasP50}>{strategyName('p50',lang)}</option>}
+      {(hasP90||strategy==='p90_stress')&&<option value="p90_stress" disabled={!hasP90}>{strategyName('p90_stress',lang)}</option>}
+     </select><small>{strategyHelp}</small></label>
+     {needsQuantiles&&linkedForecast.loading&&<p role="status">{wording(lang,'Сақталған болжамның квантильдерін тексерудеміз…','Проверяем квантили сохранённого прогноза…')}</p>}
+     {needsQuantiles&&linkedForecast.error&&<p role="status">{wording(lang,'Квантильдерді тексеру мүмкін болмады.','Не удалось проверить квантили.')} <button className="text-button" onClick={refresh}>{t('retry')}</button></p>}
+    </details>}
+    <div className="planning-form-actions"><Button disabled={!forecastId||!selected||!strategyAvailable||productionBlocked||missingFutureStock||busy||!!runId||!online||!canPlan} onClick={calculate}><SlidersHorizontal size={17}/>{t('calculate')}<ArrowRight size={17}/></Button>{forecastId&&<button className="text-button" onClick={()=>go('/inventory?forecast='+encodeURIComponent(forecastId)+productionSuffix)}>{wording(lang,'Қалдықтарды тексеруге оралу','Вернуться к проверке остатков')}<ArrowRight size={15}/></button>}</div></div>
     {missingFutureStock&&<p className="planning-blocker" role="status">{wording(lang,`${date(selected!.target_date)} күніне саналған қор кесіндісі жоқ. Ертеңгі сатып алу қолжетімсіз: бүгінгі қалдық ертеңгі деп қабылданбайды. Болашақ күнге қор ойдан енгізілмейді.`, `Нет пересчитанного среза остатков на ${date(selected!.target_date)}. Закупка на завтра недоступна: сегодняшний остаток не считается завтрашним. Не создавайте предполагаемый срез на будущую дату.`)}</p>}
    {forecastId&&<ProductionBasisSelector context={c} forecastId={forecastId} selectedId={productionId} onSelect={value=>go('/procurement?forecast='+encodeURIComponent(forecastId)+productionQuery(value))}/>}
    {forecasts.error&&<div className="alert warning" role="alert">{wording(lang,'Болжамдар тізімін жүктеу мүмкін болмады.','Не удалось загрузить список прогнозов.')} <button className="text-button" onClick={refresh}>{t('retry')}</button></div>}

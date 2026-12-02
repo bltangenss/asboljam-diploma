@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+### Procurement scenarios from verified dish quantiles
+
+DONE: The procurement form loads the chosen forecast and checks every dish before enabling median or upper stress scenarios for both historical and factor HGB. Manual kitchen plans keep their chosen portions.
+
+TESTED: Six targeted browser scenarios passed, including a live factor HGB forecast through inventory into a saved p90_stress plan with the expected ingredient mass. TypeScript and Vite production build passed. The existing 24 adjacent browser scenarios passed in the broader run.
+
+NOT TESTED: Hardware POS or supplier transmission for this change.
+
 ## 03.12.2026 — источники признаков и риск по выбранному блюду
 
 DONE. Обучение и применение факторного прогноза используют цены, акции и отметки об окончании блюда только за предшествующие дни. Состав факторов для исторической проверки определяется до первого проверяемого дня. Для внешних архивов без времени публикации эта оговорка видна в интерфейсе. Новые расчёты показывают по каждому блюду среднюю ошибку в порциях и количество выходов продаж за границы p10–p90. Точечные методы сохраняют только точечные характеристики. Ранее сохранённые прогнозы показывают собственные допущения.

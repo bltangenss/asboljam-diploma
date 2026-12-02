@@ -1,0 +1,61 @@
+import {expect,test} from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+
+// Set the fixture path to a fresh prepare_stock_e2e.py SYNTHETIC database on the same isolated API/worker.
+test.skip(!process.env.PREDAS_FACTOR_PROCUREMENT_FIXTURE,'Requires a new isolated stock fixture');
+test('a factor forecast opens a procurement draft calculated from its saved upper quantiles',async({page})=>{
+ test.setTimeout(180000);
+ const f=JSON.parse(readFileSync(process.env.PREDAS_FACTOR_PROCUREMENT_FIXTURE!,'utf8'));
+ expect(path.resolve(f.database).startsWith(path.resolve('.cache')+path.sep)).toBe(true);
+ expect(f.organization_id).toMatch(/^stock-browser-[a-f0-9]+$/);
+ expect([f.data_origin,f.usage_mode]).toEqual(['SYNTHETIC','DEMO']);
+ await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
+ await page.goto('/');
+ await page.locator('input[type=email]').fill(f.email);
+ await page.locator('input[type=password]').fill(f.password);
+ await page.getByRole('button',{name:'Войти в систему',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible();
+ const session=await (await page.request.get('/api/v1/session/me')).json();
+ expect(session.user).toMatchObject({organization_id:f.organization_id,branch_ids:[f.branch_id]});
+ const headers={Origin:new URL(page.url()).origin,'X-CSRF-Token':session.csrf_token};
+ const historicalFactors=Array.from({length:85},(_,i)=>{
+  const day=new Date(Date.parse(f.forecast_origin+'T00:00:00Z')+(i-83)*86400000).toISOString().slice(0,10);
+  return [day,f.branch_id,'public_holiday',Number(i%11===0),'SYNTHETIC'].join(',');
+ });
+ const csv=['date,branch_id,factor,value,data_origin',...historicalFactors].join('\n');
+ const preview=await page.request.post('/api/v1/imports/preview',{headers,data:{kind:'day_factors',csv_text:csv}});
+ expect(preview.status()).toBe(200);
+ const batch=await preview.json();
+ const imported=await page.request.post('/api/v1/imports/'+batch.id+'/commit',{headers:{...headers,'Idempotency-Key':randomUUID()}});
+ expect(imported.status()).toBe(200);
+
+ await page.goto('/forecasts');
+ await page.locator('.planning-options>summary').click();
+ await page.locator('.planning-options select').selectOption('hist_gradient_boosting_factors');
+ await page.locator('.planning-form-actions').getByRole('button',{name:'Рассчитать',exact:true}).click();
+ await expect(page).toHaveURL(/\/forecasts\/[a-f0-9]+$/,{timeout:90000});
+ const forecastId=new URL(page.url()).pathname.split('/').at(-1)!;
+ const forecast=await (await page.request.get('/api/v1/forecasts/'+forecastId)).json();
+ expect(forecast).toMatchObject({model:'hist_gradient_boosting_factors',branch_id:f.branch_id,target_date:f.baseline_date});
+ expect(forecast.predictions).toHaveLength(1);
+ const units=forecast.predictions[0].p90;
+ expect(Number.isFinite(units)).toBe(true);
+ await page.getByRole('button',{name:'Остатки готовы — перейти к закупке',exact:true}).click();
+ await expect(page).toHaveURL(new RegExp('/procurement\\?forecast='+forecastId+'$'));
+ await page.locator('.planning-options>summary').click();
+ const strategy=page.getByLabel('Сценарий планирования',{exact:true});
+ await expect(strategy.locator('option[value=p50]')).toHaveCount(1);
+ await strategy.selectOption('p90_stress');
+ const result=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/procurement'&&r.request().method()==='POST');
+ await page.locator('.planning-form-actions').getByRole('button',{name:'Рассчитать',exact:true}).click();
+ const queued=await result;
+ expect(queued.status()).toBe(202);
+ expect(queued.request().postDataJSON()).toMatchObject({branch_id:f.branch_id,forecast_id:forecastId,strategy:'p90_stress'});
+ await expect(page).toHaveURL(/\/procurement\/[a-f0-9]+$/,{timeout:90000});
+ const plan=await (await page.request.get('/api/v1/plans/'+new URL(page.url()).pathname.split('/').at(-1))).json();
+ expect(plan).toMatchObject({forecast_id:forecastId,strategy:'p90_stress',status:'ready'});
+ const rice=plan.requirements.find((r:{ingredient_id:string})=>r.ingredient_id===f.ingredient_id);
+ expect(Number(rice.gross_required)).toBeCloseTo(units*0.08/0.8,7);
+});

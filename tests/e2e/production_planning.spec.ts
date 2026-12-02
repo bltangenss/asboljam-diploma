@@ -241,12 +241,75 @@ for(const scenario of ['archived','stale'])test('portion history withholds compa
 });
 
 test('manual procurement carries immutable variant and hides incompatible quantile choices',async({page})=>{
- const state=await install(page,{existing:true});await page.goto('/procurement?forecast='+forecastId+'&production_plan_id=cooking-one');
+ const state=await install(page,{existing:true,intervals:true});await page.goto('/procurement?forecast='+forecastId+'&production_plan_id=cooking-one');
  await expect(page.getByRole('region',{name:'Основание плана приготовления',exact:true})).toContainText('Утренний план');
  await expect(page.getByLabel('Основание потребности',{exact:true})).toHaveValue('cooking-one');
- const strategy=page.getByLabel('Стратегия',{exact:true});if(await strategy.count())await expect(strategy).toBeHidden();
+ const strategy=page.getByLabel('Сценарий планирования',{exact:true});await expect(strategy).toHaveCount(0);
  await page.locator('.planning-form-actions').getByRole('button',{name:'Рассчитать',exact:true}).click();
  await expect.poll(()=>state.mutations.length).toBe(1);expect(state.mutations[0]).toMatchObject({path:'/procurement',body:{branch_id:'1',forecast_id:forecastId,production_plan_id:'cooking-one',strategy:'point'}});
+});
+
+test('a shortened forecast list loads only the chosen detail and submits the factor stress strategy',async({page})=>{
+ const state=await install(page),summary={...baseForecast,model:'hist_gradient_boosting_factors'};
+ const {predictions:_,...short}=summary;
+ const other={...short,id:'other-forecast'};
+ const detail={...short,predictions:baseForecast.predictions.map(row=>({...row,p50:0,p90:14}))};
+ const opened:string[]=[];
+ await page.route('**/api/v1/forecasts?**',route=>route.fulfill({json:{items:[other,short],total:2}}));
+ await page.route('**/api/v1/forecasts/*',route=>{
+  const key=new URL(route.request().url()).pathname.split('/').at(-1)!;opened.push(key);
+  return route.fulfill({json:detail});
+ });
+ await page.goto('/procurement?forecast='+forecastId);
+ await page.locator('.planning-options>summary').click();
+ const strategy=page.getByLabel('Сценарий планирования',{exact:true});
+ await expect(strategy.locator('option[value=p50]')).toHaveCount(1);
+ await strategy.selectOption('p90_stress');
+ await page.locator('.planning-form-actions').getByRole('button',{name:'Рассчитать',exact:true}).click();
+ await expect.poll(()=>state.mutations.length).toBe(1);
+ expect(state.mutations[0]).toMatchObject({path:'/procurement',body:{branch_id:'1',forecast_id:forecastId,strategy:'p90_stress'}});
+ expect(opened).toEqual([forecastId]);
+});
+
+test('strategies require the saved quantile for every meal, independently of the model label',async({page})=>{
+ const state=await install(page);
+ const partial={...baseForecast,model:'hist_gradient_boosting',predictions:baseForecast.predictions.map((row,i)=>({...row,p50:i,p90:i===0?8:null}))};
+ const baseline={...baseForecast,id:'baseline-forecast'};
+ await page.route('**/api/v1/forecasts?**',route=>route.fulfill({json:{items:[partial,baseline],total:2}}));
+ await page.goto('/procurement');
+ await page.locator('.planning-options>summary').click();
+ const strategy=page.getByLabel('Сценарий планирования',{exact:true});
+ await strategy.selectOption('p50');
+ await expect(strategy.locator('option[value=p90_stress]')).toHaveCount(0);
+ await page.locator('.planning-form-actions').getByRole('button',{name:'Рассчитать',exact:true}).click();
+ await expect.poll(()=>state.mutations.length).toBe(1);
+ expect(state.mutations[0].body.strategy).toBe('p50');
+ await page.getByLabel('Прогноз',{exact:true}).selectOption(baseline.id);
+ await expect(strategy).toHaveValue('point');
+ await expect(strategy.locator('option')).toHaveCount(1);
+});
+
+test('a delayed forecast detail cannot enable another branch’s quantiles',async({page})=>{
+ await install(page);
+ const short={id:forecastId,branch_id:'1',model:'hist_gradient_boosting_factors',target_date:'2026-01-01'};
+ const baseline={...baseForecast,id:'branch-two-forecast',branch_id:'2'};
+ let ready!:()=>void,released!:()=>void;
+ const started=new Promise<void>(resolve=>{ready=resolve}),release=new Promise<void>(resolve=>{released=resolve});
+ await page.route('**/api/v1/forecasts?**',route=>route.fulfill({json:{items:[
+  new URL(route.request().url()).searchParams.get('branch_id')==='1'?short:baseline],total:1}}));
+ await page.route('**/api/v1/forecasts/'+forecastId,async route=>{
+  ready();await release;
+  await route.fulfill({json:{...short,predictions:[{meal_id:'old',p50:7,p90:11}]}}).catch(()=>{});
+ });
+ await page.goto('/procurement');
+ await started;
+ await page.getByLabel('Филиал',{exact:true}).selectOption('2');
+ await expect(page.getByLabel('Прогноз',{exact:true})).toHaveValue(baseline.id);
+ released();
+ await page.locator('.planning-options>summary').click();
+ const strategy=page.getByLabel('Сценарий планирования',{exact:true});
+ await expect(strategy.locator('option')).toHaveCount(1);
+ await expect(strategy).toHaveValue('point');
 });
 
 test('foreign carried variant cannot silently fall back to forecast procurement',async({page})=>{
