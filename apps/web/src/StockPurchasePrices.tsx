@@ -8,7 +8,10 @@ type Props={context:Context; ingredients:Row[]; initialDay:string; revision:numb
 
 export default function StockPurchasePrices({context:c,ingredients,initialDay,revision}:Props){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
- const [selectedDay,setSelectedDay]=useState<string|null>(null);
+ const priceLink=new URLSearchParams(c.route.split('?')[1]||''),linkedDay=priceLink.get('price_date');
+ const fromToday=priceLink.get('price_branch')===c.branch&&linkedDay&&shiftDate(linkedDay,0)===linkedDay&&
+  linkedDay===(c.dataContext?.data_origin==='SYNTHETIC'?'2026-01-01':c.dataContext?.business_date);
+ const [selectedDay,setSelectedDay]=useState<string|null>(fromToday?linkedDay:null);
  const asOf=selectedDay??initialDay;
  const [ingredient,setIngredient]=useState('');
  const [basis,setBasis]=useState('');

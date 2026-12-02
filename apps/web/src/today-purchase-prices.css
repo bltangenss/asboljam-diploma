@@ -1,0 +1,9 @@
+.today-price-rises{margin:14px 0;padding:17px 20px;border:1px solid var(--border);border-left:3px solid var(--warning);background:var(--surface);border-radius:8px}
+.today-price-rises header{display:flex;align-items:center;gap:9px}
+.today-price-rises h2{font-size:19px;margin:0}
+.today-price-rises p,.today-price-unavailable{font-size:13px;color:var(--muted);margin:6px 0}
+.today-price-rises ul{list-style:none;padding:0;margin:8px 0}
+.today-price-rises li{padding:9px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.today-price-rises li>span{margin-left:9px}
+.today-price-rises li div{margin-top:5px}
+.today-price-rises .text-button,.today-price-unavailable .text-button{display:inline-flex;align-items:center;gap:5px}

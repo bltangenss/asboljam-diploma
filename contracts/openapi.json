@@ -1118,6 +1118,44 @@
         }
       }
     },
+    "/api/v1/workday/purchase-price-rises": {
+      "get": {
+        "summary": "Alerts",
+        "operationId": "alerts_api_v1_workday_purchase_price_rises_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/production-suggestion": {
       "get": {
         "summary": "Preview Suggestion",

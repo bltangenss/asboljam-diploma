@@ -7,6 +7,7 @@ import ForecastReview from './ForecastReview';
 import WorkdayTasks,{workdayTaskScope,type TaskAvailability} from './WorkdayTasks';
 import {useWorkdayData} from './workdayData';
 import FirstWeekActions from './FirstWeekActions';
+import TodayPurchasePrices from './TodayPurchasePrices';
 
 export default function Dashboard(c:Context){
  const {t,branch,branchName,go,refresh,lang}=c;
@@ -87,6 +88,7 @@ export default function Dashboard(c:Context){
     <h2 id="day-attention-title" className="day-section-title">{copy('Назар аударуды қажет етеді','Требует внимания')}</h2>
     {firstHistory&&<FirstWeekActions context={c} history={firstHistory}/>}
     {['admin','manager','analyst'].includes(c.user.role)&&<WorkdayTasks {...c} onAvailability={setTaskAvailability}/>}
+    <TodayPurchasePrices key={JSON.stringify([c.branch,c.dataContext?.business_date,c.dataContext?.source])} {...c}/>
     {!firstHistory&&<section className="next-action day-focus" aria-labelledby="next-action-title">
      <div className="day-focus-copy"><span className="eyebrow">{current===5?copy('КҮН ДАЙЫН','ДЕНЬ ГОТОВ'):copy('КЕЛЕСІ ҚАДАМ','СЛЕДУЮЩИЙ ШАГ')} · {next.step}</span><h2 id="next-action-title">{next.title}</h2><p>{next.body}</p>
       {planCurrent&&production&&<p className="day-basis" data-testid="today-production-basis">{copy('Дайындау жоспары бойынша','По плану приготовления')}: <strong>{production.name||'—'}</strong>. {copy('Мөлшерді басқарушы таңдаған.','Объёмы выбраны управляющим.')} <button className="text-button" onClick={()=>go('/forecasts/'+encodeURIComponent(production.forecast_id)+'?production_plan_id='+encodeURIComponent(production.id))}>{copy('Порцияларды қарау','Посмотреть порции')}<ArrowRight size={15}/></button></p>}
