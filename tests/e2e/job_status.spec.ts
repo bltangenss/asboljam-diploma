@@ -27,7 +27,7 @@ async function install(page:Page,language='kk',kind='forecast') {
    return route.fulfill({json:{id:'job-status-fixture',run_id:'job-status-fixture',kind,...state}});
   }
   if(kind==='procurement'){
-   const input={id:'input-forecast',branch_id:'1',model:'seasonal_naive_7',target_date:'2026-01-01',predictions:[{meal_id:'soup',forecast:12,p10:null,p50:null,p90:null}]};
+   const input={id:'input-forecast',branch_id:'1',model:'seasonal_naive_7',target_date:'2026-01-01',predictions:[{meal_id:'soup',point_forecast:12,p10:null,p50:null,p90:null}]};
    if(path==='/forecasts')return route.fulfill({json:{items:[input],total:1}});
    if(path==='/forecasts/'+input.id)return route.fulfill({json:input});
   }

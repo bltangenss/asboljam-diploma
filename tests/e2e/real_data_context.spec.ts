@@ -192,7 +192,7 @@ test('procurement refusals name the required count date and each uncounted ingre
  const state=fixture();let attempts=0,requiredCountDate='2026-09-22';
  await install(page,state,async(route,path)=>{
   if(path==='/forecasts'&&route.request().method()==='GET'){
-   await route.fulfill({json:{items:[{id:'saved-forecast',model:'seasonal_naive_7',origin:'2026-09-21',target_date:'2026-09-22',data_origin:'REAL',
+   await route.fulfill({json:{items:[{id:'saved-forecast',branch_id:state.branch,model:'seasonal_naive_7',origin:'2026-09-21',target_date:'2026-09-22',data_origin:'REAL',
     predictions:[{meal_id:'test-meal',meal_name:'Fixture meal',point_forecast:10,p10:null,p50:null,p90:null}]}],total:1,next_cursor:null}});return true;
   }
   if(path==='/procurement'&&route.request().method()==='POST'){

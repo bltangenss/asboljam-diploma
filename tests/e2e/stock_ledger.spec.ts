@@ -96,7 +96,7 @@ test('Russian stock forms stay within narrow viewport and preserve decimal strin
 for(const language of ['kk','ru'])for(const code of ['STOCK_RECONCILIATION_REQUIRED','STOCK_RECIPE_NOT_ACTIVE'])test(`${language} procurement explains ${code} with the next stock action`,async({page})=>{
  const state=fixture();await page.addInitScript(value=>localStorage.setItem('asboljam-language',value),language);
  await install(page,state,async(route,r)=>{
-  if(r.path==='/forecasts'){await route.fulfill({json:{items:[{id:'stock-forecast',model:'seasonal_naive_7',target_date:'2026-01-01'}],total:1}});return true}
+  if(r.path==='/forecasts'){await route.fulfill({json:{items:[{id:'stock-forecast',branch_id:'B-1',model:'seasonal_naive_7',target_date:'2026-01-01',predictions:[{meal_id:'soup',point_forecast:10,p10:null,p50:null,p90:null}]}],total:1}});return true}
   if(r.path==='/procurement'&&r.method==='POST'){await route.fulfill({status:409,json:{detail:{code,message:'Internal English service message'}}});return true}
   return false;
  });

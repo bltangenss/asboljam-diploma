@@ -61,7 +61,7 @@ test('analyst can read saved plans and templates but cannot submit writes',async
       return true;
     }
     if(path==='/forecasts') {
-      await route.fulfill({json:{...pageData,items:[{id:'stored-forecast',model:'seasonal_naive_7',target_date:'2026-01-01'}],total:1}});
+      await route.fulfill({json:{...pageData,items:[{id:'stored-forecast',branch_id:'1',model:'seasonal_naive_7',target_date:'2026-01-01',predictions:[{meal_id:'soup',point_forecast:2,p10:null,p50:null,p90:null}]}],total:1}});
       return true;
     }
     if(path==='/plans/stored-plan') {
@@ -134,13 +134,19 @@ test('manager and warehouse import selectors expose only authorized schemas',asy
 
 for (const trigger of ['protected read','logout'] as const) {
   test(`expired browser session recovers through login after ${trigger}`,async({page})=>{
-    const auth=await installApi(page);
+    let expireAtTrigger=false,expiredAt='';
+    const resource=trigger==='logout'?'/session/logout':'/sales';
+    const auth=await installApi(page,async(_route,path)=>{
+      if(expireAtTrigger&&path===resource){auth.authenticated=false;expireAtTrigger=false;expiredAt=path}
+      return false;
+    });
     await page.goto('/'); await expectDashboard(page);
-    auth.authenticated=false;
+    expireAtTrigger=true;
     if (trigger==='logout') await logout(page,'Шығу');
     // Sales history is the first protected read after expiry.
     else await navigateTo(page,'sales');
     await expect(page).toHaveURL(/\/login$/);
+    expect(expiredAt).toBe(resource);
     await signInAgain(page);
   });
 }
