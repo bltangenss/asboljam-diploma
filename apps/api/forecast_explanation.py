@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from .db import Job
 from .engine import FEATURES, FACTOR_MODEL, _features, _hash, _normalize_sales, _series
+from .sales_comparison import weekday_comparisons
 
 
 def explain_forecast(db, forecast):
@@ -36,6 +37,8 @@ def explain_forecast(db, forecast):
     points = {str(row['meal_id']): row['point_forecast'] for row in result.get('predictions', [])}
     factor_metadata = result.get('metadata', {}).get('factor_model') or {}
     rows = []
+    comparable = weekday_comparisons(job.snapshot.get('sales', []), result.get('input_lineage'),
+                                     forecast.organization_id, forecast.branch_id, target, series)
     for category, meal in enumerate(sorted(series)):
         days, values = series[meal]
         features = dict(zip(FEATURES, [float(value) for value in _features(values, target, category)]))
@@ -61,7 +64,7 @@ def explain_forecast(db, forecast):
             features['stockout_recent'] = float(np.mean(recent)) if recent and all(value is not None for value in recent) else None
             # Stored feature names are authoritative for what this run actually used.
             features = {key: value for key, value in features.items() if key in factor_metadata.get('features', [])}
-        rows.append({'meal_id': meal, 'basis': basis,
+        rows.append({'meal_id': meal, 'basis': basis, 'comparison_days': comparable.get(meal),
             'history': [{'date': day.isoformat(), 'units_sold': float(value)} for day, value in zip(days[-28:], values[-28:])],
             'features': {key: float(value) if value is not None and math.isfinite(float(value)) else None for key, value in features.items()}})
     return {'source': 'saved_job_snapshot', 'origin': origin.isoformat(), 'target_date': target.isoformat(),

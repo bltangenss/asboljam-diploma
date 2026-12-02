@@ -133,6 +133,14 @@ for(const options of [{role:'analyst'},{freshness:'changed'},{freshness:'unknown
  const save=area(page).getByRole('button',{name:'Сохранить новый вариант',exact:true});if(await save.count())await expect(save).toBeDisabled();expect(state.mutations).toEqual([]);
 });
 
+for(const scenario of ['archived','stale'])test('portion history withholds comparisons for '+scenario+' evidence',async({page})=>{
+ const state=await install(page,{freshness:scenario==='stale'?'changed':'unchanged',existing:true});
+ await page.goto('/forecasts/'+forecastId+'?production_plan_id=cooking-one');
+ const comparison=page.getByTestId('production-portion-history');await comparison.locator('summary').click();
+ await expect(comparison).toContainText(scenario==='stale'?'Актуальность данных не подтверждена':'нет подтверждённых данных');
+ await expect(comparison.getByRole('table')).toHaveCount(0);expect(state.mutations).toEqual([]);
+});
+
 test('manual procurement carries immutable variant and hides incompatible quantile choices',async({page})=>{
  const state=await install(page,{existing:true});await page.goto('/procurement?forecast='+forecastId+'&production_plan_id=cooking-one');
  await expect(page.getByRole('region',{name:'Основание плана приготовления',exact:true})).toContainText('Утренний план');

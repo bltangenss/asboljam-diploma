@@ -16,6 +16,7 @@ from .day_finalization import current_finalization
 from .db import RecipeActivation, Record
 from .meal_reservations import READ_ROLES, ServiceDate, SourceId, reject, source_context
 from .stock import fingerprint
+from .sales_comparison import natural_number
 
 
 OWN_DAYS = 84
@@ -90,15 +91,6 @@ def recipe_similarity(target, other):
     score = sum((min(target[i][1], other[i][1]) / max(target[i][1], other[i][1])
                  for i in shared), Fraction())
     return score / len(target.keys() | other.keys()), shared
-
-
-def natural_number(value):
-    if type(value) is int:
-        return value if 0 <= value <= 1_000_000_000 else None
-    if isinstance(value, str) and len(value) <= 10 and value.isascii() and value.isdigit():
-        number = int(value)
-        return number if number <= 1_000_000_000 else None
-    return None
 
 
 def observations(history, meal_id, meals, end, weekdays):

@@ -11,6 +11,8 @@ from sqlalchemy.orm import sessionmaker
 from apps.api.db import Forecast, Job, make_engine
 from apps.api.engine import _hash, _normalize_sales
 from apps.api.forecast_explanation import explain_forecast
+from apps.api.importing import natural_key
+from apps.api.lineage import VERSION, row_digest
 from apps.api.migrations import migrate
 
 
@@ -54,6 +56,31 @@ class ExplanationTests(unittest.TestCase):
 
     def test_missing_snapshot_is_explicitly_unavailable(self):
         self.assertEqual(self.explain(with_job=False)['source'], 'unavailable')
+
+    def test_legacy_sales_digest_alone_cannot_verify_availability(self):
+        self.assertIsNone(self.explain()['rows'][0]['comparison_days'])
+
+    def test_comparable_weekdays_verify_stockout_facts_and_preserve_zero(self):
+        history = [dict(row, available_portions=100, is_open=1) for row in self.sales]
+        selected = {row['date']: row for row in history}
+        selected['2025-12-25']['stockout_flag'] = 1
+        selected['2025-12-18']['units_sold'] = 0
+        selected['2025-12-11'].update(units_sold=0, available_portions=0, is_open=0)
+        facts = [dict(kind='daily_sales', branch_id='1', natural_key=natural_key('daily_sales', row),
+                      row_sha256=row_digest(row)) for row in history]
+        result = deepcopy(self.result)
+        result['metadata']['data_hash'] = _hash(_normalize_sales(history, '1', date(2025, 12, 31)))
+        result['input_lineage'] = dict(version=VERSION, complete=True, organization_id='A', records=facts)
+        # Editing an availability flag preserves the sales hash but invalidates the full-row digest.
+        selected['2025-12-04']['stockout_flag'] = 1
+        findings = self.explain(result=result, snapshot={'sales':history})['rows'][0]['comparison_days']
+        self.assertEqual(len(findings), 8)
+        self.assertEqual(findings[:4], [
+            dict(date='2025-12-25', status='observed', units_sold=77, stockout_flag=1),
+            dict(date='2025-12-18', status='observed', units_sold=0, stockout_flag=0),
+            dict(date='2025-12-11', status='not_offered', units_sold=None, stockout_flag=None),
+            dict(date='2025-12-04', status='no_evidence', units_sold=None, stockout_flag=None)])
+        self.assertTrue(all(date.fromisoformat(row['date']).weekday() == 3 for row in findings))
 
     def test_snapshot_from_another_organization_is_never_used(self):
         self.assertEqual(self.explain(job_org='B')['source'], 'unavailable')

@@ -28,6 +28,7 @@ def main():
     parser.add_argument('--menu-launch', action='store_true', help='Include a new dish and two comparable recipes with sales history')
     parser.add_argument('--real-test', action='store_true', help='Generated REAL contract with visible TEST purpose; no enterprise records')
     parser.add_argument('--count-bridge', action='store_true', help='Add a third physical count and a newly discovered liquid lot')
+    parser.add_argument('--portion-history', action='store_true', help='Include a known zero, not-offered day and stockout among the last eight comparable weekdays')
     args = parser.parse_args()
     path = Path(args.database).resolve()
     output = ROOT / '.cache' / 'stock-e2e-login.json'
@@ -85,6 +86,12 @@ def main():
             dict(data['inventory_lots'][0], snapshot_date=final_count, on_hand_qty='9.625'),
             dict(data['inventory_lots'][0], snapshot_date=final_count, ingredient_id='bridge-liquid',
                  lot_id='LIQ-007', unit='L', on_hand_qty='0.500001')])
+    if args.portion_history:
+        target = cutoff + timedelta(days=1)
+        historical = {row['date']:row for row in data['daily_sales'] if row['meal_id'] == meal}
+        for weeks, sold, offered, stockout in [(1,24,50,0),(2,8,8,1),(3,0,50,0),(4,0,0,0)]:
+            historical[(target - timedelta(weeks=weeks)).isoformat()].update(units_sold=sold,
+                available_portions=offered, stockout_flag=stockout)
     data = {kind:[dict(row, data_origin=data_origin) for row in rows] for kind,rows in data.items()}
     with factory.begin() as db:
         created = bootstrap_tenant(db, organization_id=organization_id, name='ARTIFICIAL ' + ('REAL TEST' if args.real_test else 'SYNTHETIC') + ' stock browser fixture',
