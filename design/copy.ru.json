@@ -60,6 +60,7 @@
   "error_SUPPLIER_ORDER_EMPTY": "В заявке для этого поставщика нет товаров.",
   "error_SUPPLIER_ORDER_INCOMPLETE": "Данные сохранённой заявки неполны.",
   "error_PREP_UPPER_MODEL_REQUIRED": "Для верхнего ориентира выберите HGB по истории продаж.",
+  "error_WEEKLY_OUTLOOK_MODEL_REQUIRED": "Для обзора спроса на две недели выберите HGB по истории продаж.",
   "error_WORKLOAD_DAY_LOCKED": "Новый лист доступен для открытой смены на сегодня или завтра. Сохранённый лист можно открыть в истории.",
   "error_WORKLOAD_SHEET_NOT_FOUND": "В этом филиале не найден лист смены.",
   "error_WORKLOAD_PLAN_NOT_FOUND": "Не удалось найти исходный план приготовления этого филиала.",

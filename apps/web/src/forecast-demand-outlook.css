@@ -1,0 +1,13 @@
+.demand-outlook{min-width:0;padding:1rem 0;border-top:1px solid var(--border)}
+.demand-outlook h3,.demand-outlook h4{margin:.4rem 0}
+.demand-outlook p{margin:.45rem 0 .75rem}
+.outlook-weeks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin:1rem 0}
+.outlook-weeks article{padding:.8rem 1rem;border-left:3px solid var(--action);background:var(--selected)}
+.outlook-weeks article>strong{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.outlook-weeks small{font-size:.8rem}
+.outlook-weeks p{margin:.35rem 0 0}
+.demand-outlook table{width:100%;font-variant-numeric:tabular-nums;text-align:left}
+.demand-outlook th,.demand-outlook td{padding:.4rem .5rem}
+.demand-outlook details{margin-top:.9rem}
+.demand-outlook summary{cursor:pointer;font-weight:600}
+@media(max-width:640px){.outlook-weeks{grid-template-columns:1fr}.demand-outlook .table-scroll{max-width:100%;overflow-x:auto}}

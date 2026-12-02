@@ -749,7 +749,7 @@
     }
   ],
   "known_scope": [
-    "One-day forecasting only",
+    "Procurement uses the one-day forecast or a saved cooking plan. An optional 14-day HGB sales outlook includes a seasonal comparison and separate validation.",
     "No actual supplier dispatch",
     "Settings organization view is read-only",
     "InputProvenance.tsx shows derived freshness and scoped source batch links; historical results stay immutable, stale/unknown ready plans require recomputation before approval",

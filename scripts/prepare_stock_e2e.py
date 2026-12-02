@@ -30,6 +30,7 @@ def main():
     parser.add_argument('--count-bridge', action='store_true', help='Add a third physical count and a newly discovered liquid lot')
     parser.add_argument('--portion-history', action='store_true', help='Include a known zero, not-offered day and stockout among the last eight comparable weekdays')
     parser.add_argument('--auto-history', action='store_true', help='Include 112 days repeating a fixed weekly sales pattern')
+    parser.add_argument('--demand-outlook', action='store_true', help='Include 154 days for the two-week HGB outlook and four historical tests')
     parser.add_argument('--supplier-order', action='store_true', help='Require a small rice order and include unplanned cooking oil for receiving tests')
     args = parser.parse_args()
     path = Path(args.database).resolve()
@@ -51,7 +52,7 @@ def main():
     branch, meal, ingredient, lot = 'stock-test-branch', 'stock-test-meal', 'stock-test-ingredient', 'stock-test-lot'
     cutoff = date(2026, 9, 1) if args.real_test else date(2025, 12, 31)
     # Two consecutive REAL test origins both need the API's 84-day history.
-    history_days = 112 if args.auto_history else (85 if args.real_test else 84)
+    history_days = 154 if args.demand_outlook else 112 if args.auto_history else (85 if args.real_test else 84)
     baseline = cutoff if args.real_test else cutoff + timedelta(days=1)
     next_count = baseline + timedelta(days=1)
     expiry = baseline + timedelta(days=5)

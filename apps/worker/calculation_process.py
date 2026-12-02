@@ -61,12 +61,18 @@ def calculate_snapshot(payload, snapshot, kind, *, forecast_fn=None, procurement
         calibrated = payload.get('calibrate_upper', False)
         if type(calibrated) is not bool or calibrated and payload['model'] != 'hist_gradient_boosting':
             raise ValueError('The optional preparation guide requires a history-only HGB forecast.')
+        weekly = payload.get('weekly_outlook', False)
+        if type(weekly) is not bool or weekly and payload['model'] != 'hist_gradient_boosting':
+            raise ValueError('The optional two-week outlook requires a history-only HGB forecast.')
         factor_argument = {'factors': snapshot['day_factors']} if 'day_factors' in snapshot else {}
         result = forecast_fn(snapshot['sales'], payload['branch_id'], payload['origin'], payload['model'],
                              **context_argument, **factor_argument)
         if calibrated:
             from apps.api.prep_upper import guide
             result['metadata']['prep_upper'] = guide(snapshot['sales'], payload['branch_id'], payload['origin'])
+        if weekly:
+            from apps.api.demand_outlook import outlook
+            result['metadata']['weekly_outlook'] = outlook(snapshot['sales'], payload['branch_id'], payload['origin'])
         names = {r['meal_id']: r['meal_name'] for r in snapshot.get('meals', [])}
         for item in result['predictions']:
             item['meal_name'] = names.get(str(item['meal_id']), str(item['meal_id']))

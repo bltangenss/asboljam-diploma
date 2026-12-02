@@ -7950,6 +7950,11 @@
             "type": "boolean",
             "title": "Calibrate Upper",
             "default": false
+          },
+          "weekly_outlook": {
+            "type": "boolean",
+            "title": "Weekly Outlook",
+            "default": false
           }
         },
         "additionalProperties": false,

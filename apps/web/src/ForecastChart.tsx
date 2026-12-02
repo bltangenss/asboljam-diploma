@@ -2,6 +2,7 @@ import {useId,useState} from 'react';
 import {type Row,useData,items,name,fmt,date,shiftDate,DataState,Empty,Table} from './shared';
 import ForecastMealReliability from './ForecastMealReliability';
 import ForecastUpperReserve from './ForecastUpperReserve';
+import ForecastDemandOutlook from './ForecastDemandOutlook';
 
 type Props={result:any;branch:string;t:(key:string)=>string;lang:'kk'|'ru';meals:Row[]};
 const DAY=86400000;
@@ -23,6 +24,7 @@ export default function ForecastChart({result,branch,t,lang,meals}:Props){
     </div>
     {chosen&&<ForecastMealReliability result={result} mealId={String(chosen.meal_id)} mealName={mealName(String(chosen.meal_id))} lang={lang}/>}
     {chosen&&<ForecastUpperReserve result={result} mealId={String(chosen.meal_id)} mealName={mealName(String(chosen.meal_id))} lang={lang}/>}
+    {chosen&&<ForecastDemandOutlook result={result} branch={branch} mealId={String(chosen.meal_id)} mealName={mealName(String(chosen.meal_id))} lang={lang}/>}
     {chosen?knownDates?<Series key={`${result.id||result.model}-${result.target_date}-${chosen.meal_id}-${branch}`} result={result} branch={branch} prediction={chosen} mealName={mealName(String(chosen.meal_id))} t={t} lang={lang}/>:<div className="alert info">{t('forecastOriginUnknown')}</div>:<Empty t={t}/>}
   </section>;
 }

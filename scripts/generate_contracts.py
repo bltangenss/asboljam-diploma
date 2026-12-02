@@ -405,7 +405,7 @@ def screen_map() -> dict:
                      "title_kk": title, "read_roles": roles, "api": endpoints,
                      "controls_and_data": controls, "states": states}
                     for identifier, route, component, title, roles, endpoints, controls, states in definitions],
-        "known_scope": ["One-day forecasting only", "No actual supplier dispatch", "Settings organization view is read-only",
+        "known_scope": ["Procurement uses the one-day forecast or a saved cooking plan. An optional 14-day HGB sales outlook includes a seasonal comparison and separate validation.", "No actual supplier dispatch", "Settings organization view is read-only",
                         "InputProvenance.tsx shows derived freshness and scoped source batch links; historical results stay immutable, stale/unknown ready plans require recomputation before approval",
                         "Forecast chart compares 28 dated actual observations with a separate one-day target; baselines have no fabricated uncertainty interval",
                         "Reports links to stored run metrics; reproducible research CSVs are under artifacts/research"],

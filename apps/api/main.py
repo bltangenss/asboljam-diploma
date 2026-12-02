@@ -95,6 +95,7 @@ class ForecastInput(StrictModel):
     expected_finalization_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,64}$')
     model: Literal['seasonal_naive_7','rolling_mean_28','hist_gradient_boosting','hist_gradient_boosting_factors','auto_history'] = 'seasonal_naive_7'
     calibrate_upper: bool = Field(default=False, strict=True)
+    weekly_outlook: bool = Field(default=False, strict=True)
 class ProcurementInput(StrictModel):
     branch_id: str
     forecast_id: str
@@ -566,6 +567,8 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         roles(user,'admin','manager');branch_access(db,user,data.branch_id)
         if data.calibrate_upper and data.model != 'hist_gradient_boosting':
             fail('PREP_UPPER_MODEL_REQUIRED','Верхний ориентир доступен для HGB по истории продаж.',422)
+        if data.weekly_outlook and data.model != 'hist_gradient_boosting':
+            fail('WEEKLY_OUTLOOK_MODEL_REQUIRED','Обзор на две недели доступен для HGB по истории продаж.',422)
         context=execution_context(db,user.organization_id,data.branch_id,data.origin.isoformat() if data.origin else None,
             expected_finalization_id=data.expected_finalization_id)
         origin=context['origin']
@@ -599,7 +602,8 @@ def create_app(database_url=None, *, migrate_on_startup=False):
             snapshot['day_factors']=factors
             collections.append({'kind':'day_factors','rows':factors,'branch_id':data.branch_id,'date_lte':target})
         snapshot['input_lineage']=capture_lineage(db,user.organization_id,collections,day_finalization=context.get('finalization'))
-        job=Job(id=uid(),organization_id=user.organization_id,branch_id=data.branch_id,actor_id=user.id,kind='forecast',payload={**data.model_dump(mode='json'),'origin':origin},snapshot=snapshot)
+        payload=data.model_dump(mode='json',exclude=set() if data.weekly_outlook else {'weekly_outlook'})
+        job=Job(id=uid(),organization_id=user.organization_id,branch_id=data.branch_id,actor_id=user.id,kind='forecast',payload={**payload,'origin':origin},snapshot=snapshot)
         db.add(job);audit(db,user,'forecast.queued',job.id,data.branch_id)
         job_id=job.id
         db.commit()
