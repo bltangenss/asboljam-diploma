@@ -9,6 +9,34 @@ import unittest
 
 
 class ApiFixtureImportTests(unittest.TestCase):
+    def test_reading_the_real_asgi_schema_does_not_open_or_migrate_the_database(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temporary:
+            store = Path(temporary) / 'server.sqlite'
+            env = dict(os.environ, DATABASE_URL='sqlite:///'+store.as_posix(), ASBOLJAM_ENV='local',
+                       COOKIE_SECURE='false', ALLOWED_ORIGINS='http://localhost:3000')
+            program = textwrap.dedent('''
+                from pathlib import Path
+                import sqlite3, sys
+                from unittest.mock import patch
+                from fastapi.testclient import TestClient
+                store = Path(sys.argv[1])
+                with patch('sqlalchemy.engine.Engine.raw_connection', side_effect=AssertionError('opened during import')):
+                    from apps.api.main import app
+                    assert '/api/v1/cash-day' in app.openapi()['paths']
+                assert not store.exists()
+                with TestClient(app) as browser:
+                    assert browser.get('/api/v1/ready').status_code == 200
+                    assert browser.get('/api/v1/session/me').status_code == 401
+                from apps.api.migrations import VERSIONS
+                with sqlite3.connect(store.as_uri()+'?mode=ro',uri=True) as db:
+                    assert tuple(row[0] for row in db.execute('select version from schema_migrations order by version')) == VERSIONS
+                    assert db.execute('select count(*) from users').fetchone()[0] == 0
+            ''')
+            run = subprocess.run([sys.executable,'-X','utf8','-c',program,str(store)], cwd=root, env=env,
+                                 capture_output=True,text=True,timeout=60)
+            self.assertEqual(run.returncode,0,run.stderr)
+
     def test_first_import_failure_and_success_restore_configuration_and_preserve_desktop_store(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

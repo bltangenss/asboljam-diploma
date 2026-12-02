@@ -3,7 +3,6 @@ from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
 import os
-import sys
 import tempfile
 import time
 import unittest
@@ -99,15 +98,10 @@ class ForecastReviewTests(unittest.TestCase):
         self.db.commit()
 
     def http_client(self, role='manager', organization='one', branches=None):
-        # Importing main has a global application side effect; fence it to this isolated DB.
+        # The test owns its isolated database and session configuration.
         url = 'sqlite:///' + (Path(self.temp.name).resolve() / 'review.sqlite').as_posix()
-        first_import = 'apps.api.main' not in sys.modules
         with patch.dict(os.environ, {'DATABASE_URL': url, 'ASBOLJAM_ENV': 'local'}):
-            from apps.api.main import app as bootstrap_app, create_app
-            if first_import:
-                # This test created the bootstrap app on its own fixture; release its pool
-                # before Windows removes that temporary file. Existing applications are untouched.
-                bootstrap_app.state.engine.dispose()
+            from api_fixture import create_app
             app = create_app(url)
         self.addCleanup(app.state.engine.dispose)
         identifier, token = uuid.uuid4().hex, uuid.uuid4().hex

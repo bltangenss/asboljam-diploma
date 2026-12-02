@@ -533,12 +533,16 @@ class Idempotency(Base):
     response: Mapped[dict] = mapped_column(JSON)
     __table_args__ = (UniqueConstraint('organization_id', 'actor_id', 'key', name='uq_idempotency'),)
 def make_engine(url=None):
-    ROOT.joinpath('data').mkdir(exist_ok=True)
     url = url or os.environ.get('DATABASE_URL', 'sqlite:///' + (ROOT / 'data/asboljam.sqlite').as_posix())
     if url.startswith('postgresql://'):
         url = url.replace('postgresql://', 'postgresql+psycopg://', 1)
     engine = create_engine(url, connect_args={'check_same_thread': False, 'timeout': 30} if url.startswith('sqlite') else {}, pool_pre_ping=True)
     if url.startswith('sqlite'):
+        data_directory = ROOT / 'data'
+        if engine.url.database and Path(engine.url.database).parent == data_directory and not data_directory.is_dir():
+            @event.listens_for(engine, 'do_connect')
+            def prepare_directory(dialect, connection_record, args, params):
+                data_directory.mkdir(exist_ok=True)
         @event.listens_for(engine, 'connect')
         def sqlite_config(connection, _):
             connection.execute('PRAGMA journal_mode=WAL')

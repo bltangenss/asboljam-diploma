@@ -7,6 +7,7 @@ import secrets
 import time
 import uuid
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -190,11 +191,21 @@ def forecast_json(forecast, freshness_cache=None):
             'input_freshness':input_freshness(object_session(forecast),forecast.organization_id,lineage,state_cache=freshness_cache),
             'input_provenance':input_provenance(forecast.organization_id,lineage)}
 
-def create_app(database_url=None):
+def create_app(database_url=None, *, migrate_on_startup=False):
     runtime_settings = load_settings(database_url)
-    app = FastAPI(title='Predas', version='1.1.0', description='Scoped catering operations; explicit demo or operator-configured source; one-day forecasts; internal approval only.')
     engine = make_engine(runtime_settings.database_url)
-    migrate(engine)
+    @asynccontextmanager
+    async def lifespan(_app):
+        if migrate_on_startup:
+            migrate(engine)
+        yield
+
+    if not migrate_on_startup:
+        # Explicit factories are also used by scripts which access app.state.sessions directly.
+        migrate(engine)
+    app = FastAPI(title='Predas', version='1.1.0',
+                  description='Scoped catering operations; explicit demo or operator-configured source; one-day forecasts; internal approval only.',
+                  lifespan=lifespan)
     atexit.register(engine.dispose)
     app.state.engine = engine
     app.state.sessions = sessions(engine)
@@ -882,4 +893,5 @@ def create_app(database_url=None):
                        production=runtime_settings.environment == 'production', cors=cors)
     return app
 
-app=create_app()
+# Importing routes or generating OpenAPI requires no database connection.
+app=create_app(migrate_on_startup=True)
