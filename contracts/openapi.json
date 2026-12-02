@@ -2307,6 +2307,249 @@
         }
       }
     },
+    "/api/v1/platform-settlements": {
+      "get": {
+        "summary": "Reports",
+        "operationId": "reports_api_v1_platform_settlements_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Submit",
+        "operationId": "submit_api_v1_platform_settlements_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform-settlements/{report_id}": {
+      "get": {
+        "summary": "Details",
+        "operationId": "details_api_v1_platform_settlements__report_id__get",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "include_history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include History"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform-settlements/{report_id}/void": {
+      "post": {
+        "summary": "Void",
+        "operationId": "void_api_v1_platform_settlements__report_id__void_post",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/day-close/transfer/preview": {
       "post": {
         "summary": "Preview",
@@ -6149,6 +6392,35 @@
         ],
         "title": "ApprovalInput"
       },
+      "BankTransfer": {
+        "properties": {
+          "amount_kzt": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Amount Kzt"
+          },
+          "transfer_date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Transfer Date"
+          },
+          "bank_reference": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Bank Reference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount_kzt",
+          "transfer_date",
+          "bank_reference"
+        ],
+        "title": "BankTransfer"
+      },
       "CancelInput": {
         "properties": {
           "branch_id": {
@@ -9184,6 +9456,131 @@
         ],
         "title": "SettingsResponse"
       },
+      "SettlementInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "channel_code": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$",
+            "title": "Channel Code"
+          },
+          "report_reference": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Report Reference"
+          },
+          "period_start": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Period End"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Currency"
+          },
+          "complete": {
+            "type": "boolean",
+            "const": true,
+            "title": "Complete"
+          },
+          "sales_after_discounts_kzt": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Sales After Discounts Kzt"
+          },
+          "refunds_kzt": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Refunds Kzt"
+          },
+          "commission_kzt": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Commission Kzt"
+          },
+          "other_withholdings_kzt": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Other Withholdings Kzt"
+          },
+          "compensation_kzt": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Compensation Kzt"
+          },
+          "bank_match": {
+            "type": "string",
+            "enum": [
+              "unmatched",
+              "exclusive_complete"
+            ],
+            "title": "Bank Match"
+          },
+          "bank_transfers": {
+            "items": {
+              "$ref": "#/components/schemas/BankTransfer"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Bank Transfers"
+          },
+          "correction_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "expected_version",
+          "channel_code",
+          "report_reference",
+          "period_start",
+          "period_end",
+          "currency",
+          "complete",
+          "sales_after_discounts_kzt",
+          "refunds_kzt",
+          "commission_kzt",
+          "other_withholdings_kzt",
+          "compensation_kzt",
+          "bank_match",
+          "bank_transfers"
+        ],
+        "title": "SettlementInput"
+      },
       "StockCountAnchorCommit": {
         "properties": {
           "branch_id": {
@@ -10058,6 +10455,35 @@
           "branch_id"
         ],
         "title": "ViewedInput"
+      },
+      "VoidInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "expected_version",
+          "reason"
+        ],
+        "title": "VoidInput"
       },
       "WasteIngredientCost": {
         "properties": {

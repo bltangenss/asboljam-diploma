@@ -27,6 +27,7 @@ from .places_api import register_place_routes
 from .demo_data import cabinet_has_data, register_demo_routes
 from .day_close import register_day_close_routes
 from .cash_day import register_cash_day_routes
+from .platform_settlements import register_settlement_routes
 from .day_close_transfer import register_day_close_transfer_routes
 from .kitchen_losses import register_kitchen_loss_routes
 from .kitchen_loss_valuation import register_kitchen_loss_valuation
@@ -222,6 +223,8 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         return JSONResponse(status_code=exc.status,content={'detail':{'code':exc.code,'message':exc.message}})
     @app.exception_handler(RequestValidationError)
     async def safe_credential_validation(request, exc):
+        if request.url.path.startswith('/api/v1/platform-settlements'):
+            return JSONResponse({'detail': {'code': 'VALIDATION_ERROR', 'message': 'Проверьте поля отчёта и суммы в тенге.'}}, 422)
         if request.url.path == '/api/v1/account/password':
             # The normal Pydantic response includes input values. Passwords stay private.
             return JSONResponse({'detail': {'code': 'PASSWORD_INVALID',
@@ -327,6 +330,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     register_demo_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_day_close_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_cash_day_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
+    register_settlement_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_day_close_transfer_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_kitchen_loss_valuation(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
