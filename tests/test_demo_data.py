@@ -16,7 +16,7 @@ from apps.api.data_policy import workspace_context
 from apps.api.db import Audit, BranchProfile, Organization, Record, User, make_engine, migrate, sessions
 from apps.api.demo_data import DemoDataError, demo_source_branch, load_demo_data, register_demo_routes
 from apps.api.importing import SCHEMAS, insert_rows, rows_for
-from apps.api.main import create_app
+from api_fixture import create_app
 from scripts import seed_demo
 
 ROOT = Path(__file__).resolve().parents[1]

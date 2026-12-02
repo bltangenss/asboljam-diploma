@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
-from apps.api import main as api
+from api_fixture import api
 from apps.api.config import ConfigurationError
 from apps.api.db import Organization, User, make_engine
 from apps.api.security import password_hash

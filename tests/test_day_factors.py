@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from apps.api import engine, factors
 from apps.api.db import Job, Record
 from apps.api.importing import SCHEMAS, parse_csv
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.worker.main import run_once
 from scripts import seed_demo
 

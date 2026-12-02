@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from apps.api.db import ImportBatch, ImportReceipt, Organization, OrganizationSource, Record, User
 from apps.api.importing import insert_rows
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.security import password_hash
 
 PASSWORD = 'Synthetic-POS-test-2026!'

@@ -14,7 +14,7 @@ from apps.api import day_close
 from apps.api.db import Audit, DayClosure, Record, RecordRevision, User
 from apps.api.importing import rows_for
 from apps.api.lineage import capture_lineage, input_freshness
-from apps.api.main import create_app
+from api_fixture import create_app
 from scripts import seed_demo
 
 PASSWORD = 'Day-close-fixture-2026!'

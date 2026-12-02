@@ -16,7 +16,7 @@ from apps.api.db import Audit, Forecast, Job, Organization, Plan, Record, Record
 from apps.api.importing import insert_rows, natural_key, rows_for
 from apps.api import lineage as lineage_module
 from apps.api.lineage import capture_lineage, input_freshness, row_digest
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.security import password_hash
 from apps.worker import main as worker
 

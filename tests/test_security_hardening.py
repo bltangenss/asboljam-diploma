@@ -1,6 +1,6 @@
 """Fixes from the 12.10.2026 security review: CSV export, import bounds, proxy trust, login timing, audit privacy.
 
-Importing apps.api.main creates the default application; run with an isolated DATABASE_URL.
+The API fixture isolates the module-level application during import.
 """
 import asyncio
 from pathlib import Path
@@ -12,7 +12,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from apps.api import main as api_main
+from api_fixture import api as api_main
 from apps.api.db import Organization, User
 from apps.api.importing import parse_csv, safe_csv
 from apps.api.security import password_hash

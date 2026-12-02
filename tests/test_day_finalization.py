@@ -17,7 +17,7 @@ from apps.api.db import (Audit, DayClosure, DayFinalization, ImportBatch, Import
                          Idempotency, Job, Organization, OrganizationSource, Record, RecordRevision, User)
 from apps.api.importing import insert_rows, rows_for
 from apps.api.import_service import ImportProblem, commit_import, preview_import
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.security import password_hash
 from scripts.pilot_fixture import BRANCH, SOURCE, csv_text, dataset
 

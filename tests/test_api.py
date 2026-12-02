@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import func,select
 from apps.api.db import Audit,Job,Organization,Plan,Record,User
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.importing import SCHEMAS,parse_csv,safe_csv,rows_for
 from apps.api.lineage import capture_lineage
 from apps.api.security import password_hash

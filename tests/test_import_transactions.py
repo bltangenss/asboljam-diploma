@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 
 from apps.api.db import Audit, ImportBatch, ImportReceipt, Organization, Record, RecordRevision, User
 from apps.api.importing import SCHEMAS, insert_rows, natural_key
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.security import password_hash
 from database_fixture import isolated_database_url
 

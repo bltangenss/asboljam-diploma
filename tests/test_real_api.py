@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from apps.api.data_policy import DataPolicyError, execution_context
 from apps.api.db import Audit, Forecast, ImportReceipt, Job, Organization, OrganizationSource, Plan, Record, RecordRevision, User
 from apps.api.importing import insert_rows
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.tenants import bootstrap_tenant, configure_real_source
 from apps.worker.main import run_once
 from database_fixture import isolated_database_url

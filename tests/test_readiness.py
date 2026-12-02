@@ -10,7 +10,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError, TimeoutError
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.migrations import VERSIONS
 from database_fixture import isolated_database_url
 

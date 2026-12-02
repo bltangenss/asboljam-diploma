@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from apps.api import main as api
+from api_fixture import api
 from apps.api.db import Audit, Job, User
 from apps.api.request_logging import RequestLoggingMiddleware
 from apps.api.security import password_hash

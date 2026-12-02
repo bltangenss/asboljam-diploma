@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from database_fixture import isolated_database_url
 
-from apps.api import accounts, main as api, security
+from api_fixture import api
+from apps.api import accounts, security
 from apps.api.db import Audit, AuthSession, Job, Organization, RefreshToken, User
 
 

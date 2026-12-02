@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from apps.api.db import Audit, Forecast, ImportBatch, Job, Organization, Plan, Record, User
 from apps.api.importing import SCHEMAS, insert_rows, rows_for
 from apps.api.lineage import capture_lineage
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.security import password_hash
 from apps.worker.main import run_once
 from database_fixture import isolated_database_url

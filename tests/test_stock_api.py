@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from apps.api.db import Audit, Forecast, Job, Organization, Plan, Record, StockLedger, StockMovement, User
-from apps.api.main import create_app
+from api_fixture import create_app
 from apps.api.data_policy import execution_context
 from apps.api.importing import insert_rows, rows_for
 from apps.api.lineage import capture_lineage, input_freshness

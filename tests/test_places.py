@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from apps.api import factor_builder, kz_calendar, places_api, weather
 from apps.api.cities import CITIES, ESTABLISHMENT_TYPES
 from apps.api.db import Audit, AuthSession, BranchProfile, Organization, Record, User
-from apps.api.main import create_app
+from api_fixture import create_app
 from scripts import generate_kz_demo, seed_demo
 
 ROOT = Path(__file__).resolve().parents[1]

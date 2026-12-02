@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from database_fixture import isolated_database_url
 
-from apps.api import main as api, security, tenants
+from api_fixture import api
+from apps.api import security, tenants
 from apps.api.db import Audit, AuthSession, Forecast, ImportBatch, Job, Organization, Plan, Record, RefreshToken, User
 from apps.worker import main as worker
 
