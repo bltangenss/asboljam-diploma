@@ -88,7 +88,7 @@ class ForecastInput(StrictModel):
     branch_id: str
     origin: date | None = None
     expected_finalization_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,64}$')
-    model: Literal['seasonal_naive_7','rolling_mean_28','hist_gradient_boosting','hist_gradient_boosting_factors'] = 'seasonal_naive_7'
+    model: Literal['seasonal_naive_7','rolling_mean_28','hist_gradient_boosting','hist_gradient_boosting_factors','auto_history'] = 'seasonal_naive_7'
 class ProcurementInput(StrictModel):
     branch_id: str
     forecast_id: str
@@ -562,7 +562,8 @@ def create_app(database_url=None):
         ensure_rows(context,snapshot['meals'])
         # Day factors are known before the forecast day, so rows up to the target day count.
         target=(date.fromisoformat(origin)+timedelta(days=1)).isoformat()
-        factors=[r for r in rows_for(db,user.organization_id,'day_factors',data.branch_id) if r['date']<=target]
+        factors=[] if data.model=='auto_history' else [
+            r for r in rows_for(db,user.organization_id,'day_factors',data.branch_id) if r['date']<=target]
         ensure_rows(context,factors)
         if data.model=='hist_gradient_boosting_factors' and not factors:
             fail('DAY_FACTORS_REQUIRED','Факторлы модельге осы бөлімшенің күн факторлары қажет.',422)

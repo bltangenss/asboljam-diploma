@@ -6299,7 +6299,8 @@
               "seasonal_naive_7",
               "rolling_mean_28",
               "hist_gradient_boosting",
-              "hist_gradient_boosting_factors"
+              "hist_gradient_boosting_factors",
+              "auto_history"
             ],
             "title": "Model",
             "default": "seasonal_naive_7"

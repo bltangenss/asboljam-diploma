@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from copy import deepcopy
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
@@ -32,8 +33,10 @@ HISTORY_MODELS = ("seasonal_naive_7", "rolling_mean_28", "hist_gradient_boosting
 # The same gradient boosting with known-in-advance day factors (apps.api.factors).
 FACTOR_MODEL = "hist_gradient_boosting_factors"
 MODELS = HISTORY_MODELS + (FACTOR_MODEL,)
+AUTO_HISTORY = "auto_history"
 SEED = 42
 TEST_DAYS = 28
+MIN_HISTORY_DAYS = 84
 FEATURES = [
     "meal_category", "day_of_week", "month", "lag_1", "lag_7", "lag_14",
     "lag_28", "rolling_mean_7", "rolling_mean_28", "rolling_std_7",
@@ -206,8 +209,8 @@ def _series(history: tuple, origin: date) -> dict:
     for meal, values in grouped.items():
         start = min(values)
         count = (origin - start).days + 1
-        if count < 84:
-            raise ValueError(f"Meal {meal} needs at least 84 daily observations through origin")
+        if count < MIN_HISTORY_DAYS:
+            raise ValueError(f"Meal {meal} needs at least {MIN_HISTORY_DAYS} daily observations through origin")
         days = [start + timedelta(days=index) for index in range(count)]
         missing = next((day for day in days if day not in values), None)
         if missing:
@@ -218,7 +221,7 @@ def _series(history: tuple, origin: date) -> dict:
     return result
 
 
-def history_coverage(sales: list[dict], branch_id: str, origin: str, *, required_days: int = 84) -> dict:
+def history_coverage(sales: list[dict], branch_id: str, origin: str, *, required_days: int = MIN_HISTORY_DAYS) -> dict:
     """Per-meal diagnostics for an origin. It explains a refusal; it never decides one.
 
     validate_forecast_history remains the only eligibility rule. Missing days stay
@@ -271,9 +274,9 @@ def _features(past: np.ndarray, target: date, category: int) -> list[float]:
             float(np.std(past[-7:])), float(np.std(past[-28:]))]
 
 
-def _fit_boosting(x: np.ndarray, y: np.ndarray) -> list:
+def _fit_boosting(x: np.ndarray, y: np.ndarray, *, point_only: bool = False) -> list:
     models = []
-    for quantile in (None, 0.1, 0.5, 0.9):
+    for quantile in ((None,) if point_only else (None, 0.1, 0.5, 0.9)):
         estimator = HistGradientBoostingRegressor(
             loss="squared_error" if quantile is None else "quantile",
             quantile=quantile, learning_rate=0.08, max_iter=70,
@@ -314,12 +317,20 @@ def _metrics(model: str, actual: np.ndarray, point: np.ndarray,
     }
 
 
-@lru_cache(maxsize=8)
-def _evaluate(history: tuple, origin_text: str) -> tuple:
-    start_timer = time.perf_counter()
-    origin = _date(origin_text, "origin")
-    test_start = origin - timedelta(days=TEST_DAYS - 1)
-    series = _series(history, origin)
+@dataclass
+class _HistoryWindow:
+    x_train: np.ndarray
+    y_train: np.ndarray
+    x_test: np.ndarray
+    actual: np.ndarray
+    seasonal: np.ndarray
+    rolling: np.ndarray
+    train_start: str
+    train_end: str
+
+
+def _history_window(series: dict, test_start: date) -> _HistoryWindow:
+    """A single frozen fit with strictly past lags at each daily test origin."""
     x_train, y_train, x_test, y_test = [], [], [], []
     seasonal, rolling = [], []
     train_dates = []
@@ -338,23 +349,33 @@ def _evaluate(history: tuple, origin_text: str) -> tuple:
                 rolling.append(np.mean(values[index - 28:index]))
     if not y_train or len(y_test) != TEST_DAYS * len(series):
         raise ValueError("Insufficient daily data for a common 28-day temporal test")
-    actual = np.asarray(y_test)
+    return _HistoryWindow(np.asarray(x_train), np.asarray(y_train), np.asarray(x_test), np.asarray(y_test),
+                          np.asarray(seasonal), np.asarray(rolling), min(train_dates).isoformat(),
+                          max(train_dates).isoformat())
+
+
+@lru_cache(maxsize=8)
+def _evaluate(history: tuple, origin_text: str) -> tuple:
+    start_timer = time.perf_counter()
+    origin = _date(origin_text, "origin")
+    test_start = origin - timedelta(days=TEST_DAYS - 1)
+    window = _history_window(_series(history, origin), test_start)
     with threadpool_limits(limits=1):
-        boosted = _fit_boosting(np.asarray(x_train), np.asarray(y_train))
-        point, quantiles, crossing = _boost_predictions(boosted, np.asarray(x_test))
+        boosted = _fit_boosting(window.x_train, window.y_train)
+        point, quantiles, crossing = _boost_predictions(boosted, window.x_test)
     bounds = (test_start.isoformat(), origin.isoformat())
     metrics = [
-        _metrics(MODELS[0], actual, np.asarray(seasonal), None, None, *bounds),
-        _metrics(MODELS[1], actual, np.asarray(rolling), None, None, *bounds),
-        _metrics(MODELS[2], actual, point, quantiles, crossing, *bounds),
+        _metrics(MODELS[0], window.actual, window.seasonal, None, None, *bounds),
+        _metrics(MODELS[1], window.actual, window.rolling, None, None, *bounds),
+        _metrics(MODELS[2], window.actual, point, quantiles, crossing, *bounds),
     ]
     metadata = {
         "seed": SEED, "features": FEATURES[:], "target": "observed units_sold",
         "data_hash": _hash(history), "runtime_versions": _versions(),
         "history_start": min(day for _, day, _ in history), "history_end": origin_text,
-        "train_start": min(train_dates).isoformat(), "train_end": max(train_dates).isoformat(),
+        "train_start": window.train_start, "train_end": window.train_end,
         "test_start": bounds[0], "test_end": bounds[1], "test_days": TEST_DAYS,
-        "training_observations": len(y_train), "test_observations": len(y_test),
+        "training_observations": len(window.y_train), "test_observations": len(window.actual),
         "evaluation": "One-step rolling origins; fit frozen before test, earlier test observations become past lags.",
         "target_notice": "Observed sales can be censored by stockouts; this is not unconstrained demand.",
         "quantile_correction": "Clamp at zero, then sort p10/p50/p90; raw crossing rate retained.",
@@ -363,6 +384,47 @@ def _evaluate(history: tuple, origin_text: str) -> tuple:
                              "min_samples_leaf": 15, "early_stopping": False},
     }
     return metrics, metadata
+
+
+@lru_cache(maxsize=8)
+def _validation_scores(prefix: tuple, validation_end: date) -> dict:
+    """Only this pre-test prefix is accessible while fitting and scoring candidates."""
+    validation_start = validation_end - timedelta(days=TEST_DAYS - 1)
+    window = _history_window(_series(prefix, validation_end), validation_start)
+    if all(value == 0 for _, _, value in prefix):
+        # All three point predictors are identically zero on an all-zero prefix.
+        scores = [0.0] * len(HISTORY_MODELS)
+        reason = "all_zero_validation_history"
+    else:
+        with threadpool_limits(limits=1):
+            point_model, = _fit_boosting(window.x_train, window.y_train, point_only=True)
+            boosted = np.maximum(point_model.predict(window.x_test), 0)
+        candidates = (window.seasonal, window.rolling, boosted)
+        scores = [float(np.mean(np.abs(predicted - window.actual))) for predicted in candidates]
+        reason = "tie_simpler_model" if scores.count(min(scores)) > 1 else "lowest_validation_mae"
+    best = scores.index(min(scores))  # HISTORY_MODELS is the published simplicity priority.
+    return dict(status="selected", reason=reason, selected_model=HISTORY_MODELS[best],
+                selection_train_start=window.train_start, selection_train_end=window.train_end,
+                validation_start=validation_start.isoformat(), validation_end=validation_end.isoformat(),
+                validation_observations=len(window.actual), selection_data_hash=_hash(prefix),
+                scores=[dict(model=model, mae=score, n_observations=len(window.actual))
+                        for model, score in zip(HISTORY_MODELS, scores)])
+
+
+def _select_history_model(history: tuple, series: dict, origin: date) -> dict:
+    evaluation_start = origin - timedelta(days=TEST_DAYS - 1)
+    required = MIN_HISTORY_DAYS + TEST_DAYS
+    shortest = min(len(values) for _, values in series.values())
+    selection = dict(requested_model=AUTO_HISTORY, criterion="mae", tie_priority=list(HISTORY_MODELS),
+                     required_days_per_meal=required, shortest_history_days=shortest, meal_count=len(series),
+                     evaluation_start=evaluation_start.isoformat(), evaluation_end=origin.isoformat())
+    if shortest < required:
+        return dict(**selection, status="fallback", reason="insufficient_common_history", selected_model=HISTORY_MODELS[2],
+                    selection_train_start=None, selection_train_end=None, validation_start=None, validation_end=None,
+                    validation_observations=0, scores=[], selection_data_hash=None)
+    cutoff = evaluation_start.isoformat()
+    prefix = tuple(record for record in history if record[1] < cutoff)
+    return selection | deepcopy(_validation_scores(prefix, evaluation_start - timedelta(days=1)))
 
 
 def _factor_rows(rows: list | None, branch_id: str, target: date) -> tuple:
@@ -560,10 +622,13 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
     have null quantiles. HGB is refitted through origin for its final prediction. When day
     factors are supplied the factor model is evaluated on the same test as a fourth row; that
     row chooses its factors on training days only, the refit through origin on every day.
+    Auto mode chooses a history-only point model on a separate preceding window.
     """
     started = time.perf_counter()
-    if model not in MODELS:
-        raise ValueError(f"Unknown model; choose one of {', '.join(MODELS)}")
+    if model not in (*MODELS, AUTO_HISTORY):
+        raise ValueError(f"Unknown model; choose one of {', '.join((*MODELS, AUTO_HISTORY))}")
+    if model == AUTO_HISTORY:
+        factors = None
     branch_id = str(branch_id)
     if execution_context is not None:
         validate_calculation_context(execution_context, branch_id, origin=origin)
@@ -575,8 +640,14 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
             _validate_context_rows(execution_context, factors, branch_id=branch_id)
     origin_day = _date(origin, "origin")
     history = _normalize_sales(sales, branch_id, origin_day)
-    metrics, metadata = deepcopy(_evaluate(history, origin))
     series = _series(history, origin_day)
+    selection = None
+    if model == AUTO_HISTORY:
+        selection = _select_history_model(history, series, origin_day)
+        model = selection["selected_model"]
+    metrics, metadata = deepcopy(_evaluate(history, origin))
+    if selection is not None:
+        metadata["auto_selection"] = selection
     target = origin_day + timedelta(days=1)
     meals = sorted(series)
     intervals = None
