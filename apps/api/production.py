@@ -2,7 +2,7 @@
 from copy import deepcopy
 import hashlib
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 import uuid
 
 from fastapi import Depends, Header, HTTPException, Query
@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from .data_policy import execution_context, metadata, policy_context, validate_execution_context
 from .db import Audit, Forecast, ProductionPlan, ProductionPlanReceipt, now
 from .lineage import input_freshness, input_provenance
+from .kitchen_capacity import MAX_PORTIONS, suggest_portions
 
 
 SourceId = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,64}$')]
@@ -24,6 +25,15 @@ class ProductionPortion(BaseModel):
     portions: Annotated[int, Field(strict=True, ge=0, le=1000000000)]
 
 
+Priority = Literal['balanced', 'avoid_shortage', 'avoid_surplus']
+
+
+class SuggestionBasis(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    capacity: Annotated[int, Field(strict=True, ge=0, le=MAX_PORTIONS)]
+    priority: Priority
+
+
 class ProductionInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
     branch_id: SourceId
@@ -31,6 +41,7 @@ class ProductionInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     reason: str = Field(min_length=3, max_length=1000)
     portions: list[ProductionPortion] = Field(min_length=1, max_length=1000)
+    suggestion_basis: SuggestionBasis | None = None
 
     @field_validator('name', 'reason', mode='before')
     @classmethod
@@ -121,6 +132,26 @@ def validate_portions(portions, predictions):
 
 
 def register_production_routes(app, *, current, get_db, roles, branch_access, scoped):
+    def suggestion(forecast, capacity, priority):
+        try:
+            result = suggest_portions(forecast.result.get('predictions'), capacity, priority)
+        except ValueError:
+            reject('PRODUCTION_INTERVAL_REQUIRED', 'Әр тағам үшін жарамды p10, p50, p90 болжамы қажет.', 422)
+        return dict(result, forecast_id=forecast.id, branch_id=forecast.branch_id, target_date=forecast.result['target_date'])
+
+    @app.get('/api/v1/production-suggestion')
+    def preview_suggestion(branch_id: SourceId, forecast_id: SourceId, priority: Priority,
+                           capacity: Annotated[int, Query(ge=0, le=MAX_PORTIONS)],
+                           user=Depends(current), db=Depends(get_db)):
+        roles(user, 'admin', 'manager', 'analyst', 'warehouse')
+        branch_access(db, user, branch_id)
+        forecast = scoped(db, Forecast, user, forecast_id)
+        if forecast.branch_id != branch_id:
+            reject('BRANCH_MISMATCH', 'Болжам бөлімшесі сәйкес емес.')
+        forecast_context(db, user.organization_id, forecast)
+        require_fresh(db, user.organization_id, forecast.result.get('input_lineage'))
+        return suggestion(forecast, capacity, priority)
+
     @app.post('/api/v1/production-plans', status_code=201)
     def save_production(data: ProductionInput, idempotency_key: str | None = Header(None),
                         user=Depends(current), db=Depends(get_db)):
@@ -131,7 +162,7 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
             reject('BRANCH_MISMATCH', 'Болжам бөлімшесі сәйкес емес.')
         if not idempotency_key or not 8 <= len(idempotency_key) <= 128 or idempotency_key != idempotency_key.strip():
             reject('IDEMPOTENCY_REQUIRED', 'Idempotency-Key тақырыбы 8–128 таңбадан тұруы керек.')
-        payload = data.model_dump()
+        payload = data.model_dump(exclude_none=True)  # Preserve pre-suggestion idempotency hashes.
         payload['portions'] = sorted(payload['portions'], key=lambda row: row['meal_id'])
         payload_hash = digest(payload)
         scope = (ProductionPlanReceipt.organization_id == user.organization_id,
@@ -156,6 +187,11 @@ def register_production_routes(app, *, current, get_db, roles, branch_access, sc
             execution_context=deepcopy(context),
             portions=[dict(row, meal_name=predictions[row['meal_id']].get('meal_name', row['meal_id']),
                            forecast_point=predictions[row['meal_id']].get('point_forecast')) for row in payload['portions']])
+        if data.suggestion_basis is not None:
+            basis = data.suggestion_basis
+            if sum(r['portions'] for r in payload['portions']) > basis.capacity:
+                reject('PRODUCTION_CAPACITY_EXCEEDED', 'Порциялар саны асүйдің көрсетілген шегінен асты.')
+            document['suggestion_basis'] = suggestion(forecast, basis.capacity, basis.priority)
         row = ProductionPlan(id=identifier, organization_id=user.organization_id, branch_id=data.branch_id,
             forecast_id=forecast.id, target_date=forecast.result['target_date'], actor_id=user.id,
             document=document, input_lineage=deepcopy(forecast.result['input_lineage']),

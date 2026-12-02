@@ -5,10 +5,10 @@ const forecastId='cooking-forecast';
 const baseForecast={id:forecastId,branch_id:'1',model:'rolling_mean_28',target_date:'2026-01-01',forecast_origin:'2025-12-31',input_freshness:'unchanged',data_origin:'SYNTHETIC',predictions:[{meal_id:'meal-a',meal_name:'Бауырдақ',point_forecast:10.2,p10:null,p50:null,p90:null},{meal_id:'meal-b',meal_name:'Сорпа',point_forecast:0,p10:null,p50:null,p90:null}]};
 const origin={data_origin:'SYNTHETIC',usage_mode:'DEMO',timezone:'Asia/Qyzylorda',currency:'KZT',source:null};
 const saved=(id='cooking-one')=>({id,branch_id:'1',forecast_id:forecastId,target_date:'2026-01-01',name:'Утренний план',reason:'Проверено управляющим',actor_id:'manager',created_at:'2026-10-14T18:00:00Z',basis:'manual_portions',input_freshness:'unchanged',...origin,execution_context:origin,portions:[{meal_id:'meal-a',meal_name:'Бауырдақ',forecast_point:10.2,portions:15},{meal_id:'meal-b',meal_name:'Сорпа',forecast_point:0,portions:0}]});
-type FixtureOptions={role?:string;freshness?:string;existing?:boolean;foreign?:boolean;lost?:boolean};
+type FixtureOptions={role?:string;freshness?:string;existing?:boolean;foreign?:boolean;lost?:boolean;intervals?:boolean;lang?:'kk'|'ru'};
 async function install(page:Page,options:FixtureOptions={}){
- await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
- const forecast={...baseForecast,input_freshness:options.freshness||'unchanged'};
+ await page.addInitScript(value=>localStorage.setItem('asboljam-language',value),options.lang||'ru');
+ const forecast={...baseForecast,...(options.intervals?{model:'hist_gradient_boosting',predictions:baseForecast.predictions.map(row=>({...row,p10:2,p50:5,p90:8}))}:{}),input_freshness:options.freshness||'unchanged'};
  const docs:any[]=options.existing?[{...saved(),branch_id:options.foreign?'2':'1',input_freshness:forecast.input_freshness}]:[];
  const mutations:{path:string;body:any;key:string|undefined}[]=[];
  const receipts=new Map<string,any>();let lost=false;
@@ -20,7 +20,7 @@ async function install(page:Page,options:FixtureOptions={}){
    if(path==='/production-plans'){
     if(!key)return route.fulfill({status:400,json:{detail:{code:'IDEMPOTENCY_REQUIRED'}}});
     if(!receipts.has(key)){
-     const document={...saved('cooking-'+(docs.length+1)),name:body.name,reason:body.reason,portions:body.portions.map((p:any)=>({...p,meal_name:baseForecast.predictions.find(row=>row.meal_id===p.meal_id)?.meal_name,forecast_point:baseForecast.predictions.find(row=>row.meal_id===p.meal_id)?.point_forecast}))};
+     const document={...saved('cooking-'+(docs.length+1)),name:body.name,reason:body.reason,...(body.suggestion_basis?{suggestion_basis:body.suggestion_basis}:{}),portions:body.portions.map((p:any)=>({...p,meal_name:baseForecast.predictions.find(row=>row.meal_id===p.meal_id)?.meal_name,forecast_point:baseForecast.predictions.find(row=>row.meal_id===p.meal_id)?.point_forecast}))};
      docs.unshift(document);receipts.set(key,document);
     }
     if(options.lost&&!lost){lost=true;return route.abort('failed')}
@@ -49,6 +49,40 @@ async function install(page:Page,options:FixtureOptions={}){
 const editor=(page:Page)=>page.getByTestId('production-editor');
 const area=(page:Page)=>page.getByTestId('production-planning');
 async function describe(page:Page){await editor(page).getByLabel('Название варианта',{exact:true}).fill('Обед без супа');await editor(page).getByLabel('Почему выбраны эти порции',{exact:true}).fill('Ожидаем заказ группы, суп сегодня не готовим');}
+
+test.describe('kitchen capacity',()=>{
+ const tool=(page:Page)=>page.getByTestId('production-suggestion');
+ async function open(page:Page){await page.goto('/forecasts/'+forecastId);await tool(page).locator('summary').click()}
+ function proposal(url:string){
+  const args=new URL(url).searchParams,capacity=Number(args.get('capacity'));
+  const total=Math.min(10,capacity),first=Math.ceil(total/2);
+  return {branch_id:'1',forecast_id:forecastId,target_date:'2026-01-01',method:'interval_minimax_v1',priority:args.get('priority'),capacity,total_portions:total,unconstrained_total:10,rows:[{meal_id:'meal-a',portions:first,unconstrained_portions:5},{meal_id:'meal-b',portions:total-first,unconstrained_portions:5}]};
+ }
+ test('preview requires explicit application, edits remain possible and saved basis is visible',async({page})=>{
+  const state=await install(page,{intervals:true});await page.route('**/api/v1/production-suggestion?**',route=>route.fulfill({json:proposal(route.request().url())}));await open(page);await describe(page);
+  const quantities=area(page).getByRole('spinbutton'),save=editor(page).getByRole('button',{name:'Сохранить новый вариант'});
+  await quantities.first().fill('9');await tool(page).getByLabel('Лимит кухни, порций').fill('6');await tool(page).getByLabel('Приоритет').selectOption('avoid_shortage');await tool(page).getByRole('button',{name:'Рассчитать порции'}).click();
+  await expect(tool(page)).toContainText('Применение заменит введённые порции');await expect(quantities.first()).toHaveValue('9');expect(state.mutations).toHaveLength(0);
+  await tool(page).getByRole('button',{name:'Применить в черновике'}).click();await expect(quantities.first()).toHaveValue('3');await expect(quantities.last()).toHaveValue('3');await expect(editor(page).getByLabel('Название варианта')).toHaveValue('Обед без супа');expect(state.mutations).toHaveLength(0);
+  await quantities.first().fill('4');await expect(area(page).getByRole('alert').filter({hasText:'Превышение лимита в порциях: 1'})).toBeVisible();await expect(save).toBeDisabled();await quantities.first().fill('2');await save.click();await expect(page.getByTestId('production-saved')).toContainText('лимит кухни 6');
+  expect(state.mutations[0].body.suggestion_basis).toEqual({capacity:6,priority:'avoid_shortage'});expect(state.mutations[0].body.portions.map((r:any)=>r.portions)).toEqual([2,3]);
+ });
+ test('zero limit is explicit, a manual override drops the constraint from the saved command',async({page})=>{
+  const state=await install(page,{intervals:true});await page.route('**/api/v1/production-suggestion?**',route=>route.fulfill({json:proposal(route.request().url())}));await open(page);
+  const calculate=tool(page).getByRole('button',{name:'Рассчитать порции'});await expect(calculate).toBeDisabled();await tool(page).getByLabel('Лимит кухни, порций').fill('0');await calculate.click();await tool(page).getByRole('button',{name:'Применить в черновике'}).click();await expect(area(page).getByRole('spinbutton').last()).toHaveValue('0');
+  await describe(page);await area(page).getByRole('spinbutton').first().fill('7');await editor(page).getByRole('button',{name:'Снять ограничение'}).click();await editor(page).getByRole('button',{name:'Сохранить новый вариант'}).click();await expect(page.getByTestId('production-saved')).toBeVisible();expect(state.mutations[0].body).not.toHaveProperty('suggestion_basis');
+ });
+ test('baseline without quantiles explains availability in Kazakh',async({page})=>{
+  await install(page,{lang:'kk'});await open(page);await expect(tool(page)).toContainText('p10–p90 аралығы бар болжам қажет');await expect(tool(page).locator('input')).toHaveCount(0);
+ });
+ test('late capacity reply cannot supply a new limit and mismatched forecast cannot be applied',async({page})=>{
+  await install(page,{intervals:true});let release!:()=>void,started!:()=>void;const pending=new Promise<void>(resolve=>release=resolve),ready=new Promise<void>(resolve=>started=resolve);
+  await page.route('**/api/v1/production-suggestion?**',async route=>{const data=proposal(route.request().url());if(data.capacity===7){started();await pending}if(data.capacity===2)data.forecast_id='wrong';await route.fulfill({json:data}).catch(()=>{});});await open(page);
+  const field=tool(page).getByLabel('Лимит кухни, порций'),calculate=tool(page).getByRole('button',{name:'Рассчитать порции'});
+  await field.fill('7');await calculate.click();await ready;await field.fill('4');await calculate.click();await expect(tool(page)).toContainText('Предложено порций: 4');release();await expect(tool(page)).toContainText('Предложено порций: 4');
+  await field.fill('2');await calculate.click();await expect(tool(page).getByRole('alert')).toBeVisible();await expect(tool(page).getByRole('button',{name:'Применить в черновике'})).toHaveCount(0);
+ });
+});
 
 test('manual draft starts empty, explicit ceiling and zero are saved separately from the forecast',async({page})=>{
  const state=await install(page);await page.goto('/forecasts/'+forecastId);

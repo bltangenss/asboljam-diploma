@@ -4,6 +4,7 @@ import {ApiError} from '../../../packages/api-client';
 import {api,type Context,type Row,Button,ErrorBox,Table,Badge,date,fmt,items,name} from './shared';
 import './production-planning.css';
 import ProductionPrint from './ProductionPrint';
+import ProductionSuggestion,{type SuggestionBasis,priorityLabel} from './ProductionSuggestion';
 import WorkingPlan,{useWorkingPlan} from './WorkingPlan';
 
 export const productionQuery=(id:string)=>id?'&production_plan_id='+encodeURIComponent(id):'';
@@ -36,6 +37,7 @@ export function ProductionEvidence({plan,context:c,meals=[],compact=false}:{plan
   <div className="production-evidence-heading"><div><span className="planning-eyebrow">{w('Адам таңдаған порциялар','Порции выбраны человеком')}</span><h3>{plan.name||w('Сақталған дайындау жоспары','Сохранённый план приготовления')}</h3></div><Badge>{plan.data_origin??'—'}</Badge></div>
   <p className="production-reason"><strong>{w('Себеп','Причина')}: </strong>{plan.reason||'—'}</p>
   <p className="muted">{date(plan.target_date)} · {w('Сақталған уақыт','Сохранено')}: {plan.created_at?new Date(plan.created_at).toLocaleString(c.lang==='kk'?'kk-KZ':'ru-RU'):'—'} · {plan.usage_mode??'—'}</p>
+  {plan.suggestion_basis&&<p className="production-help">{w('Ұсыныстың негізі','Основание предложения')}: {w('асүй шегі','лимит кухни')} {fmt(plan.suggestion_basis.capacity)} · {priorityLabel(plan.suggestion_basis.priority,c.lang)}</p>}
   {!compact&&<Table t={c.t} rows={plan.portions||[]} columns={[{key:'meal_id',label:c.t('meal'),render:row=>mealTitle(row,meals)},{key:'forecast_point',label:w('Болжам · порция','Прогноз · порции'),numeric:true,render:row=>fmt(row.forecast_point,1)},{key:'portions',label:w('Дайындау · порция','Приготовить · порции'),numeric:true,render:row=>fmt(row.portions)}]}/>}
   <p className="production-help">{w('Бұл сақталған нұсқа қоймадан шығыс жасамайды және сатып алуды бекітпейді.','Этот сохранённый вариант не списывает склад и не утверждает закупку.')}</p>
   <ProductionPrint plan={plan} context={c}/>
@@ -61,6 +63,7 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
  const selected=useProductionPlan(c,forecastId,selectedId),list=useProductionList(c,forecastId);
  const working=useWorkingPlan(c,selected.data,String(result.target_date||''));
  const[draft,setDraft]=useState(false),[values,setValues]=useState<Record<string,string>>({}),[title,setTitle]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState<any>(null);
+ const [suggestionBasis,setSuggestionBasis]=useState<SuggestionBasis|null>(null),[editorEpoch,setEditorEpoch]=useState(0);
  const command=useRef<{key:string;body:Row}|null>(null),mounted=useRef(true),pending=useRef(false),scope=productionScope(c,forecastId),currentScope=useRef(scope);
  currentScope.current=scope;
  const locked=busy||uncertain||working.phase!=='clean',editing=!selectedId||draft;
@@ -69,7 +72,7 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
  useLayoutEffect(()=>{protection.current={dirty,uncertain}},[dirty,uncertain]);
  function discardDraft(){
   if(pending.current||protection.current.uncertain||!working.discard())return false;
-  protection.current.dirty=false;command.current=null;setDraft(false);setValues({});setTitle('');setReason('');setError(null);return true;
+  protection.current.dirty=false;command.current=null;setDraft(false);setSuggestionBasis(null);setEditorEpoch(x=>x+1);setValues({});setTitle('');setReason('');setError(null);return true;
  }
  useLayoutEffect(()=>c.registerNavigationBlocker?.({
   read:()=>pending.current||working.read()==='pending'?'pending':protection.current.uncertain||working.read()==='uncertain'?'uncertain':protection.current.dirty||working.read()==='dirty'?'dirty':'clean',
@@ -77,21 +80,23 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
  }),[c.registerNavigationBlocker]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  useEffect(()=>{onLocked?.(locked||dirty);return()=>onLocked?.(false)},[locked,dirty,onLocked]);
- useEffect(()=>{if(!locked){setDraft(false);setValues({});setTitle('');setReason('');setError(null);command.current=null}},[selectedId]);
+ useEffect(()=>{if(!locked){setDraft(false);setSuggestionBasis(null);setEditorEpoch(x=>x+1);setValues({});setTitle('');setReason('');setError(null);command.current=null}},[selectedId]);
  const complete=predictions.length>0&&predictions.every(row=>integer(values[String(row.meal_id)]??''));
- const valid=complete&&title.trim().length>=1&&title.trim().length<=120&&reason.trim().length>=3&&reason.trim().length<=1000;
+ const draftTotal=predictions.reduce((sum,row)=>sum+(integer(values[row.meal_id]??'')?Number(values[row.meal_id]):0),0);
+ const overCapacity=suggestionBasis?Math.max(0,draftTotal-suggestionBasis.capacity):0;
+ const valid=complete&&!overCapacity&&title.trim().length>=1&&title.trim().length<=120&&reason.trim().length>=3&&reason.trim().length<=1000;
  const canSuggest=predictions.length>0&&predictions.every(row=>row.point_forecast!==null&&row.point_forecast!==undefined&&Number.isFinite(Number(row.point_forecast))&&Number(row.point_forecast)>=0&&Math.ceil(Number(row.point_forecast))<=1e9);
  const variants=items(list.data).filter(row=>String(row.branch_id)===c.branch&&String(row.forecast_id)===forecastId);
  if(selected.data&&!variants.some(row=>row.id===selectedId))variants.unshift(selected.data);
  function edit(action:()=>void){if(pending.current||protection.current.uncertain||working.read()!=='clean')return;protection.current.dirty=true;command.current=null;setError(null);action()}
  async function save(){
   if(pending.current||working.read()!=='clean'||!canWrite||!c.online||(!command.current&&(!valid||!sourceReady)))return;
-  if(!command.current)command.current={key:crypto.randomUUID(),body:{branch_id:c.branch,forecast_id:forecastId,name:title.trim(),reason:reason.trim(),portions:predictions.map(row=>({meal_id:String(row.meal_id),portions:Number(values[String(row.meal_id)])}))}};
+  if(!command.current)command.current={key:crypto.randomUUID(),body:{branch_id:c.branch,forecast_id:forecastId,name:title.trim(),reason:reason.trim(),...(suggestionBasis?{suggestion_basis:suggestionBasis}:{}),portions:predictions.map(row=>({meal_id:String(row.meal_id),portions:Number(values[String(row.meal_id)])}))}};
   const attempt=command.current,csrf=api.csrf,requestScope=scope;pending.current=true;setBusy(true);setError(null);
   const current=()=>mounted.current&&requestScope===currentScope.current&&csrf===api.csrf;
   try{const saved=await api.post('/production-plans',attempt.body,{'Idempotency-Key':attempt.key});if(!current())return;
    if(!saved?.id||String(saved.branch_id)!==c.branch||String(saved.forecast_id)!==forecastId)throw new Error('Invalid production plan receipt');
-   command.current=null;pending.current=false;protection.current={dirty:false,uncertain:false};setUncertain(false);setDraft(false);setValues({});setTitle('');setReason('');c.refresh();onSelect(String(saved.id));
+   command.current=null;pending.current=false;protection.current={dirty:false,uncertain:false};setUncertain(false);setDraft(false);setSuggestionBasis(null);setEditorEpoch(x=>x+1);setValues({});setTitle('');setReason('');c.refresh();onSelect(String(saved.id));
   }catch(error){if(current()){
    const known=error instanceof ApiError&&c.t('error_'+error.code)!=='error_'+error.code;
    setError(known?error:{message:w('Сақтау нәтижесі расталмады. Деректерді және сервермен байланысты тексеріңіз.','Результат сохранения не подтверждён. Проверьте данные и соединение с сервером.')});
@@ -106,7 +111,10 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
   {selectedId&&(selected.loading?<p role="status">{c.t('loading')}</p>:selected.invalid?<p className="alert warning" role="alert">{w('Бұл нұсқа осы болжам мен бөлімше үшін расталмады.','Этот вариант не подтверждён для данного прогноза и филиала.')} <button className="text-button" disabled={locked} onClick={c.refresh}>{c.t('retry')}</button></p>:selected.data?<ProductionEvidence plan={selected.data} context={c} compact/>:null)}
   {selectedId&&selected.data&&!selected.ready&&<p className="alert warning" role="alert">{w('Нұсқаның өзектілігі расталмаған. Жаңа болжам мен дайындау нұсқасын жасаңыз.','Актуальность варианта не подтверждена. Создайте новый прогноз и вариант приготовления.')}</p>}
   <Table t={c.t} rows={displayRows} columns={[{key:'meal_id',label:c.t('meal'),render:row=>mealTitle(row,meals)},{key:'point_forecast',label:w('Нүктелік болжам · порция','Точечный прогноз · порции'),numeric:true,render:row=>fmt(row.point_forecast,1)},{key:'portions',label:w('Дайындау · порция','Приготовить · порции'),numeric:true,render:row=>canWrite&&editing?<input className="production-portions" type="number" min="0" max="1000000000" step="1" inputMode="numeric" aria-label={w('Дайындау','Приготовить')+' · '+mealTitle(row,meals)} disabled={locked||!sourceReady} value={values[String(row.meal_id)]??''} onChange={event=>edit(()=>setValues(previous=>({...previous,[String(row.meal_id)]:event.target.value})))} placeholder="—"/>:selected.data?fmt(row.saved_portions):'—'},...(predictions.some(row=>row.p10!=null)?['p10','p50','p90'].map(key=>({key,label:key,numeric:true,render:(row:Row)=>fmt(row[key],1)})):[])]}/>
-  {canWrite&&editing?<div data-testid="production-editor" className="production-editor"><div className="production-draft-actions"><Button secondary disabled={locked||!sourceReady||!canSuggest} onClick={()=>edit(()=>setValues(Object.fromEntries(predictions.map(row=>[String(row.meal_id),String(Math.ceil(Number(row.point_forecast)))]))))}>{w('Болжамды жоғарыға дөңгелектеп толтыру','Заполнить прогнозом с округлением вверх')}</Button>{dirty&&<button className="text-button" disabled={locked} onClick={discardDraft}>{w('Сақталмаған өзгерістерді болдырмау','Отменить несохранённые изменения')}</button>}</div><p className="production-help">{w('Толтыру батырмасы әр болжамды келесі бүтін санға дейін арттырады. Сақтауға дейін порцияларды тексеріп өзгертіңіз.','Кнопка заполнения округляет каждый прогноз вверх до целого. Проверьте и измените порции перед сохранением.')}</p>
+  {canWrite&&editing?<div data-testid="production-editor" className="production-editor"><ProductionSuggestion key={JSON.stringify([selectedId,editorEpoch,sourceReady,c.revision])} context={c} forecastId={forecastId} target={result.target_date} predictions={predictions} meals={meals} disabled={locked||!sourceReady} hasPortions={Object.values(values).some(value=>value!=='')} onApply={(portions,basis)=>edit(()=>{setValues(portions);setSuggestionBasis(basis)})}/>
+   {suggestionBasis&&<div className="production-help" role="status">{w('Қолданылған шек','Применённый лимит')}: {fmt(draftTotal)} / {fmt(suggestionBasis.capacity)} · {priorityLabel(suggestionBasis.priority,c.lang)}. <button type="button" className="text-button" disabled={locked} onClick={()=>edit(()=>setSuggestionBasis(null))}>{w('Шекті алып тастау','Снять ограничение')}</button></div>}
+   {overCapacity>0&&<p className="alert warning" role="alert">{w('Шектен асқан порция саны','Превышение лимита в порциях')}: {fmt(overCapacity)}. {w('Порция санын азайтыңыз немесе шекті алып тастаңыз.','Уменьшите количество порций или снимите ограничение.')}</p>}
+   <div className="production-draft-actions"><Button secondary disabled={locked||!sourceReady||!canSuggest} onClick={()=>edit(()=>{setSuggestionBasis(null);setEditorEpoch(x=>x+1);setValues(Object.fromEntries(predictions.map(row=>[String(row.meal_id),String(Math.ceil(Number(row.point_forecast)))])))})}>{w('Болжамды жоғарыға дөңгелектеп толтыру','Заполнить прогнозом с округлением вверх')}</Button>{dirty&&<button className="text-button" disabled={locked} onClick={discardDraft}>{w('Сақталмаған өзгерістерді болдырмау','Отменить несохранённые изменения')}</button>}</div><p className="production-help">{w('Толтыру батырмасы әр болжамды келесі бүтін санға дейін арттырады. Сақтауға дейін порцияларды тексеріп өзгертіңіз.','Кнопка заполнения округляет каждый прогноз вверх до целого. Проверьте и измените порции перед сохранением.')}</p>
    {dirty&&!locked&&<p className="alert warning" role="status">{w('Қалдыққа не сатып алуға өту алдында жаңа нұсқаны сақтаңыз немесе сақталмаған өзгерістерді болдырмаңыз.','Перед переходом к остаткам или закупке сохраните новый вариант либо отмените несохранённые изменения.')}</p>}
    <div className="production-form"><label>{w('Нұсқа атауы','Название варианта')}<input maxLength={120} disabled={locked||!sourceReady} value={title} onChange={event=>edit(()=>setTitle(event.target.value))}/></label><label>{w('Неліктен осы порциялар таңдалды','Почему выбраны эти порции')}<textarea minLength={3} maxLength={1000} rows={3} disabled={locked||!sourceReady} value={reason} onChange={event=>edit(()=>setReason(event.target.value))}/></label></div>
    {!sourceReady&&<p className="alert warning">{w('Бастапқы деректердің өзектілігі расталмаған. Алдымен болжамды қайта есептеңіз.','Актуальность исходных данных не подтверждена. Сначала пересчитайте прогноз.')}</p>}
@@ -114,7 +122,7 @@ function ProductionWorkspace({context:c,forecast,forecastId,meals,selectedId,onS
    {uncertain&&<p className="alert warning" role="alert">{w('Сақтау жауабы алынбады. Өрістер уақытша жабық: сол сұрауды қайталап, нәтижені тексеріңіз.','Ответ о сохранении не получен. Поля временно заблокированы: повторите тот же запрос, чтобы проверить результат.')}</p>}
    {error&&<ErrorBox error={error} t={c.t}/>}
    <Button disabled={busy||!c.online||(!uncertain&&(!valid||!sourceReady))} onClick={save}><Save size={17}/>{uncertain?w('Сол сақтауды қайта тексеру','Повторить и проверить сохранение'):w('Жаңа нұсқаны сақтау','Сохранить новый вариант')}</Button>
-  </div>:canWrite&&selected.data?<div className="production-draft-actions"><Button secondary disabled={locked||!sourceReady} onClick={()=>edit(()=>{setValues(Object.fromEntries(selected.data!.portions.map((row:Row)=>[String(row.meal_id),String(row.portions)])));setTitle('');setReason('');setDraft(true)})}>{w('Негізге алып жаңа нұсқа жасау','Изменить и сохранить новым вариантом')}</Button></div>:null}
+  </div>:canWrite&&selected.data?<div className="production-draft-actions"><Button secondary disabled={locked||!sourceReady} onClick={()=>edit(()=>{setSuggestionBasis(null);setEditorEpoch(x=>x+1);setValues(Object.fromEntries(selected.data!.portions.map((row:Row)=>[String(row.meal_id),String(row.portions)])));setTitle('');setReason('');setDraft(true)})}>{w('Негізге алып жаңа нұсқа жасау','Изменить и сохранить новым вариантом')}</Button></div>:null}
   <WorkingPlan context={c} plan={selected.data} controller={working} disabled={busy||uncertain||dirty}/>
   <p className="production-help">{w('Сақтау жаңа, өзгермейтін нұсқа жасайды. Сатып алуға тек сақталған нұсқа беріледі. Нақты дайындау мен қойма шығысы бөлек тіркеледі.','Сохранение создаёт новый неизменяемый вариант. В закупку передаётся только сохранённый вариант. Фактическое приготовление и расход склада регистрируются отдельно.')}</p>
  </section>;

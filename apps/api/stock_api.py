@@ -101,6 +101,7 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
     from . import stock_service as service
     from . import stock_recipes as recipes
     from . import purchase_prices
+    from .receipt_impact import receipt_impact
 
     def access(request, db, user, branch_id, *, write=False, elevated=False):
         if request.state.auth.kind != 'web':
@@ -199,6 +200,12 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
         access(request, db, user, branch_id)
         return purchase_prices.price_history(db, user, branch_id, as_of, ingredient_id,
                                              supplier_name, limit, cursor)
+
+    @app.get('/api/v1/stock/receipt-impact')
+    def document_impact(request: Request, branch_id: SourceId, movement_id: SourceId,
+                        user=Depends(current), db=Depends(get_db)):
+        access(request, db, user, branch_id)
+        return receipt_impact(db, user, branch_id, movement_id)
 
     @app.post('/api/v1/stock/recipe-requirements')
     def requirements(data: RecipeRequirementsInput, request: Request, user=Depends(current), db=Depends(get_db)):

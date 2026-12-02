@@ -43,6 +43,11 @@ test('a manager records two prices, checks their change and costs a recipe from 
  const latest=page.getByRole('row').filter({hasText:'IN-002'});
  await expect(latest).toContainText('1500');
  await expect(latest).toContainText(/\+25(?:\.0+)?%/);
+ await latest.getByRole('button',{name:'Тағамдарға әсері'}).click();
+ const impact=page.getByRole('region',{name:'Бір порция құнының өзгеруі'});
+ await expect(impact.locator('summary')).toContainText('+30.00 ₸');
+ await impact.locator('summary').click();
+ await expect(impact).toContainText('120.00 ₸ → 150.00 ₸');
  await page.goto('/cost-insights');
  const meal=page.getByTestId('cost-meal-'+fixture.meal_id);
  await expect(meal.getByTestId('ingredient-cost')).toHaveText('100 ₸');

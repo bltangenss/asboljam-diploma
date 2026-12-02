@@ -22,4 +22,9 @@
 .production-basis-selector{margin-top:22px;min-width:0}
 .production-basis-selector .production-evidence table{min-width:430px}
 .production-evidence>.table-scroll{margin-top:16px}
+.production-suggestion{border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:14px}
+.production-suggestion summary{cursor:pointer;font-weight:600;color:var(--action)}
+.production-suggestion .production-form{margin:12px 0}
+.production-suggestion-preview{margin-top:16px;min-width:0}
+.production-suggestion-preview .button{margin-top:12px}
 @media(max-width:600px){.production-form{grid-template-columns:1fr}.production-variant,.production-editor{padding:20px}.production-planning>.production-evidence{margin:0 20px 20px}.production-evidence{padding:16px}.production-draft-actions .button{width:100%;white-space:normal;line-height:1.5}.production-evidence-heading{flex-wrap:wrap}}

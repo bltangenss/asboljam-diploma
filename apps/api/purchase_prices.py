@@ -57,7 +57,8 @@ def enrich_movement_views(db, movements):
                 entry['unit_cost_kzt'] = prices[key]
 
 
-def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=False, supplier_name=None):
+def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=False, supplier_name=None,
+               through_sequence=None):
     ledger = _ledger(db, organization_id, branch_id, required=False)
     if ledger is None:
         return
@@ -67,13 +68,17 @@ def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=Fa
     reversed_by_date = select(reversal.id).where(
         reversal.reverses_id == StockMovement.id, reversal.kind == 'reversal',
         reversal.ledger_id == ledger.id, reversal.organization_id == organization_id,
-        reversal.branch_id == branch_id, reversal.business_date <= as_of).exists()
+        reversal.branch_id == branch_id, reversal.business_date <= as_of)
+    if through_sequence is not None:
+        reversed_by_date = reversed_by_date.where(reversal.sequence <= through_sequence)
     statement = (select(StockMovement, StockReceiptPrice)
         .join(StockReceiptPrice, StockReceiptPrice.movement_id == StockMovement.id, isouter=not priced_only)
         .where(StockMovement.ledger_id == ledger.id, StockMovement.organization_id == organization_id,
                StockMovement.branch_id == branch_id, StockMovement.kind == 'receipt',
-               StockMovement.business_date <= as_of, ~reversed_by_date)
+               StockMovement.business_date <= as_of, ~reversed_by_date.exists())
         .order_by(StockMovement.sequence))
+    if through_sequence is not None:
+        statement = statement.where(StockMovement.sequence <= through_sequence)
     if supplier_name is not None:
         statement = statement.where(StockReceiptPrice.supplier_name == supplier_name)
     for movement, evidence in db.execute(statement.execution_options(yield_per=128)):
@@ -97,18 +102,22 @@ def _known_by_ingredient(lines):
         yield ingredient_id, min(items, key=lambda r: r['lot_id']) if consistent else None
 
 
+def receipt_price_state(db, organization_id, branch_id, as_of, context, *, through_sequence=None):
+    """Keep an explicit None for a latest invoice with conflicting unit prices."""
+    latest = {}
+    for lines in _documents(db, organization_id, branch_id, as_of, context, priced_only=True,
+                            through_sequence=through_sequence):
+        for ingredient_id, known in _known_by_ingredient(lines):
+            latest[ingredient_id] = known
+    return latest
+
+
 def latest_receipt_prices(db, organization_id, branch_id, as_of):
     """Read the latest known, unambiguous unit price per ingredient through a business date."""
     context = policy_context(db, organization_id)
     _business_date(context, as_of)
-    latest = {}
-    for lines in _documents(db, organization_id, branch_id, as_of, context, priced_only=True):
-        for ingredient_id, known in _known_by_ingredient(lines):
-            if known is None:
-                latest.pop(ingredient_id, None)
-            else:
-                latest[ingredient_id] = known
-    return latest
+    state = receipt_price_state(db, organization_id, branch_id, as_of, context)
+    return {k: row for k, row in state.items() if row is not None}
 
 
 def _comparison(current, previous):

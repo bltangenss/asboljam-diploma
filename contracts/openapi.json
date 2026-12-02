@@ -619,6 +619,54 @@
         }
       }
     },
+    "/api/v1/stock/receipt-impact": {
+      "get": {
+        "summary": "Document Impact",
+        "operationId": "document_impact_api_v1_stock_receipt_impact_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "movement_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Movement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/recipe-requirements": {
       "post": {
         "summary": "Requirements",
@@ -794,6 +842,79 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production-suggestion": {
+      "get": {
+        "summary": "Preview Suggestion",
+        "operationId": "preview_suggestion_api_v1_production_suggestion_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "forecast_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Forecast Id"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "balanced",
+                "avoid_shortage",
+                "avoid_surplus"
+              ],
+              "type": "string",
+              "title": "Priority"
+            }
+          },
+          {
+            "name": "capacity",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Capacity"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -6039,6 +6160,16 @@
             "maxItems": 1000,
             "minItems": 1,
             "title": "Portions"
+          },
+          "suggestion_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestionBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -7149,6 +7280,32 @@
           "expected_fingerprint"
         ],
         "title": "StockOpenCommit"
+      },
+      "SuggestionBasis": {
+        "properties": {
+          "capacity": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Capacity"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "balanced",
+              "avoid_shortage",
+              "avoid_surplus"
+            ],
+            "title": "Priority"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capacity",
+          "priority"
+        ],
+        "title": "SuggestionBasis"
       },
       "TransferApplyInput": {
         "properties": {
