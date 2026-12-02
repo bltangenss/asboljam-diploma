@@ -2,6 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {ArrowRight,Calculator,ChevronDown,Info,RefreshCw,UtensilsCrossed} from 'lucide-react';
 import {type Context,type Row,date,fmt,Heading,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
+import MenuChannelComparison from './MenuChannelComparison';
 import './cost-insights.css';
 
 const known=(value:any)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));
@@ -63,6 +64,7 @@ function CostWorkspace({context:c}:{context:Context}){
     </dl>
     {belowCost.length>0&&<div className="alert warning" role="status"><div><strong>{w('Ингредиент құны мәзір бағасынан жоғары','Стоимость ингредиентов выше цены в меню')}</strong><p>{w('Мына тағамдардың рецепті мен жеткізуші бағасын тексеріңіз:','Проверьте рецепты и цены поставщиков для блюд:')} {belowCost.map(row=>name(row.meal_name||row.meal_id)).join(', ')}.</p></div></div>}
     {!meals.length?<section className="cost-empty"><UtensilsCrossed size={26} aria-hidden="true"/><h2>{w('Мәзір әлі жүктелмеген','Меню ещё не загружено')}</h2><p>{w('Тағамдар, рецепттер және жеткізуші ұсыныстары болғанда бағалау пайда болады.','Оценка появится после добавления блюд, рецептов и предложений поставщиков.')}</p><button className="text-button" onClick={()=>c.go('/recipes')}>{w('Тағамдар мен рецепттер','Блюда и рецепты')}<ArrowRight size={16}/></button></section>:<>
+     <MenuChannelComparison key={recipeDate} context={c} meals={meals} recipeDate={recipeDate}/>
      <div className="cost-list-heading"><h2>{w('Тағамдарды тексеру','Проверить блюда')}</h2><label><span className="sr-only">{w('Тағамды іздеу','Поиск блюда')}</span><input type="search" placeholder={w('Тағам атауы','Название блюда')} value={search} onChange={event=>setSearch(event.target.value)}/></label></div>
      <p className="cost-list-help">{w('Құрамын және баға көзін көру үшін тағамды ашыңыз. «—» мәннің белгісіз екенін білдіреді.','Откройте блюдо, чтобы увидеть состав и источник цены. «—» означает неизвестное значение.')}</p>
      <div className="cost-meals">{visible.map(row=><MealCost paid={paid} key={JSON.stringify([basis,recipeDate,row.meal_id,row.recipe_version,row.estimated_ingredient_cost_kzt,row.catalog_price_kzt])} row={row} context={c}/>)}</div>

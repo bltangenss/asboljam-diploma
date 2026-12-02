@@ -110,9 +110,25 @@ def _value(observation, activation, recipe, prices):
         result['status'] = 'invalid_recipe'
         return result, None
 
-    known = []
+    ingredients, total = price_recipe_portions(recipe, observation['waste_portions'], prices)
+    result['ingredients'] = ingredients
+    result['missing_ingredient_ids'] = [r['ingredient_id'] for r in ingredients if r['price_status'] != 'known']
+    if total is None:
+        result['status'] = 'unpriced'
+        return result, None
+    result['known_cost_kzt'] = _rounded(total)
+    if result['missing_ingredient_ids']:
+        result['status'] = 'partial'
+    else:
+        result.update(status='complete', estimated_cost_kzt=_rounded(total))
+    return result, total
+
+
+def price_recipe_portions(recipe, portions, prices):
+    """Return evidence by ingredient and the exact subtotal of known receipt costs."""
+    ingredients, known = [], []
     for ingredient, (unit, per_portion, ingredient_name) in sorted(recipe.items()):
-        gross = per_portion * observation['waste_portions']
+        gross = per_portion * portions
         price = prices.get(ingredient)
         item = dict(ingredient_id=ingredient, ingredient_name=ingredient_name, unit=unit, gross_quantity=_rounded(gross, 9),
                     unit_cost_kzt=None, estimated_cost_kzt=None, receipt_id=None, receipt_date=None)
@@ -126,19 +142,8 @@ def _value(observation, activation, recipe, prices):
             item.update(price_status='known', unit_cost_kzt=price['unit_cost_kzt'],
                         estimated_cost_kzt=_rounded(value), receipt_id=price['movement_id'],
                         receipt_date=price['business_date'])
-        if item['price_status'] != 'known':
-            result['missing_ingredient_ids'].append(ingredient)
-        result['ingredients'].append(item)
-    if not known:
-        result['status'] = 'unpriced'
-        return result, None
-    total = sum(known, Fraction(0))
-    result['known_cost_kzt'] = _rounded(total)
-    if result['missing_ingredient_ids']:
-        result['status'] = 'partial'
-    else:
-        result.update(status='complete', estimated_cost_kzt=_rounded(total))
-    return result, total
+        ingredients.append(item)
+    return ingredients, sum(known, Fraction(0)) if known else None
 
 
 def kitchen_loss_valuation(db, organization, branch, start, end):

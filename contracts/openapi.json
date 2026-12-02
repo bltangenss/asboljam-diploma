@@ -3087,6 +3087,157 @@
         }
       }
     },
+    "/api/v1/menu-channel-comparison": {
+      "get": {
+        "summary": "Read",
+        "operationId": "read_api_v1_menu_channel_comparison_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "meal_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Meal Id"
+            }
+          },
+          {
+            "name": "recipe_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Recipe Date"
+            }
+          },
+          {
+            "name": "hall_price_kzt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$",
+              "title": "Hall Price Kzt"
+            }
+          },
+          {
+            "name": "hall_commission_pct",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}(\\.[0-9]{1,4})?$",
+              "title": "Hall Commission Pct"
+            }
+          },
+          {
+            "name": "hall_packaging_kzt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$",
+              "title": "Hall Packaging Kzt"
+            }
+          },
+          {
+            "name": "hall_fixed_kzt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$",
+              "title": "Hall Fixed Kzt"
+            }
+          },
+          {
+            "name": "delivery_price_kzt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$",
+              "title": "Delivery Price Kzt"
+            }
+          },
+          {
+            "name": "delivery_commission_pct",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}(\\.[0-9]{1,4})?$",
+              "title": "Delivery Commission Pct"
+            }
+          },
+          {
+            "name": "delivery_packaging_kzt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$",
+              "title": "Delivery Packaging Kzt"
+            }
+          },
+          {
+            "name": "delivery_fixed_kzt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$",
+              "title": "Delivery Fixed Kzt"
+            }
+          },
+          {
+            "name": "target_remainder_kzt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$",
+              "default": "0",
+              "title": "Target Remainder Kzt"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuChannelComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cost-insights": {
       "get": {
         "summary": "Read Cost Insights",
@@ -6817,6 +6968,265 @@
         ],
         "title": "CashVoidInput"
       },
+      "ChannelIngredient": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "gross_quantity": {
+            "type": "string",
+            "title": "Gross Quantity"
+          },
+          "unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Kzt"
+          },
+          "estimated_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost Kzt"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "receipt_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Date"
+          },
+          "price_status": {
+            "type": "string",
+            "enum": [
+              "known",
+              "missing_price",
+              "ambiguous_price",
+              "unit_mismatch"
+            ],
+            "title": "Price Status"
+          },
+          "source_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Reference"
+          },
+          "receipt_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Basis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "gross_quantity",
+          "unit_cost_kzt",
+          "estimated_cost_kzt",
+          "receipt_id",
+          "receipt_date",
+          "price_status",
+          "source_reference",
+          "receipt_basis"
+        ],
+        "title": "ChannelIngredient"
+      },
+      "ChannelResult": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "hall",
+              "delivery"
+            ],
+            "title": "Channel"
+          },
+          "price_kzt": {
+            "type": "string",
+            "title": "Price Kzt"
+          },
+          "commission_pct": {
+            "type": "string",
+            "title": "Commission Pct"
+          },
+          "commission_kzt": {
+            "type": "string",
+            "title": "Commission Kzt"
+          },
+          "packaging_kzt": {
+            "type": "string",
+            "title": "Packaging Kzt"
+          },
+          "other_fixed_kzt": {
+            "type": "string",
+            "title": "Other Fixed Kzt"
+          },
+          "remainder_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remainder Kzt"
+          },
+          "remainder_sign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "negative",
+                  "zero",
+                  "positive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remainder Sign"
+          },
+          "meets_target": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meets Target"
+          },
+          "threshold_status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "incomplete_cost",
+              "unattainable"
+            ],
+            "title": "Threshold Status"
+          },
+          "minimum_price_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Price Kzt"
+          },
+          "below_minimum_price_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Below Minimum Price Kzt"
+          },
+          "minimum_meets_target": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Meets Target"
+          },
+          "below_minimum_meets_target": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Below Minimum Meets Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "price_kzt",
+          "commission_pct",
+          "commission_kzt",
+          "packaging_kzt",
+          "other_fixed_kzt",
+          "remainder_kzt",
+          "remainder_sign",
+          "meets_target",
+          "threshold_status",
+          "minimum_price_kzt",
+          "below_minimum_price_kzt",
+          "minimum_meets_target",
+          "below_minimum_meets_target"
+        ],
+        "title": "ChannelResult"
+      },
       "CloseInput": {
         "properties": {
           "branch_id": {
@@ -8415,6 +8825,147 @@
           "minutes_per_batch"
         ],
         "title": "MealNorm"
+      },
+      "MenuChannelComparison": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "type": "string",
+            "title": "Meal Name"
+          },
+          "recipe_date": {
+            "type": "string",
+            "title": "Recipe Date"
+          },
+          "price_as_of": {
+            "type": "string",
+            "title": "Price As Of"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KZT",
+            "title": "Currency"
+          },
+          "recipe_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Version"
+          },
+          "recipe_effective_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Effective Date"
+          },
+          "activation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activation Id"
+          },
+          "cost_status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "missing_recipe",
+              "invalid_recipe",
+              "incomplete_prices"
+            ],
+            "title": "Cost Status"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelIngredient"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          },
+          "known_ingredient_subtotal_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Ingredient Subtotal Kzt"
+          },
+          "ingredient_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Cost Kzt"
+          },
+          "target_remainder_kzt": {
+            "type": "string",
+            "title": "Target Remainder Kzt"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelResult"
+            },
+            "type": "array",
+            "title": "Channels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "meal_id",
+          "meal_name",
+          "recipe_date",
+          "price_as_of",
+          "usage_mode",
+          "data_origin",
+          "currency",
+          "recipe_version",
+          "recipe_effective_date",
+          "activation_id",
+          "cost_status",
+          "ingredients",
+          "known_ingredient_subtotal_kzt",
+          "ingredient_cost_kzt",
+          "target_remainder_kzt",
+          "channels"
+        ],
+        "title": "MenuChannelComparison"
       },
       "ObservedRange": {
         "properties": {

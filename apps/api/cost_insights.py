@@ -166,6 +166,9 @@ def cost_insights(db, user, branch_id, recipe_date, price_basis: PriceBasis = 'c
 
 
 def register_cost_insight_routes(app, *, current, get_db, roles, branch_access):
+    from .menu_channel import register_channel_comparison
+    register_channel_comparison(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
+
     @app.get('/api/v1/cost-insights')
     def read_cost_insights(request: Request,
                           branch_id: Annotated[str, Query(pattern=r'^[A-Za-z0-9_-]{1,64}$')],
