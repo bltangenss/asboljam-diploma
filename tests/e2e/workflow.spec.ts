@@ -125,7 +125,8 @@ test('stale plan approval forces review and audit records the winning decision',
  const approved=await page.request.post('/api/v1/plans/'+planId+'/approve',{headers:{...headers,'Idempotency-Key':'e2e-winning-'+planId},data:{expected_version:plan.version,reason:'E2E concurrent reviewer confirmed shortage',acknowledge_shortage:true}});expect(approved.status()).toBe(200);
  await page.getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();await page.getByLabel('Шешімнің себебі').fill('E2E stale reviewer');await page.getByLabel('Тапшылықты қарап, растаймын').check();await page.getByRole('dialog').getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();await expect(page.getByRole('alert').first()).toContainText('Жоспар жаңартылған');
  await page.getByRole('button',{name:'Қайта жүктеу',exact:true}).click();await expect(page.locator('.context-line')).toContainText('Бекітілді');
- await navigateTo(page,'audit');await expect(page.locator('tbody')).toContainText('E2E concurrent reviewer confirmed shortage');
+ await navigateTo(page,'audit');await expect(page.getByRole('heading',{name:'Аудит журналы',exact:true})).toBeVisible();
+ await expect(page.getByRole('row').filter({hasText:'E2E concurrent reviewer confirmed shortage'})).toBeVisible();
 });
 
 test('quantile chart uses observed history and exposes the measured model card',async({page})=>{

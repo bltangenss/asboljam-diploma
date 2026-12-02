@@ -52,10 +52,13 @@ test('real empty workspace imports its first branch and refreshes session access
  // An empty test-mode cabinet starts with a choice; nothing shows invented dates or zero sales.
  const start=page.getByTestId('get-started');
  await expect(start.getByRole('heading',{level:1})).toHaveText('Қош келдіңіз, Browser Synthetic Branch!');
- await expect(start.getByRole('button',{name:'Деректерді жүктеу',exact:true})).toBeVisible();
+ await expect(start.getByRole('heading',{name:'Оқу деректерін жүктеу',exact:true})).toBeVisible();
+ await expect(start.getByRole('button',{name:'Оқу файлын таңдау',exact:true})).toBeVisible();
  // The branch came from CSV without a city: the demo first asks for one in the profile.
  await expect(start.getByRole('button',{name:'Қаланы таңдау',exact:true})).toBeVisible();
- await expect(start).not.toContainText('31.12.2025');await expect(start).not.toContainText('01.01.2026');
+ const demoOption=start.locator('.get-started-option').filter({has:page.getByRole('heading',{name:'Демо-деректермен көру',exact:true})});
+ await expect(demoOption).toContainText('31.12.2025');await expect(demoOption).toContainText('01.01.2026');
+ await expect(start.locator('.get-started-head')).not.toContainText('31.12.2025');
  await navigateTo(page,'sales');
  await expect(page.getByText('Таңдалған кезең: 04.12.2025 — 31.12.2025',{exact:true})).toBeVisible();
  await expect(page.getByText('Бұл жерде әзірше дерек жоқ',{exact:true})).toBeVisible();
@@ -65,7 +68,8 @@ test('real empty workspace imports its first branch and refreshes session access
  await expect(page.locator('.settings-row').filter({has:page.getByRole('heading',{name:'Уақыт белдеуі',exact:true})}).locator('span')).toHaveText(metadata.organization.timezone??'—');
  await expect(page.locator('.settings-row').filter({has:page.getByRole('heading',{name:'Бөлімше',exact:true})}).locator('span')).toHaveText('001');
  await navigateTo(page,'audit');
- await expect(page.locator('tbody')).toContainText('import.committed');
+ await expect(page.getByRole('heading',{name:'Аудит журналы',exact:true})).toBeVisible();
+ await expect(page.getByRole('row').filter({hasText:'import.committed'})).toBeVisible();
  await page.setViewportSize({width:390,height:844});
  await expect.poll(()=>page.locator('.sidebar').evaluate(element=>element.getBoundingClientRect().right)).toBeLessThanOrEqual(0.5);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);

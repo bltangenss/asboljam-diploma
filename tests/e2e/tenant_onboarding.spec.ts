@@ -55,6 +55,10 @@ async function installApi(page:Page,state:Tenant,intercept?:(route:Route,path:st
   if(path==='/dashboard') {
    await route.fulfill({json:{as_of:null,sold_portions:0,revenue:'0',history:[],warnings:[],top_meals:[],latest_plans:[]}});return;
   }
+  if(path==='/workday/purchase-price-rises'&&state.organization.data_policy==='synthetic_only'){
+   await route.fulfill({json:{branch_id:url.searchParams.get('branch_id'),business_date:'2026-01-01',
+    data_origin:'SYNTHETIC',usage_mode:'DEMO',currency:'KZT',items:[],total:0}});return;
+  }
   await route.fulfill({json:{items:[],total:0,next_cursor:null}});
  });
 }

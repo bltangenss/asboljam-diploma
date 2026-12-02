@@ -77,9 +77,11 @@ test('task read receipt is explicit, survives refresh and does not resolve the c
  await tasks.getByRole('button',{name:'Отметить просмотренным',exact:true}).click();await expect(tasks).toContainText('Просмотрено, причина ещё есть');await tasks.getByRole('button',{name:'Обновить',exact:true}).click();await expect(tasks.getByTestId('task-DAY_NEEDS_CLOSE')).toHaveCount(1);await expect(tasks).toContainText('Просмотрено, причина ещё есть');expect(state.posts).toHaveLength(1);
  await expect(page.locator('.day-task-list')).toHaveCount(0);
  await page.route('**/api/v1/workday-tasks?**',route=>route.fulfill({status:503,json:{detail:{code:'TEMPORARILY_UNAVAILABLE'}}}));
- await tasks.getByRole('button',{name:'Обновить',exact:true}).click();await expect(page.locator('.day-attention')).toContainText('Задачи дня не загрузились');
+ await tasks.getByRole('button',{name:'Обновить',exact:true}).click();
+ const failedTasks=page.locator('.day-attention').getByRole('alert').filter({hasText:'Задачи дня не загрузились'});
+ await expect(failedTasks).toBeVisible();
  await expect(page.locator('.day-task-list')).toContainText('По срезу на 01.01.2026');
- await page.unroute('**/api/v1/workday-tasks?**');await page.locator('.day-attention').getByRole('button',{name:'Повторить',exact:true}).click();
+ await page.unroute('**/api/v1/workday-tasks?**');await failedTasks.getByRole('button',{name:'Повторить',exact:true}).click();
  await expect(tasks).toContainText('Просмотрено, причина ещё есть');await expect(page.locator('.day-task-list')).toHaveCount(0);expect(state.posts).toHaveLength(1);
 });
 test('saved baseline explanation uses original dates and mobile KK layout has no page overflow',async({page})=>{
