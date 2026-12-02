@@ -2235,6 +2235,16 @@
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
               "title": "Date To"
             }
+          },
+          {
+            "name": "compare_weekdays",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Compare Weekdays"
+            }
           }
         ],
         "responses": {

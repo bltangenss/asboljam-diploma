@@ -92,6 +92,56 @@ def totals(receipts, sales, refunds):
                 net_turnover_kzt=money(sales - refunds), average_sale_receipt_kzt=money(average) if average is not None else None)
 
 
+def sum_reports(rows):
+    return (sum(row.sale_receipt_count for row in rows), sum(row.sales_minor for row in rows),
+            sum(row.refunds_minor for row in rows))
+
+
+def average_change(current, previous):
+    """Difference of the two unrounded receipt-weighted means, in tiyn rounded half up."""
+    current_count, current_sales, _ = current
+    previous_count, previous_sales, _ = previous
+    if not current_count or not previous_count:
+        return None
+    numerator = current_sales * previous_count - previous_sales * current_count
+    denominator = current_count * previous_count
+    rounded = (2 * abs(numerator) + denominator) // (2 * denominator)
+    return money(-rounded if numerator < 0 else rounded)
+
+
+def weekday_comparison(by_day, start, size, shift, meta, source):
+    current, previous, pairs = [], [], []
+    for i in range(size):
+        current_date = start + timedelta(days=i)
+        previous_date = current_date - shift
+        a, b = by_day.get(current_date.isoformat()), by_day.get(previous_date.isoformat())
+        a_status, b_status = a.status if a else 'missing', b.status if b else 'missing'
+        if a_status != 'reported' or b_status != 'reported':
+            status = 'uncovered'
+        elif any(row.source_fingerprint != source or row.data_origin != meta['data_origin'] or
+                 row.usage_mode != meta['usage_mode'] or row.currency != 'KZT' for row in (a, b)):
+            status = 'different_source'
+        elif a.source_kind != b.source_kind or a.source_kind not in ('z_report', 'pos_daily_summary'):
+            status = 'different_report_type'
+        else:
+            # The immutable cash-report command only accepts confirmed, branch-wide KZT totals.
+            status = 'paired'
+            current.append(a)
+            previous.append(b)
+        pairs.append(dict(current_date=current_date.isoformat(), previous_date=previous_date.isoformat(), status=status,
+                          current_status=a_status, previous_status=b_status))
+    result = dict(method='paired_weekdays_v1', shift_days=shift.days, previous_date_from=(start - shift).isoformat(),
+                  previous_date_to=(start - shift + timedelta(days=size-1)).isoformat(), matched_days=len(current),
+                  pairs=pairs, current_totals=None, previous_totals=None, change=None)
+    if current:
+        a, b = sum_reports(current), sum_reports(previous)
+        count, sales, refunds = (left - right for left,right in zip(a, b, strict=True))
+        result.update(current_totals=totals(*a), previous_totals=totals(*b),
+                      change=dict(sale_receipt_count=count, sales_amount_kzt=money(sales), refund_amount_kzt=money(refunds),
+                                  net_turnover_kzt=money(sales-refunds), average_sale_receipt_kzt=average_change(a,b)))
+    return result
+
+
 def revision(row):
     if row is None:
         return dict(version=0, status='missing', report=None, recorded_at=None, correction_reason=None)
@@ -145,19 +195,26 @@ def register_cash_day_routes(app, *, current, get_db, roles, branch_access, audi
         return result
 
     @app.get('/api/v1/cash-days')
-    def read_period(request: Request, branch_id: SourceId, date_from: CalendarDate, date_to: CalendarDate,
+    def read_period(request: Request, branch_id: SourceId, date_from: CalendarDate, date_to: CalendarDate, compare_weekdays: bool = False,
                     actor=Depends(current), db=Depends(get_db)):
         meta, source = access(request, db, actor, branch_id)
         start, end = calendar_day(date_from), calendar_day(date_to)
         size = (end - start).days + 1
         if not 1 <= size <= 31 or date_to > meta['business_today']:
             reject('CASH_PERIOD_INVALID', 'Выберите от 1 до 31 дня включительно, до текущего бизнес-дня.')
-        scoped = scoped_query(actor, branch_id).where(CashDayRevision.business_date.between(date_from, date_to))
+        period = CashDayRevision.business_date.between(date_from, date_to)
+        shift = timedelta(days=7 * ((size + 6) // 7))
+        if compare_weekdays:
+            if start.toordinal() <= shift.days:
+                reject('CASH_COMPARISON_RANGE_INVALID', 'Для этой даты нет предшествующего календарного периода.')
+            period = period | CashDayRevision.business_date.between((start - shift).isoformat(), (end - shift).isoformat())
+        scoped = scoped_query(actor, branch_id).where(period)
         latest = scoped.with_only_columns(CashDayRevision.business_date, func.max(CashDayRevision.version).label('version')
                                           ).group_by(CashDayRevision.business_date).subquery()
         rows = list(db.scalars(scoped.join(latest, (CashDayRevision.business_date == latest.c.business_date) &
                                                   (CashDayRevision.version == latest.c.version))))
-        check_sources(rows, source)
+        current_rows = [row for row in rows if row.business_date >= date_from]
+        check_sources(current_rows, source)
         by_day = {row.business_date: row for row in rows}
         days, uncovered = [], []
         for offset in range(size):
@@ -166,11 +223,11 @@ def register_cash_day_routes(app, *, current, get_db, roles, branch_access, audi
             days.append(dict(business_date=day, version=item['version'], status=item['status'], report=item['report']))
             if item['report'] is None:
                 uncovered.append(day)
-        reported = [row for row in rows if row.status == 'reported']
-        observed = totals(sum(r.sale_receipt_count for r in reported), sum(r.sales_minor for r in reported),
-                          sum(r.refunds_minor for r in reported)) if reported else None
+        reported = [row for row in current_rows if row.status == 'reported']
+        observed = totals(*sum_reports(reported)) if reported else None
+        comparison = {'comparison':weekday_comparison(by_day, start, size, shift, meta, source)} if compare_weekdays else {}
         return dict(branch_id=branch_id, date_from=date_from, date_to=date_to, currency='KZT', **meta, days=days,
-                    total_days=size, reported_days=len(reported), uncovered_dates=uncovered, observed_totals=observed)
+                    total_days=size, reported_days=len(reported), uncovered_dates=uncovered, observed_totals=observed, **comparison)
 
     def post_revision(data, request, key, actor, db, *, void):
         branch_id, day = data.branch_id, data.business_date
