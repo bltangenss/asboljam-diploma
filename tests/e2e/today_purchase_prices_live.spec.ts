@@ -22,6 +22,15 @@ test('today shows only the latest comparable rise and opens prices at the exact 
   expect(posted.status()).toBe(200);return posted.json();
  }
  const initial=await command('open',{branch_id:f.branch_id,baseline_date:f.baseline_date,reason:'Generated count for workday price verification'});
+ const menuId='price-impact-lunch';
+ const imported=await page.request.post('/api/v1/imports/preview',{headers,data:{kind:'meals',
+  source:{source_id:f.source.source_id,mapping_version:f.source.mapping_version},
+  csv_text:'meal_id,meal_name,base_price_kzt,data_origin\n'+menuId+',Fixture lunch,1500,REAL\n'}});
+ expect(imported.status()).toBe(200);const batch=await imported.json();expect(batch.valid).toBe(true);
+ const posted=await page.request.post('/api/v1/imports/'+batch.id+'/commit',{headers:{...headers,'Idempotency-Key':randomUUID()}});
+ expect(posted.status()).toBe(200);expect((await posted.json()).inserted_rows).toBe(1);
+ await command('recipes',{branch_id:f.branch_id,meal_id:menuId,recipe_version:'kitchen-v1',effective_date:day,expected_version:0,
+   reason:'Generated dated portion recipe',rows:[{ingredient_id:f.ingredient_id,net_qty_per_portion:'0.08'}]});
  let version=initial.version;
  async function buy(reference:string,when:string,price:string){
   const receipt=await command('movements',{branch_id:f.branch_id,kind:'receipt',business_date:when,expected_version:version,source_reference:reference,
@@ -38,6 +47,12 @@ test('today shows only the latest comparable rise and opens prices at the exact 
  await buy('TODAY-1',day,'180');const current=await dashboard();
  expect(current.items).toHaveLength(1);expect(current.items[0]).toMatchObject({source_reference:'TODAY-1',previous_source_reference:'PAST-2',previous_business_date:yesterday,unit_cost_kzt:'180.00',previous_unit_cost_kzt:'120.00',delta_kzt:'60.00',quantity:'4',additional_cost_kzt:'240.00',change_pct:'50'});
  await expect(card).toContainText('Тестовый рынок');await expect(card).toContainText('+240.00 ₸');await expect(card).toContainText('REAL / TEST');
+ const impactResponse=page.waitForResponse(r=>new URL(r.url()).searchParams.get('include_recipe_impact')==='true');
+ await card.getByRole('button',{name:'Какие блюда подорожали?'}).click();
+ const withRecipe=await (await impactResponse).json();
+ expect(withRecipe.items[0].recipe_impact).toMatchObject({menu_meals:2,assessed_meals:1,unassessed_meals:1,affected_total:1,
+  meals:[{meal_id:menuId,recipe_version:'kitchen-v1',net_qty_per_portion:'0.08',yield_factor:'0.8',delta_per_portion_kzt:'6.00'}]});
+ await expect(card.getByRole('row',{name:/kitchen-v1/})).toContainText('+6,00 ₸');
  await card.getByRole('button',{name:'История цен филиала'}).click();const prices=page.getByRole('region',{name:'Закупочные цены',exact:true});
  await expect(prices.getByLabel('По дату включительно')).toHaveValue(day);await expect(prices.getByRole('row').filter({hasText:'TODAY-1'})).toContainText('180.00');
  const drop=await buy('TODAY-2',day,'150');expect((await dashboard()).total).toBe(0);await expect(card).toHaveCount(0);

@@ -1282,6 +1282,16 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$",
               "title": "Branch Id"
             }
+          },
+          {
+            "name": "include_recipe_impact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Recipe Impact"
+            }
           }
         ],
         "responses": {

@@ -7,3 +7,9 @@
 .today-price-rises li>span{margin-left:9px}
 .today-price-rises li div{margin-top:5px}
 .today-price-rises .text-button,.today-price-unavailable .text-button{display:inline-flex;align-items:center;gap:5px}
+.recipe-price-impact{max-width:42rem;padding:8px 0}
+.recipe-price-impact table{width:100%;border-collapse:collapse;font-size:14px}
+.recipe-price-impact caption{text-align:left;font-weight:600;padding:7px 0}
+.recipe-price-impact th,.recipe-price-impact td{text-align:left;padding:6px;border-bottom:1px solid var(--border);vertical-align:top}
+.recipe-price-impact td,.recipe-price-impact th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.recipe-price-impact small{display:block;color:var(--muted);font-weight:400}

@@ -8,7 +8,7 @@ from copy import deepcopy
 import re
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from .accounts import lock_user
 from .data_policy import ensure_rows, policy_context
@@ -194,6 +194,24 @@ def list_activations(db, user, branch_id, meal_id=None, *, limit=100, offset=0):
             'limit': limit, 'offset': offset, 'data_context': _public_context(context)}
 
 
+def active_on_date(db, organization_id, branch_id, effective_date, meal_ids=None):
+    """Fetch only the latest effective revision for each meal in this branch."""
+    item = RecipeActivation
+    scope = (item.organization_id == organization_id, item.branch_id == branch_id)
+    dates = select(item.meal_id, func.max(item.effective_date).label('effective')).where(
+        *scope, item.effective_date <= effective_date)
+    if meal_ids is not None:
+        dates = dates.where(item.meal_id.in_(meal_ids))
+    dates = dates.group_by(item.meal_id).subquery()
+    query = select(item).join(dates, and_(item.meal_id == dates.c.meal_id, item.effective_date == dates.c.effective)).where(*scope)
+    return {record.meal_id:record for record in db.scalars(query)}
+
+
+def check_activation_source(active, context):
+    if active.data_context != context or active.snapshot_sha256 != fingerprint(active.rows):
+        reject('STOCK_RECIPE_CONTEXT_CHANGED', 'The activated recipe evidence no longer matches its source.', 409)
+
+
 def resolve_recipes(db, organization_id, branch_id, effective_date, meal_ids):
     """Internal scoped resolver; the caller must authorize the actor/branch.
 
@@ -209,14 +227,12 @@ def resolve_recipes(db, organization_id, branch_id, effective_date, meal_ids):
     ensure_rows(context, [{'branch_id': branch_id, 'data_origin': context['data_origin']}])
     catalog = {row['ingredient_id']: row for row in rows_for(db, organization_id, 'ingredients')}
     activations, recipes, ingredients, versions = [], [], {}, {}
+    selected = active_on_date(db, organization_id, branch_id, effective_date, meals)
     for meal_id in meals:
-        active = db.scalar(select(RecipeActivation).where(RecipeActivation.organization_id == organization_id,
-            RecipeActivation.branch_id == branch_id, RecipeActivation.meal_id == meal_id,
-            RecipeActivation.effective_date <= effective_date).order_by(RecipeActivation.effective_date.desc()).limit(1))
+        active = selected.get(meal_id)
         if active is None:
             reject('STOCK_RECIPE_NOT_ACTIVE', 'A complete recipe must be explicitly activated for every meal and date.', 409)
-        if active.data_context != context or active.snapshot_sha256 != fingerprint(active.rows):
-            reject('STOCK_RECIPE_CONTEXT_CHANGED', 'The activated recipe evidence no longer matches its source.', 409)
+        check_activation_source(active, context)
         for row in active.rows:
             ingredient = row['ingredient_id']
             current = catalog.get(ingredient)

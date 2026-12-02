@@ -11,6 +11,7 @@ from .data_policy import DEMO_TARGET, business_clock, ensure_rows
 from .db import Record, StockMovement, StockReceiptPrice
 from .importing import natural_key
 from .purchase_prices import _comparison, _price_map
+from .purchase_recipe_impact import recipe_impacts
 from .stock import decimal_text, reject
 from .stock_api import SourceId
 from .stock_service import _actor, _ledger
@@ -130,13 +131,15 @@ def compare_today(db, ledger, day, latest):
     return len(changes), [row for _, _, row in changes[:SHOW]]
 
 
-def report(db, user, branch_id, cache):
+def report(db, user, branch_id, cache, include_recipe_impact=False):
     actor, context = _actor(db, user, branch_id)
     if context.get('source') and context['source'].get('branch_id') != branch_id:
         reject('SOURCE_BRANCH_MISMATCH', 'The source belongs to a different branch.', 409)
     day = DEMO_TARGET if context['data_origin'] == 'SYNTHETIC' else business_clock(context)[1].isoformat()
+    source=context.get('source')
     result = dict(branch_id=branch_id, business_date=day, data_origin=context['data_origin'],
-                  usage_mode=context['usage_mode'], currency=context['currency'], items=[], total=0)
+                  usage_mode=context['usage_mode'], currency=context['currency'], items=[], total=0,
+                  source={key:source[key] for key in ('source_id','branch_id','mapping_version','purpose','version')} if source else None)
     ledger = _ledger(db, actor.organization_id, branch_id, required=False)
     if ledger is None:
         return result
@@ -155,16 +158,30 @@ def report(db, user, branch_id, cache):
         Record.natural_key.in_([natural_key('ingredients', row) for row in rows]))))
     ensure_rows(context, names)
     titles = {row['ingredient_id']: row['ingredient_name'] for row in names}
-    return dict(result, items=[dict(row, ingredient_name=titles.get(row['ingredient_id'])) for row in rows], total=count)
+    items = [dict(row, ingredient_name=titles.get(row['ingredient_id'])) for row in rows]
+    if include_recipe_impact:
+        recipe_impacts(db,actor.organization_id,branch_id,day,context,items)
+    return dict(result,items=items,total=count)
 
 
 def register_workday_price_rises(app, *, current, get_db, roles, branch_access):
     cache = RiseCache()
 
+    def read_snapshot(db=Depends(get_db)):
+        # Establish the read boundary before authentication or either half of the comparison.
+        if db.get_bind().dialect.name=='sqlite':
+            connection=db.connection()
+            if not connection.connection.driver_connection.in_transaction:
+                connection.exec_driver_sql('BEGIN')
+        else:
+            db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
+        return db
+
     @app.get('/api/v1/workday/purchase-price-rises')
-    def alerts(request: Request, branch_id: SourceId, actor=Depends(current), db=Depends(get_db)):
+    def alerts(request: Request, branch_id: SourceId, include_recipe_impact: bool=False,
+               db=Depends(read_snapshot), actor=Depends(current)):
         if request.state.auth.kind != 'web':
             reject('NATIVE_STOCK_UNSUPPORTED', 'Use the web stock workflow.', 403)
         roles(actor, 'admin', 'manager', 'analyst')
         branch_access(db, actor, branch_id)
-        return report(db, actor, branch_id, cache)
+        return report(db, actor, branch_id, cache, include_recipe_impact)
