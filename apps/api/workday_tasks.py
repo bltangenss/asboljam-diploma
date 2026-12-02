@@ -19,12 +19,12 @@ from sqlalchemy.exc import IntegrityError
 from .data_policy import DEMO_ORIGIN, DEMO_TARGET, business_clock, policy_context
 from .day_close import completeness, sales_rows
 from .day_finalization import FinalizationError, capture_finalization_dependency, current_finalization
-from .db import DayClosure, Forecast, NotificationReceipt, Plan, RecipeActivation, now
-from .engine import history_coverage
+from .db import DayClosure, Forecast, NotificationReceipt, Plan, RecipeActivation, Record, now
 from .importing import rows_for
 from .lineage import canonical_row, input_freshness
 from .stock import StockError
 from .stock_recipes import resolve_recipes
+from .workday_history import history_for_workday
 
 
 def _hash(value):
@@ -59,8 +59,9 @@ def workday_tasks(db, user, branch_id):
     org = user.organization_id
     menu = rows_for(db, org, 'meals')
     meal_ids = {str(row['meal_id']) for row in menu}
-    sales = rows_for(db, org, 'daily_sales', branch_id)
-    facts = {str(row['meal_id']): row for row in sales if row['date'] == close_day.isoformat()}
+    sales = db.scalars(select(Record.data).where(Record.organization_id == org, Record.kind == 'daily_sales',
+        Record.branch_id == branch_id, Record.data['date'].as_string() == close_day.isoformat()))
+    facts = {str(row['meal_id']): row for row in sales}
     closure = db.get(DayClosure, (org, branch_id, close_day.isoformat()))
     closure_status = closure.status if closure else 'missing'
     if closure and closure.status == 'closed':
@@ -76,13 +77,14 @@ def workday_tasks(db, user, branch_id):
         if not complete['complete'] or {str(row['meal_id']): canonical_row(row) for row in expected} != {
                 meal: canonical_row(row) for meal, row in compared.items()}:
             closure_status = 'changed'
-    coverage = history_coverage(sales, branch_id, origin)
+    coverage = history_for_workday(db, org, branch_id, origin)
     observed = {item['meal_id'] for item in coverage['meals']}
     history_ready = bool(meal_ids) and meal_ids <= observed and all(item['status'] == 'ready' for item in coverage['meals'])
     forecast = db.scalar(select(Forecast).where(Forecast.organization_id == org,
         Forecast.branch_id == branch_id, Forecast.result['target_date'].as_string() == target)
         .order_by(Forecast.created_at.desc(), Forecast.id.desc()).limit(1))
-    fresh = input_freshness(db, org, forecast.result.get('input_lineage')) if forecast else 'missing'
+    freshness_cache = {}
+    fresh = input_freshness(db, org, forecast.result.get('input_lineage'), state_cache=freshness_cache) if forecast else 'missing'
     relevant_dates = {target, business_day.isoformat()}
     affected_target = (business_day + timedelta(days=1)).isoformat() if blocked_finalization else None
     if affected_target:
@@ -90,7 +92,6 @@ def workday_tasks(db, user, branch_id):
     plans = list(db.scalars(select(Plan).where(Plan.organization_id == org, Plan.branch_id == branch_id,
         Plan.result['target_date'].as_string().in_(relevant_dates))
         .order_by(Plan.created_at.desc(), Plan.id.desc())))
-    recipes = rows_for(db, org, 'recipes')
     recipe_status = 'available'
     active = db.scalar(select(RecipeActivation.id).where(RecipeActivation.organization_id == org,
         RecipeActivation.branch_id == branch_id, RecipeActivation.effective_date <= target).limit(1))
@@ -100,12 +101,24 @@ def workday_tasks(db, user, branch_id):
         except StockError:
             recipe_status = 'incomplete'
             recipes = []
-    grouped = {meal: {row['recipe_version'] for row in recipes if str(row['meal_id']) == meal} for meal in meal_ids}
+    else:
+        recipes = rows_for(db, org, 'recipes')
+    grouped = {meal: set() for meal in meal_ids}
+    required = set()
+    for row in recipes:
+        meal = str(row['meal_id'])
+        if meal in meal_ids:
+            grouped[meal].add(row['recipe_version'])
+            required.add(str(row['ingredient_id']))
     missing_recipes = sorted(meal for meal, versions in grouped.items() if len(versions) != 1)
     if not meal_ids or missing_recipes:
         recipe_status = 'incomplete'
-    required = {str(row['ingredient_id']) for row in recipes if str(row['meal_id']) in meal_ids}
-    lots = [row for row in rows_for(db, org, 'inventory_lots', branch_id) if row['snapshot_date'] == target]
+    inventory_dates = {target, business_day.isoformat()}
+    snapshots = {day: [] for day in inventory_dates}
+    for lot in db.scalars(select(Record.data).where(Record.organization_id == org, Record.kind == 'inventory_lots',
+            Record.branch_id == branch_id, Record.data['snapshot_date'].as_string().in_(inventory_dates))):
+        snapshots[lot['snapshot_date']].append(lot)
+    lots = snapshots[target]
     missing_stock = sorted(required - {str(row['ingredient_id']) for row in lots})
     stock_status = 'available' if lots and not missing_stock else 'incomplete'
     readiness = {
@@ -136,7 +149,7 @@ def workday_tasks(db, user, branch_id):
             Forecast.branch_id == branch_id, Forecast.result['target_date'].as_string() == affected_target)
             .order_by(Forecast.created_at.desc(), Forecast.id.desc()).limit(1))
         if affected:
-            affected_freshness = input_freshness(db, org, affected.result.get('input_lineage'))
+            affected_freshness = input_freshness(db, org, affected.result.get('input_lineage'), state_cache=freshness_cache)
             if affected_freshness != 'unchanged':
                 add('FORECAST_STALE', 1, '/forecasts/' + affected.id, {'freshness': affected_freshness},
                     [affected.id, affected_freshness], day=affected_target)
@@ -150,7 +163,9 @@ def workday_tasks(db, user, branch_id):
     if forecast and fresh != 'unchanged':
         add('FORECAST_STALE', 1, '/forecasts/' + forecast.id, {'freshness': fresh}, [forecast.id, fresh])
     for plan in plans:
-        plan_freshness = input_freshness(db, org, plan.result.get('input_lineage'))
+        if plan.status == 'rejected' or (plan.status != 'ready' and plan.result.get('shortage_count', 0) <= 0):
+            continue
+        plan_freshness = input_freshness(db, org, plan.result.get('input_lineage'), state_cache=freshness_cache)
         plan_day = plan.result.get('target_date', target)
         if plan.status == 'ready':
             add('PROCUREMENT_NEEDS_DECISION', 2, '/procurement/' + plan.id,
@@ -158,8 +173,7 @@ def workday_tasks(db, user, branch_id):
         if plan.status != 'rejected' and plan.result.get('shortage_count', 0) > 0:
             add('PROCUREMENT_SHORTAGE', 3, '/procurement/' + plan.id,
                 {'count': plan.result['shortage_count'], 'freshness': plan_freshness}, [plan.id, plan.version, plan_freshness], day=plan_day)
-    operational_lots = lots if target == business_day.isoformat() else [row for row in rows_for(db, org, 'inventory_lots', branch_id)
-        if row['snapshot_date'] == business_day.isoformat()]
+    operational_lots = snapshots[business_day.isoformat()]
     expiring = [row for row in operational_lots if row['expiry_date'] <= (business_day + timedelta(days=2)).isoformat()
                 and Decimal(row['on_hand_qty']) > 0]
     if expiring:
@@ -167,9 +181,13 @@ def workday_tasks(db, user, branch_id):
             sorted((row['ingredient_id'], row['lot_id'], row['expiry_date'], row['on_hand_qty']) for row in expiring), day=business_day.isoformat())
     if forecast and fresh == 'unchanged':
         add('FORECAST_READY', 5, '/forecasts/' + forecast.id, {'forecast_id': forecast.id}, forecast.id)
-    viewed = set(db.scalars(select(NotificationReceipt.notification_key).where(
+    keys = [item['id'] for item in items]
+    receipt_query = select(NotificationReceipt.notification_key).where(
         NotificationReceipt.organization_id == org, NotificationReceipt.branch_id == branch_id,
-        NotificationReceipt.user_id == user.id)))
+        NotificationReceipt.user_id == user.id)
+    viewed = set()
+    for offset in range(0, len(keys), 500):
+        viewed.update(db.scalars(receipt_query.where(NotificationReceipt.notification_key.in_(keys[offset:offset+500]))))
     for item in items:
         item['viewed'] = item['id'] in viewed
     return {'branch_id': branch_id, 'business_date': business_day.isoformat(), 'planning_context': planning_context, 'data_origin': context['data_origin'],
@@ -183,8 +201,18 @@ class ViewedInput(BaseModel):
 
 
 def register_workday_task_routes(app, *, current, get_db, roles, branch_access, fail):
+    def read_snapshot(db=Depends(get_db)):
+        # Sales facts and their calendar summary must describe the same committed history.
+        if db.get_bind().dialect.name == 'sqlite':
+            connection = db.connection()
+            if not connection.connection.driver_connection.in_transaction:
+                connection.exec_driver_sql('BEGIN')
+        else:
+            db.connection(execution_options={'isolation_level': 'REPEATABLE READ'})
+        return db
+
     @app.get('/api/v1/workday-tasks')
-    def task_list(branch_id: str, user=Depends(current), db=Depends(get_db)):
+    def task_list(branch_id: str, db=Depends(read_snapshot), user=Depends(current)):
         roles(user, 'admin', 'manager', 'analyst');branch_access(db, user, branch_id)
         return workday_tasks(db, user, branch_id)
 
