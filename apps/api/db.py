@@ -183,6 +183,15 @@ class StockMovement(Base):
         UniqueConstraint('ledger_id', 'reverses_id', name='uq_stock_movement_reversal'),
         Index('ix_stock_movement_scope', 'organization_id', 'branch_id', 'business_date'),
     )
+class StockReceiptPrice(Base):
+    """Optional invoice evidence, posted atomically alongside its immutable receipt."""
+    __tablename__ = 'stock_receipt_prices'
+    movement_id: Mapped[str] = mapped_column(String(64), ForeignKey('stock_movements.id'), primary_key=True)
+    supplier_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Rows carry source ingredient and lot IDs and the explicit KZT price per ledger unit.
+    priced_lines: Mapped[list] = mapped_column(JSON)
+
+
 class StockCountAnchor(Base):
     """An explicitly accepted counted opening; previous stock history is retained."""
     __tablename__ = 'stock_count_anchors'

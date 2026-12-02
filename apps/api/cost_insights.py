@@ -1,14 +1,8 @@
-"""Read-only menu ingredient estimates from current supplier quotations.
-
-The canonical offer has no effective date and a stock receipt has no purchase
-price. Consequently this report cannot reconstruct historical costs, measure
-price growth, value stock/waste, or claim a minimum purchasable order. It prices
-theoretical recipe consumption with currently stored eligible unit quotations.
-"""
+"""Theoretical recipe consumption priced from quotations or dated receipts."""
 from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, Query, Request
 from sqlalchemy import select
@@ -66,25 +60,35 @@ def _offers(rows, suppliers, ingredients):
     return candidates
 
 
-def cost_insights(db, user, branch_id, recipe_date):
-    """Return current quotations applied to the recipe effective on a chosen day.
+PriceBasis = Literal['current_supplier_offers', 'last_receipt']
 
-    Read authorization is repeated in the service. Unknown or ambiguous recipes
-    and absent quotes have null full totals, never a reference-price fallback.
-    """
+
+def cost_insights(db, user, branch_id, recipe_date, price_basis: PriceBasis = 'current_supplier_offers'):
+    """Price the recipe on a chosen day; a missing input leaves the full cost unknown."""
     user, context = _actor(db, user, branch_id)
     day(recipe_date)
-    latest = date.fromisoformat(DEMO_TARGET) if context['data_origin'] == 'SYNTHETIC' else business_clock(context)[1] + timedelta(days=1)
+    synthetic = context['data_origin'] == 'SYNTHETIC'
+    today = date.fromisoformat(DEMO_TARGET) if synthetic else business_clock(context)[1]
+    latest = today if synthetic else today + timedelta(days=1)
+    receipt_cutoff = min(today.isoformat(), recipe_date)
     if date.fromisoformat(recipe_date) > latest:
         reject('COST_DATE_OUT_OF_RANGE', 'Choose a recipe date no later than the next business day (fixed demo: 2026-01-01).')
     organization = user.organization_id
     meals = sorted(rows_for(db, organization, 'meals'), key=lambda row: row['meal_id'])
     ingredients = {row['ingredient_id']: row for row in rows_for(db, organization, 'ingredients')}
-    suppliers = {row['supplier_id']: row for row in rows_for(db, organization, 'suppliers')}
-    offer_rows = rows_for(db, organization, 'supplier_offers')
     csv_recipes = rows_for(db, organization, 'recipes')
-    ensure_rows(context, meals + list(ingredients.values()) + list(suppliers.values()) + offer_rows + csv_recipes)
-    offers = _offers(offer_rows, suppliers, ingredients)
+    ensure_rows(context, meals + list(ingredients.values()) + csv_recipes)
+    offers, receipts = {}, {}
+    if price_basis == 'current_supplier_offers':
+        suppliers = {row['supplier_id']: row for row in rows_for(db, organization, 'suppliers')}
+        offer_rows = rows_for(db, organization, 'supplier_offers')
+        ensure_rows(context, list(suppliers.values()) + offer_rows)
+        offers = _offers(offer_rows, suppliers, ingredients)
+    elif price_basis == 'last_receipt':
+        from .purchase_prices import latest_receipt_prices
+        receipts = latest_receipt_prices(db, organization, branch_id, receipt_cutoff)
+    else:
+        reject('COST_PRICE_BASIS_INVALID', 'Choose a supported source of ingredient prices.')
     active_ids = set(db.scalars(select(RecipeActivation.meal_id).where(
         RecipeActivation.organization_id == organization, RecipeActivation.branch_id == branch_id,
         RecipeActivation.effective_date <= recipe_date)))
@@ -128,7 +132,11 @@ def cost_insights(db, user, branch_id, recipe_date):
                 reject('STOCK_YIELD_INVALID', 'Recipe yield must be at most one.', 409)
             gross = Fraction(net) / Fraction(yield_factor)
             offer = offers.get(ingredient_id)
-            estimated = gross * Fraction(offer['unit_cost_kzt']) if offer else None
+            receipt = receipts.get(ingredient_id)
+            if receipt and receipt['unit'] != ingredient['unit']:
+                reject('STOCK_UNIT_MISMATCH', 'Receipt and recipe units must agree without conversion.', 409)
+            price_source = receipt or offer
+            estimated = gross * Fraction(price_source['unit_cost_kzt']) if price_source else None
             if estimated is None:
                 result['missing_ingredient_ids'].append(ingredient_id)
             else:
@@ -137,7 +145,7 @@ def cost_insights(db, user, branch_id, recipe_date):
                 ingredient_id=ingredient_id, ingredient_name=ingredient.get('ingredient_name'), unit=ingredient['unit'],
                 net_qty_per_portion=decimal_text(net), yield_factor=decimal_text(yield_factor),
                 gross_qty_per_portion=_rounded(gross, 9), estimated_cost_kzt=_rounded(estimated, 9) if estimated is not None else None,
-                offer=offer))
+                offer=offer, receipt=receipt))
         result['known_ingredient_subtotal_kzt'] = _rounded(subtotal)
         result['status'] = 'incomplete_prices' if result['missing_ingredient_ids'] else 'complete'
         if result['status'] == 'complete':
@@ -146,7 +154,8 @@ def cost_insights(db, user, branch_id, recipe_date):
             result['ingredient_cost_share_pct'] = _rounded(subtotal / Fraction(price) * 100) if price else None
         results.append(result)
     return dict(branch_id=branch_id, recipe_date=recipe_date, **metadata(db, organization), currency=context['currency'],
-                price_basis='current_supplier_offers', price_effective_date=None,
+                price_basis=price_basis, price_effective_date=None,
+                receipt_cutoff=receipt_cutoff if price_basis == 'last_receipt' else None,
                 historical_cost_supported=False, purchase_total_supported=False, recipe_mode=mode,
                 coverage=dict(meals=len(results), costed_meals=sum(row['status'] == 'complete' for row in results),
                               missing_recipe=sum(row['status'] in {'missing_recipe', 'ambiguous_recipe'} for row in results),
@@ -161,9 +170,10 @@ def register_cost_insight_routes(app, *, current, get_db, roles, branch_access):
     def read_cost_insights(request: Request,
                           branch_id: Annotated[str, Query(pattern=r'^[A-Za-z0-9_-]{1,64}$')],
                           recipe_date: Annotated[str, Query(pattern=r'^\d{4}-\d{2}-\d{2}$')],
+                          price_basis: PriceBasis = 'current_supplier_offers',
                           user=Depends(current), db=Depends(get_db)):
         if request.state.auth.kind != 'web':
             reject('NATIVE_STOCK_UNSUPPORTED', 'Use the web cost workflow.', 403)
         roles(user, 'admin', 'manager', 'warehouse', 'analyst')
         branch_access(db, user, branch_id)
-        return cost_insights(db, user, branch_id, recipe_date)
+        return cost_insights(db, user, branch_id, recipe_date, price_basis)

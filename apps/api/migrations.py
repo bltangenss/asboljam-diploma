@@ -14,13 +14,14 @@ normal startup never invents organizations for subsequently orphaned records.
 0011 adds empty day closures; no day is closed or sales row written implicitly.
 0012 adds empty working-plan choices, comparison snapshots and notification receipts.
 0013 adds empty REAL service-day finalizations; historical closures are not finalized.
+0014 adds optional paid receipt prices without assigning a price to earlier movements.
 """
 from sqlalchemy import CheckConstraint, Column, Float, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
 
 from .db import Base, now
 
 
-VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013')
+VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014')
 LEGACY_TABLE_NAMES = (
     'users', 'auth_sessions', 'refresh_tokens', 'login_attempts',
     'operational_records', 'import_batches', 'jobs', 'forecasts',
@@ -40,6 +41,7 @@ PROFILE_TABLE_NAMES = ('branch_profiles',)
 CLOSURE_TABLE_NAMES = ('day_closures',)
 WORKDAY_TABLE_NAMES = ('working_plan_selections', 'reconciliation_snapshots', 'notification_receipts')
 FINALIZATION_TABLE_NAMES = ('day_finalizations',)
+RECEIPT_PRICE_TABLE_NAMES = ('stock_receipt_prices',)
 # Stable per-database PostgreSQL transaction lock shared by API/worker/migration CLI.
 _MIGRATION_LOCK = 0x4153424F4C4A414D
 
@@ -193,6 +195,11 @@ def _day_finalization_schema(connection):
         Base.metadata.tables[name].create(connection, checkfirst=False)
 
 
+def _receipt_price_schema(connection):
+    for name in RECEIPT_PRICE_TABLE_NAMES:
+        Base.metadata.tables[name].create(connection, checkfirst=False)
+
+
 def migrate(engine):
     if engine.dialect.name not in {'sqlite', 'postgresql'}:
         raise MigrationError('Unsupported database backend for schema migrations')
@@ -210,7 +217,7 @@ def migrate(engine):
             if applied != VERSIONS[:len(applied)]:
                 raise MigrationError('Unsupported or incomplete migration history; use a compatible application version')
             completed = []
-            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema)):
+            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema)):
                 if version not in applied:
                     operation(connection)
                     connection.execute(text('INSERT INTO schema_migrations (version) VALUES (:version)'), {'version': version})

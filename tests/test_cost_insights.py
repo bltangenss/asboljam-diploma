@@ -218,6 +218,26 @@ class CostInsightTests(unittest.TestCase):
         self.expect_error('STOCK_DATE_INVALID', lambda: self.read(recipe_date='2026-02-30'))
         self.expect_error('COST_DATE_OUT_OF_RANGE', lambda: self.read(recipe_date='2026-01-02'))
 
+    def test_receipt_costs_reuse_recipe_math_and_never_fill_missing_prices_from_offers(self):
+        with self.factory() as db, patch('apps.api.purchase_prices.latest_receipt_prices') as latest:
+            user = db.get(User, 'Amanager')
+            meat = dict(unit='kg', unit_cost_kzt='455.55', business_date='2025-12-31',
+                        supplier_name='Market', movement_id='confirmed-1', source_reference='invoice-1')
+            latest.return_value = {'kg01': meat}
+            report = cost_insights(db, user, '001', '2026-01-01', 'last_receipt')
+            latest.assert_called_once_with(db, 'A', '001', '2026-01-01')
+            meal = report['meals'][0]
+            self.assertEqual(meal['known_ingredient_subtotal_kzt'], '91.11')
+            self.assertIsNone(meal['estimated_ingredient_cost_kzt'])
+            self.assertEqual(meal['missing_ingredient_ids'], ['L01'])
+            latest.return_value['L01'] = dict(unit='L', unit_cost_kzt='0', business_date='2026-01-01')
+            priced = cost_insights(db, user, '001', '2026-01-01', 'last_receipt')['meals'][0]
+            self.assertEqual(priced['estimated_ingredient_cost_kzt'], '91.11')
+            self.assertFalse(any(row['offer'] for row in priced['ingredients']))
+            self.assertEqual(next(row['receipt'] for row in priced['ingredients'] if row['unit']=='kg'), meat)
+            latest.return_value['kg01'] = dict(meat, unit='L')
+            self.expect_error('STOCK_UNIT_MISMATCH', lambda: cost_insights(db, user, '001', '2026-01-01', 'last_receipt'))
+
     def test_real_test_source_preserves_origin_and_bounds_in_business_timezone(self):
         with self.factory.begin() as db:
             org = db.get(Organization, 'A'); org.data_policy = 'real_only'
@@ -228,6 +248,9 @@ class CostInsightTests(unittest.TestCase):
         with patch('apps.api.cost_insights.business_clock', return_value=(datetime(2026, 11, 10, tzinfo=timezone.utc), datetime(2026, 11, 10).date())):
             result = self.read(recipe_date='2026-11-11')
             self.assertEqual((result['data_origin'], result['usage_mode']), ('REAL', 'TEST'))
+            with self.factory() as db:
+                tomorrow = cost_insights(db, db.get(User, 'Amanager'), '001', '2026-11-11', 'last_receipt')
+                self.assertEqual((tomorrow['recipe_date'], tomorrow['receipt_cutoff']), ('2026-11-11', '2026-11-10'))
             self.assertNotIn('authorization_reference', str(result))
             self.expect_error('COST_DATE_OUT_OF_RANGE', lambda: self.read(recipe_date='2026-11-12'))
 
@@ -252,6 +275,8 @@ class CostInsightTests(unittest.TestCase):
         with TestClient(app) as client:
             route = '/api/v1/cost-insights?branch_id=001&recipe_date=2026-01-01'
             self.assertEqual(client.get(route).status_code, 200)
+            self.assertEqual(client.get(route + '&price_basis=last_receipt').json()['coverage']['incomplete_prices'], 1)
+            self.assertEqual(client.get(route + '&price_basis=unknown').status_code, 422)
             self.assertEqual(client.get(route, headers={'x-test-kind': 'native'}).status_code, 403)
             self.assertEqual(client.get(route.replace('branch_id=001', 'branch_id=002')).status_code, 403)
             self.assertEqual(client.get(route.replace('2026-01-01', 'tomorrow')).status_code, 422)

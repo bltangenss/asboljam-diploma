@@ -46,11 +46,11 @@ class DayFinalizationMigrationTests(unittest.TestCase):
     def snapshot(self):
         with self.engine.connect() as db:
             return {name: list(db.execute(select(table).order_by(*table.primary_key.columns)).mappings())
-                    for name, table in Base.metadata.tables.items() if name not in migrations.FINALIZATION_TABLE_NAMES}
+                    for name, table in Base.metadata.tables.items() if name not in migrations.FINALIZATION_TABLE_NAMES + migrations.RECEIPT_PRICE_TABLE_NAMES}
 
     def test_upgrade_preserves_closed_facts_receipts_and_results_without_backfill(self):
         self.prepare(); before = self.snapshot()
-        self.assertEqual(migrate(self.engine), ('0013',))
+        self.assertEqual(migrate(self.engine), migrations.VERSIONS[12:])
         self.assertEqual(self.snapshot(), before)
         with self.engine.connect() as db:
             self.assertEqual(list(db.execute(select(DayFinalization))), [])
@@ -69,7 +69,7 @@ class DayFinalizationMigrationTests(unittest.TestCase):
         self.assertEqual(self.versions(), migrations.VERSIONS[:12])
         self.assertNotIn('day_finalizations', inspect(self.engine).get_table_names())
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(migrate(self.engine), ('0013',))
+        self.assertEqual(migrate(self.engine), migrations.VERSIONS[12:])
 
     def test_unknown_table_is_not_silently_adopted(self):
         self.prepare(); before = self.snapshot()
@@ -87,7 +87,7 @@ class DayFinalizationMigrationTests(unittest.TestCase):
         self.prepare()
         with ThreadPoolExecutor(max_workers=3) as pool:
             result = list(pool.map(lambda _: migrate(self.engine), range(3)))
-        self.assertCountEqual(result, [('0013',), (), ()])
+        self.assertCountEqual(result, [migrations.VERSIONS[12:], (), ()])
 
     def test_postgresql_ddl_contains_explicit_evidence_constraints_without_claiming_runtime(self):
         ddl = str(CreateTable(DayFinalization.__table__).compile(dialect=postgresql.dialect()))

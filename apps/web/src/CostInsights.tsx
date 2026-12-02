@@ -19,12 +19,14 @@ function CostWorkspace({context:c}:{context:Context}){
  const maxDay=synthetic?'2026-01-01':shiftDate(c.dataContext?.business_date,1);
  const defaultDay=synthetic?'2026-01-01':c.dataContext?.business_date||c.dataContext?.target_date||'';
  const [recipeDate,setRecipeDate]=useState(defaultDay),[draftDate,setDraftDate]=useState(defaultDay);
+ const [basis,setBasis]=useState<'current_supplier_offers'|'last_receipt'>('current_supplier_offers');
+ const paid=basis==='last_receipt';
  const [revision,reload]=useState(0),[dateError,setDateError]=useState(false),[search,setSearch]=useState('');
  useEffect(()=>{if(!recipeDate&&defaultDay){setRecipeDate(defaultDay);setDraftDate(defaultDay)}},[defaultDay,recipeDate]);
  const enabled=!!c.branch&&c.dataContext?.operations_enabled===true&&['admin','manager','warehouse','analyst'].includes(c.user.role);
  const dateAllowed=validDay(recipeDate)&&!!maxDay&&recipeDate<=maxDay;
- const state=useWorkdayData(c,enabled&&dateAllowed?'/cost-insights?branch_id='+encodeURIComponent(c.branch)+'&recipe_date='+recipeDate:null,revision);
- const report=state.data?.branch_id===c.branch&&state.data?.recipe_date===recipeDate&&Array.isArray(state.data?.meals)?state.data:null;
+ const state=useWorkdayData(c,enabled&&dateAllowed?'/cost-insights?branch_id='+encodeURIComponent(c.branch)+'&recipe_date='+recipeDate+'&price_basis='+basis:null,revision);
+ const report=state.data?.branch_id===c.branch&&state.data?.recipe_date===recipeDate&&state.data?.price_basis===basis&&Array.isArray(state.data?.meals)?state.data:null;
  function changeDate(event:FormEvent){
   event.preventDefault();
   const allowed=validDay(draftDate)&&!!maxDay&&draftDate<=maxDay;
@@ -36,15 +38,19 @@ function CostWorkspace({context:c}:{context:Context}){
  const belowCost=meals.filter(row=>known(row.catalog_price_less_ingredients_kzt)&&Number(row.catalog_price_less_ingredients_kzt)<0);
  return <div className="cost-insights" data-testid="cost-insights">
   <Heading title={w('Тағамның ингредиент құны','Стоимость ингредиентов блюда')}
-   sub={w('Бір порцияға кететін шикізатты жеткізушілердің ағымдағы бағасымен бағалау.','Оценка сырья на одну порцию по текущим ценам поставщиков.')}/>
+   sub={w('Бір порцияға кететін шикізат құны мен оның мәзір бағасындағы үлесі.','Сколько стоит сырьё на порцию и какую долю цены блюда оно занимает.')}/>
   <div className="cost-context"><span>{c.branchName||c.branch}</span><span>{w('Бір порцияға · KZT','На одну порцию · KZT')}</span></div>
   <form className="cost-date-form" onSubmit={changeDate}>
+   <label>{w('Баға көзі','Источник цен')}<select value={basis} onChange={event=>setBasis(event.target.value==='last_receipt'?'last_receipt':'current_supplier_offers')}>
+    <option value="current_supplier_offers">{w('Жеткізушілердің прайсы','Прайс поставщиков')}</option>
+    <option value="last_receipt">{w('Қабылдау бағалары','Цены из приёмок')}</option>
+   </select></label>
    <label>{w('Рецепт қолданылатын күн','Дата действия рецепта')}<input type="date" value={draftDate} max={maxDay||undefined} required onChange={event=>{setDraftDate(event.target.value);setDateError(false)}} aria-invalid={dateError}/></label>
    <button className="button secondary" type="submit" disabled={!enabled||!maxDay}><RefreshCw size={16} aria-hidden="true"/>{w('Көрсету','Показать')}</button>
-   <p>{w('Күн күні көрсетілген рецепт нұсқасын таңдайды. Бағалар әрқашан ағымдағы прайстан алынады.','Дата выбирает версию датированного рецепта. Цены всегда берутся из текущего прайса.')}</p>
+   <p>{paid?w('Таңдалған күнге дейінгі және сол күнгі қабылдаулар ескеріледі.','Учитываются приёмки до выбранной даты включительно.'):w('Күн күні көрсетілген рецепт нұсқасын таңдайды. Бағалар әрқашан ағымдағы прайстан алынады.','Дата выбирает версию датированного рецепта. Цены всегда берутся из текущего прайса.')}</p>
   </form>
   {dateError&&<p role="alert" className="alert warning">{w('Күнді тексеріңіз. Соңғы рұқсат етілген күн:','Проверьте дату. Последний допустимый день:')} {date(maxDay)}.</p>}
-  <aside className="cost-basis" aria-label={w('Бағалау негізі','Основание оценки')}><Info size={19} aria-hidden="true"/><div><strong>{w('Жеткізуші ұсыныстары бойынша бағалау','Оценка по предложениям поставщиков')}</strong><p>{w('Бағалардың қолданылу мерзімі берілмеген. Бұл төленген сатып алу құны немесе бұрынғы күннің нақты өзіндік құны емес. Қаптама, жеткізу, салық, еңбекақы және басқа шығындар есепке кірмейді.','Срок действия цен не указан. Это не стоимость оплаченных закупок и не фактическая себестоимость прошлого дня. Упаковка, доставка, налоги, зарплата и другие расходы в расчёт не входят.')}</p></div></aside>
+  <aside className="cost-basis" aria-label={w('Бағалау негізі','Основание оценки')}><Info size={19} aria-hidden="true"/><div><strong>{paid?w('Соңғы тіркелген сатып алу бағасы','По последней зарегистрированной закупочной цене'):w('Жеткізуші ұсыныстары бойынша бағалау','Оценка по предложениям поставщиков')}</strong><p>{paid?w('Әр ингредиент үшін осы бөлімшеде тіркелген баға қолданылады. Мәзір бағасы анықтамалықтан алынады. Нақты жұмсалған партиялар есепке кірмейді.','Для каждого ингредиента берётся последняя известная цена приёмки этого филиала. Цена продажи взята из текущего меню. Оценка порции не учитывает, из каких партий готовили.'):w('Бағалардың қолданылу мерзімі берілмеген. Бұл төленген сатып алу құны немесе бұрынғы күннің нақты өзіндік құны емес. Қаптама, жеткізу, салық, еңбекақы және басқа шығындар есепке кірмейді.','Срок действия цен не указан. Это не стоимость оплаченных закупок и не фактическая себестоимость прошлого дня. Упаковка, доставка, налоги, зарплата и другие расходы в расчёт не входят.')}</p></div></aside>
   {!enabled||!dateAllowed?<section className="cost-empty"><UtensilsCrossed size={26} aria-hidden="true"/><h2>{w('Алдымен деректерді баптаңыз','Сначала настройте данные')}</h2><p>{w('Мекеменің дерек режимі, бөлімше және есептеу күні қажет.','Нужны режим данных заведения, филиал и допустимая дата расчёта.')}</p><button className="text-button" onClick={()=>c.go('/profile')}>{w('Мекеме профилі','Профиль заведения')}<ArrowRight size={16}/></button></section>
    :state.loading?<p role="status" className="cost-loading" aria-busy="true">{w('Рецепттер мен бағалар салыстырылуда…','Сопоставляем рецепты и цены…')}</p>
    :state.error||!report?<div className="alert warning" role="alert"><div><strong>{w('Ингредиент құнын жүктеу мүмкін болмады','Не удалось загрузить стоимость ингредиентов')}</strong><p>{w('Мәндер белгісіз болып қалады. Деректерді, күнді және қолжетімділікті тексеріңіз.','Значения остаются неизвестными. Проверьте данные, дату и доступ.')}</p><button className="text-button" onClick={()=>reload(value=>value+1)}>{c.t('retry')}</button></div></div>
@@ -59,21 +65,21 @@ function CostWorkspace({context:c}:{context:Context}){
     {!meals.length?<section className="cost-empty"><UtensilsCrossed size={26} aria-hidden="true"/><h2>{w('Мәзір әлі жүктелмеген','Меню ещё не загружено')}</h2><p>{w('Тағамдар, рецепттер және жеткізуші ұсыныстары болғанда бағалау пайда болады.','Оценка появится после добавления блюд, рецептов и предложений поставщиков.')}</p><button className="text-button" onClick={()=>c.go('/recipes')}>{w('Тағамдар мен рецепттер','Блюда и рецепты')}<ArrowRight size={16}/></button></section>:<>
      <div className="cost-list-heading"><h2>{w('Тағамдарды тексеру','Проверить блюда')}</h2><label><span className="sr-only">{w('Тағамды іздеу','Поиск блюда')}</span><input type="search" placeholder={w('Тағам атауы','Название блюда')} value={search} onChange={event=>setSearch(event.target.value)}/></label></div>
      <p className="cost-list-help">{w('Құрамын және баға көзін көру үшін тағамды ашыңыз. «—» мәннің белгісіз екенін білдіреді.','Откройте блюдо, чтобы увидеть состав и источник цены. «—» означает неизвестное значение.')}</p>
-     <div className="cost-meals">{visible.map(row=><MealCost key={JSON.stringify([recipeDate,row.meal_id,row.recipe_version,row.estimated_ingredient_cost_kzt,row.catalog_price_kzt])} row={row} context={c}/>)}</div>
+     <div className="cost-meals">{visible.map(row=><MealCost paid={paid} key={JSON.stringify([basis,recipeDate,row.meal_id,row.recipe_version,row.estimated_ingredient_cost_kzt,row.catalog_price_kzt])} row={row} context={c}/>)}</div>
      {!visible.length&&<p role="status" className="cost-empty">{w('Бұл атауға сәйкес тағам табылмады.','Блюд с таким названием не найдено.')}</p>}
     </>}
-    <div className="cost-next-actions"><button className="text-button" onClick={()=>c.go('/recipes')}>{w('Рецепттерді тексеру','Проверить рецепты')}<ArrowRight size={16}/></button><button className="text-button" onClick={()=>c.go('/suppliers')}>{w('Жеткізуші бағаларын тексеру','Проверить цены поставщиков')}<ArrowRight size={16}/></button></div>
+    <div className="cost-next-actions"><button className="text-button" onClick={()=>c.go('/recipes')}>{w('Рецепттерді тексеру','Проверить рецепты')}<ArrowRight size={16}/></button><button className="text-button" onClick={()=>c.go(paid?'/inventory':'/suppliers')}>{paid?w('Қойманы ашу','Открыть склад'):w('Жеткізуші бағаларын тексеру','Проверить цены поставщиков')}<ArrowRight size={16}/></button></div>
    </>}
  </div>;
 }
 
-function MealCost({row,context:c}:{row:Row;context:Context}){
+function MealCost({row,context:c,paid}:{row:Row;context:Context;paid:boolean}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const statuses:Record<string,string>={complete:w('Құрамы толық бағаланды','Весь состав оценён'),missing_recipe:w('Рецепт жетіспейді','Не хватает рецепта'),ambiguous_recipe:w('Рецепт нұсқасын нақтылаңыз','Уточните версию рецепта'),incomplete_prices:w('Бағалар толық емес','Цены неполные')};
  const negative=known(row.catalog_price_less_ingredients_kzt)&&Number(row.catalog_price_less_ingredients_kzt)<0;
  return <details className={'cost-meal'+(negative?' cost-meal-warning':'')} data-testid={'cost-meal-'+row.meal_id}>
   <summary><span className="cost-meal-name"><strong>{name(row.meal_name||row.meal_id)}</strong><span className={row.status==='complete'?'cost-complete':'cost-unknown'}>{statuses[row.status]||w('Белгісіз','Неизвестно')}</span></span>
-   <span className="cost-meal-number"><span>{w('Прайс бойынша ингредиенттер','Ингредиенты по прайсу')}</span><strong data-testid="ingredient-cost">{money(row.estimated_ingredient_cost_kzt)}</strong><small>{w('Мәзір бағасының','От цены в меню')}: {percent(row.ingredient_cost_share_pct)}</small></span>
+   <span className="cost-meal-number"><span>{paid?w('Қабылдау бағалары бойынша','Ингредиенты по приёмкам'):w('Прайс бойынша ингредиенттер','Ингредиенты по прайсу')}</span><strong data-testid="ingredient-cost">{money(row.estimated_ingredient_cost_kzt)}</strong><small>{w('Мәзір бағасының','От цены в меню')}: {percent(row.ingredient_cost_share_pct)}</small></span>
    <span className="cost-meal-number"><span>{w('Мәзірдегі баға','Цена в меню')}</span><strong>{money(row.catalog_price_kzt)}</strong></span>
    <span className={'cost-meal-number'+(negative?' cost-negative':'')}><span>{w('Ингредиенттен кейінгі қалдық','Остаток после ингредиентов')}</span><strong data-testid="ingredient-remainder">{money(row.catalog_price_less_ingredients_kzt)}</strong><small>{w('Басқа шығындарға дейін','До других расходов')}</small></span><ChevronDown className="cost-chevron" size={17} aria-hidden="true"/>
   </summary>
@@ -83,9 +89,9 @@ function MealCost({row,context:c}:{row:Row;context:Context}){
    {!!row.ingredients?.length&&<ul className="cost-ingredients">{row.ingredients.map((ingredient:Row)=><li key={ingredient.ingredient_id}>
     <div className="cost-ingredient-main"><strong>{name(ingredient.ingredient_name||ingredient.ingredient_id)}</strong><span>{money(ingredient.estimated_cost_kzt)}</span></div>
     <p>{w('Нетто','Нетто')} {fmt(ingredient.net_qty_per_portion,9)} {ingredient.unit} ÷ {w('шығым','выход')} {fmt(ingredient.yield_factor,9)} = <strong>{fmt(ingredient.gross_qty_per_portion,9)} {ingredient.unit}</strong> {w('брутто','брутто')}</p>
-    {ingredient.offer?<><p>{name(ingredient.offer.supplier_name||ingredient.offer.supplier_id)} · <strong>{money(ingredient.offer.unit_cost_kzt,9)} / {ingredient.unit}</strong></p><p className="cost-offer-details">{w('Қаптама','Упаковка')}: {fmt(ingredient.offer.pack_qty,9)} {ingredient.unit} · {money(ingredient.offer.pack_cost_kzt)}. {w('Ең аз / ең көп қаптама','Мин. / макс. упаковок')}: {fmt(ingredient.offer.min_packs)} / {fmt(ingredient.offer.max_packs)}.</p></>:<p className="cost-price-missing">{w('Қолжетімді баға жоқ. Сол күні жеткізілетін, қаптамасы қолжетімді ұсыныс қажет.','Нет подходящей цены. Нужно предложение с доставкой в тот же день и доступными упаковками.')}</p>}
+    {paid?(ingredient.receipt?<p><strong>{money(ingredient.receipt.unit_cost_kzt,9)} / {ingredient.unit}</strong> · {w('Қабылдау','Приёмка')} {date(ingredient.receipt.business_date)} {ingredient.receipt.supplier_name||ingredient.receipt.supplier_id||''} · {ingredient.receipt.source_reference}</p>:<p className="cost-price-missing">{w('Осы күндегі қабылдаулар бойынша бір бағаны анықтауға дерек жеткіліксіз.','Недостаточно данных для единой цены по приёмкам на эту дату.')}</p>):ingredient.offer?<><p>{name(ingredient.offer.supplier_name||ingredient.offer.supplier_id)} · <strong>{money(ingredient.offer.unit_cost_kzt,9)} / {ingredient.unit}</strong></p><p className="cost-offer-details">{w('Қаптама','Упаковка')}: {fmt(ingredient.offer.pack_qty,9)} {ingredient.unit} · {money(ingredient.offer.pack_cost_kzt)}. {w('Ең аз / ең көп қаптама','Мин. / макс. упаковок')}: {fmt(ingredient.offer.min_packs)} / {fmt(ingredient.offer.max_packs)}.</p></>:<p className="cost-price-missing">{w('Қолжетімді баға жоқ. Сол күні жеткізілетін, қаптамасы қолжетімді ұсыныс қажет.','Нет подходящей цены. Нужно предложение с доставкой в тот же день и доступными упаковками.')}</p>}
    </li>)}</ul>}
-   {!!row.ingredients?.length&&<p className="cost-method-note">{w('Сол күні жеткізілетін қолжетімді ұсыныстардың ең төмен бірлік бағасы алынды. Бұл теориялық жұмсалым құны: қаптамаға дөңгелектеу, ең аз тапсырыс, бюджет және қойма сыйымдылығы мұнда есептелмейді.','Выбрана минимальная цена единицы среди доступных предложений с доставкой в тот же день. Это стоимость теоретического расхода: округление до упаковок, минимальный заказ, бюджет и вместимость склада здесь не рассчитываются.')}</p>}
+   {!!row.ingredients?.length&&<p className="cost-method-note">{paid?w('Құнға рецепт бойынша бір порцияға кететін шикізат кіреді.','Сумма учитывает расход сырья по рецепту на одну порцию.'):w('Сол күні жеткізілетін қолжетімді ұсыныстардың ең төмен бірлік бағасы алынды. Бұл теориялық жұмсалым құны: қаптамаға дөңгелектеу, ең аз тапсырыс, бюджет және қойма сыйымдылығы мұнда есептелмейді.','Выбрана минимальная цена единицы среди доступных предложений с доставкой в тот же день. Это стоимость теоретического расхода: округление до упаковок, минимальный заказ, бюджет и вместимость склада здесь не рассчитываются.')}</p>}
    {known(row.estimated_ingredient_cost_kzt)&&<ScenarioCalculator row={row} context={c}/>}
   </div>
  </details>;

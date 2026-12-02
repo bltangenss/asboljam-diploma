@@ -85,6 +85,39 @@ test('date selection is explicit and remains a current quotation estimate',async
  await expect(root(page)).toContainText('Цены всегда берутся из текущего прайса');expect(state.mutations).toEqual([]);
 });
 
+test('receipt mode shows dated paid prices and leaves ingredients with no receipt unknown',async({page})=>{
+ await install(page);
+ await page.route('**/api/v1/cost-insights?**',async route=>{
+  const url=new URL(route.request().url());
+  const branch=url.searchParams.get('branch_id')!,day=url.searchParams.get('recipe_date')!;
+  const report=makeReport(branch,day);
+  if(url.searchParams.get('price_basis')==='last_receipt'){
+   report.price_basis='last_receipt';
+   const dish=report.meals[0];
+   dish.estimated_ingredient_cost_kzt=null;
+   dish.ingredient_cost_share_pct=null;
+   dish.catalog_price_less_ingredients_kzt=null;
+   dish.status='incomplete_prices';
+   dish.known_ingredient_subtotal_kzt='86';
+   dish.missing_ingredient_ids=['L1'];
+   Object.assign(dish.ingredients[0],{offer:null,estimated_cost_kzt:'86',receipt:{business_date:'2025-12-28',unit_cost_kzt:'430',supplier_name:'Оптовый рынок'}});
+   Object.assign(dish.ingredients[1],{offer:null,estimated_cost_kzt:null,receipt:null});
+  }
+  await route.fulfill({json:report});
+ });
+ await page.goto('/cost-insights');
+ await expect(meal(page,'a').getByTestId('ingredient-cost')).toHaveText('130 ₸');
+ await page.getByLabel('Источник цен').selectOption('last_receipt');
+ await expect(meal(page,'a').getByTestId('ingredient-cost')).toHaveText('—');
+ await meal(page,'a').locator(':scope > summary').click();
+ await expect(meal(page,'a')).toContainText('Оптовый рынок');
+ await expect(meal(page,'a')).toContainText('430 ₸ / kg');
+ await expect(meal(page,'a')).toContainText('86 ₸');
+ await expect(meal(page,'a')).toContainText('Недостаточно данных для единой цены по приёмкам');
+ await page.getByLabel('Источник цен').selectOption('current_supplier_offers');
+ await expect(meal(page,'a').getByTestId('ingredient-cost')).toHaveText('130 ₸');
+});
+
 test('REAL date defaults to business day without computer-clock substitution',async({page})=>{
  const state=await install(page,{real:true});await page.goto('/cost-insights');
  await expect(root(page).getByLabel('Дата действия рецепта',{exact:true})).toHaveValue('2026-11-10');

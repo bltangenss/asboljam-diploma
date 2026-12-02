@@ -1,0 +1,155 @@
+"""Invoice price observations joined to immutable receipts and their dated reversals."""
+from collections import defaultdict, deque
+from decimal import Decimal, ROUND_HALF_UP
+import re
+import unicodedata
+
+from sqlalchemy import select
+from sqlalchemy.orm import aliased
+
+from .data_policy import policy_context
+from .db import StockMovement, StockReceiptPrice
+from .stock import decimal_text, identifier, reject
+from .stock_service import _actor, _business_date, _ledger, public_context
+
+
+def _supplier(value):
+    if (not isinstance(value, str) or not 1 <= len(value) <= 128 or not value.strip()
+            or any(unicodedata.category(c).startswith('C') for c in value)):
+        reject('STOCK_SUPPLIER_INVALID', 'Enter a supplier name of 1–128 printable characters.')
+    return value.strip()
+
+
+def bind_receipt_prices(kind, supplier_name, input_lines, entries):
+    """Enrich the signed preview, keeping old unpriced inputs byte-compatible."""
+    if supplier_name is not None and kind != 'receipt':
+        reject('STOCK_PRICE_RECEIPT_ONLY', 'A supplier belongs to a receipt.')
+    fields = {} if supplier_name is None else {'supplier_name': _supplier(supplier_name)}
+    for line, entry in zip(input_lines or (), entries):
+        cost = line.get('unit_cost_kzt')
+        if cost is None:
+            continue
+        if kind != 'receipt':
+            reject('STOCK_PRICE_RECEIPT_ONLY', 'A paid unit price belongs to a receipt.')
+        if not isinstance(cost, str) or not re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,2})?', cost):
+            reject('STOCK_UNIT_COST_INVALID', 'Enter a nonnegative KZT unit price with up to two decimals.')
+        entry['unit_cost_kzt'] = format(Decimal(cost), '.2f')
+    return fields
+
+
+def _price_map(evidence):
+    return {(item['ingredient_id'], item['lot_id']): item['unit_cost_kzt']
+            for item in evidence.priced_lines} if evidence is not None else {}
+
+
+def enrich_movement_views(db, movements):
+    receipts = {row['id']: row for row in movements if row['kind'] == 'receipt'}
+    if not receipts:
+        return
+    for evidence in db.scalars(select(StockReceiptPrice).where(StockReceiptPrice.movement_id.in_(receipts))):
+        receipt = receipts[evidence.movement_id]
+        if evidence.supplier_name is not None:
+            receipt['supplier_name'] = evidence.supplier_name
+        prices = _price_map(evidence)
+        for entry in receipt['entries']:
+            key = entry['ingredient_id'], entry['lot_id']
+            if key in prices:
+                entry['unit_cost_kzt'] = prices[key]
+
+
+def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=False, supplier_name=None):
+    ledger = _ledger(db, organization_id, branch_id, required=False)
+    if ledger is None:
+        return
+    if ledger.data_context != context:
+        reject('STOCK_CONTEXT_CHANGED', 'Receipt prices belong to a different source policy.', 409)
+    reversal = aliased(StockMovement)
+    reversed_by_date = select(reversal.id).where(
+        reversal.reverses_id == StockMovement.id, reversal.kind == 'reversal',
+        reversal.ledger_id == ledger.id, reversal.organization_id == organization_id,
+        reversal.branch_id == branch_id, reversal.business_date <= as_of).exists()
+    statement = (select(StockMovement, StockReceiptPrice)
+        .join(StockReceiptPrice, StockReceiptPrice.movement_id == StockMovement.id, isouter=not priced_only)
+        .where(StockMovement.ledger_id == ledger.id, StockMovement.organization_id == organization_id,
+               StockMovement.branch_id == branch_id, StockMovement.kind == 'receipt',
+               StockMovement.business_date <= as_of, ~reversed_by_date)
+        .order_by(StockMovement.sequence))
+    if supplier_name is not None:
+        statement = statement.where(StockReceiptPrice.supplier_name == supplier_name)
+    for movement, evidence in db.execute(statement.execution_options(yield_per=128)):
+        costs = _price_map(evidence)
+        yield [dict(ingredient_id=e['ingredient_id'], lot_id=e['lot_id'], unit=e['unit'],
+                    quantity=e['quantity_delta'], unit_cost_kzt=costs.get((e['ingredient_id'], e['lot_id'])),
+                    movement_id=movement.id, business_date=movement.business_date,
+                    source_reference=movement.source_reference, sequence=movement.sequence,
+                    supplier_name=evidence.supplier_name if evidence else None)
+               for e in movement.entries]
+
+
+def _known_by_ingredient(lines):
+    known = defaultdict(list)
+    for item in lines:
+        if item['unit_cost_kzt'] is not None:
+            known[item['ingredient_id']].append(item)
+    for ingredient_id, items in known.items():
+        # One invoice can buy several lots at different prices; its line order has no temporal meaning.
+        consistent = len({(row['unit'], row['unit_cost_kzt']) for row in items}) == 1
+        yield ingredient_id, min(items, key=lambda r: r['lot_id']) if consistent else None
+
+
+def latest_receipt_prices(db, organization_id, branch_id, as_of):
+    """Read the latest known, unambiguous unit price per ingredient through a business date."""
+    context = policy_context(db, organization_id)
+    _business_date(context, as_of)
+    latest = {}
+    for lines in _documents(db, organization_id, branch_id, as_of, context, priced_only=True):
+        for ingredient_id, known in _known_by_ingredient(lines):
+            if known is None:
+                latest.pop(ingredient_id, None)
+            else:
+                latest[ingredient_id] = known
+    return latest
+
+
+def _comparison(current, previous):
+    if previous is None or current is None:
+        return None
+    old = Decimal(previous)
+    if not old:
+        return None
+    change = (Decimal(current) - old) * 100 / old
+    return decimal_text(change.quantize(Decimal('.01'), rounding=ROUND_HALF_UP))
+
+
+def price_history(db, user, branch_id, as_of, ingredient_id=None, supplier_name=None, limit=25, cursor=0):
+    actor, context = _actor(db, user, branch_id)
+    _business_date(context, as_of)
+    if ingredient_id is not None:
+        identifier(ingredient_id)
+    if supplier_name is not None:
+        supplier_name = _supplier(supplier_name)
+    if type(limit) is not int or not 1 <= limit <= 100 or type(cursor) is not int or cursor < 0:
+        reject('STOCK_PAGE_INVALID', 'Use a page size of 1–100 and a nonnegative cursor.')
+    # Keep only rows needed for the page. Older receipts still establish prior prices.
+    page = deque()
+    total = 0
+    previous = {}
+    for document in _documents(db, actor.organization_id, branch_id, as_of, context, supplier_name=supplier_name):
+        lines = [r for r in document if ingredient_id is None or r['ingredient_id'] == ingredient_id]
+        for row in sorted(lines, key=lambda r: (r['ingredient_id'], r['lot_id']), reverse=True):
+            key = row['ingredient_id'], row['unit'], row['supplier_name']
+            prior = previous.get(key) if row['supplier_name'] is not None else None
+            row.update(previous_unit_cost_kzt=prior, change_pct=_comparison(row['unit_cost_kzt'], prior))
+            page.appendleft(row)
+            if len(page) > cursor + limit:
+                page.pop()
+            total += 1
+        if lines and lines[0]['supplier_name'] is not None:
+            for ingredient, item in _known_by_ingredient(lines):
+                unit = next(r['unit'] for r in lines if r['ingredient_id'] == ingredient)
+                key = ingredient, unit, lines[0]['supplier_name']
+                previous[key] = item['unit_cost_kzt'] if item else None
+    return dict(branch_id=branch_id, as_of=as_of, currency=context['currency'],
+                data_origin=context['data_origin'], usage_mode=context['usage_mode'],
+                public_context=public_context(context), total=total, items=list(page)[cursor:],
+                next_cursor=str(cursor + limit) if cursor + limit < total else None)

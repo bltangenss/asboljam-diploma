@@ -11,6 +11,7 @@
 .stock-task-description>strong{font-size:19px;letter-spacing:-.02em}
 .stock-task-description>p{font-size:13px;line-height:1.7;color:var(--muted);max-width:850px;margin:9px 0 0}
 .stock-counted-task:empty{display:none}
+.stock-price-lot{display:block;color:var(--muted);margin-top:3px}
 .stock-counted-task .table-scroll table{min-width:780px}
 .stock-counted-task table th,.stock-counted-task table td{overflow-wrap:normal;word-break:normal;min-width:80px}
 .stock-planning-context{padding:24px;background:var(--selected);border:1px solid var(--accent);border-radius:10px;margin:20px 0}

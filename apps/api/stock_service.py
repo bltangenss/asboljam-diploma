@@ -20,7 +20,7 @@ from sqlalchemy import func, or_, select, update
 
 from .accounts import lock_user
 from .data_policy import (DEMO_TARGET, business_clock, ensure_rows, policy_context)
-from .db import Audit, StockCommandReceipt, StockCountAnchor, StockLedger, StockMovement, User
+from .db import Audit, StockCommandReceipt, StockCountAnchor, StockLedger, StockMovement, StockReceiptPrice, User
 from .importing import rows_for
 from .lineage import capture_lineage, input_freshness
 from .stock import (StockError, apply_document, check_recipe_allocation, day,
@@ -418,7 +418,7 @@ def recipe_requirements_view(db, user, *, branch_id, business_date, portions):
 
 
 def preview_movement(db, user, *, branch_id, expected_version, kind, business_date,
-                     source_reference, reason, lines=None, reverses_id=None, recipe_usage=None):
+                     source_reference, reason, lines=None, reverses_id=None, recipe_usage=None, supplier_name=None):
     """Return signed entries and before/after balances, without persisting them."""
     actor, context = _actor(db, user, branch_id, write=True, kind=kind)
     reason = _reason(reason); source_reference = _reference(source_reference)
@@ -463,6 +463,8 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
         reject('STOCK_RECIPE_INPUT', 'Recipe portions belong only to recipe usage.')
     after, entries = apply_document(latest, effective_lines, kind=kind, business_date=business_date,
                                     ingredients=ingredients, reversal=kind == 'reversal')
+    from .purchase_prices import bind_receipt_prices
+    supplier_fields = bind_receipt_prices(kind, supplier_name, lines, entries)
     if kind == 'recipe_usage':
         check_recipe_allocation(entries, recipe['requirements'])
     evidence = dict(operation='movement', organization_id=actor.organization_id, actor_id=actor.id,
@@ -470,22 +472,29 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
         business_date=business_date, source_reference=source_reference, reason=reason,
         reverses_id=reverses_id, entries=entries, recipe_evidence=recipe_evidence,
         baseline_lineage=ledger.baseline_lineage, count_anchor=_anchor_summary(active_anchor), data_context=context,
-        balances_before=_rows(latest), balances_after=_rows(after))
+        balances_before=_rows(latest), balances_after=_rows(after), **supplier_fields)
     return {name: deepcopy(evidence[name]) for name in ('operation', 'ledger_id', 'branch_id', 'version', 'sequence',
             'kind', 'business_date', 'source_reference', 'reason', 'reverses_id', 'entries',
             'recipe_evidence', 'balances_before', 'balances_after')} | {
-                'preview_fingerprint': fingerprint(evidence), 'public_context': public_context(context)}
+                'preview_fingerprint': fingerprint(evidence), 'public_context': public_context(context),
+                **supplier_fields}
 
 
 def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
                   source_reference, reason, expected_fingerprint, idempotency_key,
-                  lines=None, reverses_id=None, recipe_usage=None):
+                  lines=None, reverses_id=None, recipe_usage=None, supplier_name=None):
     actor, context = _actor(db, user, branch_id, write=True, kind=kind)
     key = _key(idempotency_key); expected = _expected_fingerprint(expected_fingerprint)
     reason = _reason(reason); source_reference = _reference(source_reference)
+    # Omitted optional money fields must replay commands written before migration 0014.
+    if isinstance(lines, list):
+        lines = [{k: v for k, v in line.items() if k != 'unit_cost_kzt' or v is not None}
+                 for line in lines]
     options = dict(branch_id=branch_id, expected_version=expected_version, kind=kind,
         business_date=business_date, source_reference=source_reference, reason=reason,
         lines=lines, reverses_id=reverses_id, recipe_usage=recipe_usage)
+    if supplier_name is not None:
+        options['supplier_name'] = supplier_name
     payload_hash = fingerprint(dict(operation='movement', **options, expected_fingerprint=expected))
     prior = _receipt(db, actor, key, payload_hash, branch_id)
     if prior is not None:
@@ -501,12 +510,20 @@ def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
         reject('STOCK_VERSION_CONFLICT', 'Another movement was posted; review a new preview.', 409)
     movement = StockMovement(id=uuid.uuid4().hex, ledger_id=ledger.id, organization_id=actor.organization_id,
         branch_id=branch_id, sequence=preview['sequence'], kind=kind, business_date=business_date,
-        reason=reason, source_reference=source_reference, entries=deepcopy(preview['entries']),
+        reason=reason, source_reference=source_reference,
+        entries=[{k: v for k, v in entry.items() if k != 'unit_cost_kzt'} for entry in preview['entries']],
         recipe_evidence=deepcopy(preview['recipe_evidence']), reverses_id=reverses_id, actor_id=actor.id)
     db.add(movement); db.flush()
+    priced_lines = [{k: entry[k] for k in ('ingredient_id', 'lot_id', 'unit_cost_kzt')}
+                    for entry in preview['entries'] if 'unit_cost_kzt' in entry]
+    if priced_lines or 'supplier_name' in preview:
+        db.add(StockReceiptPrice(movement_id=movement.id, supplier_name=preview.get('supplier_name'),
+                                 priced_lines=priced_lines))
     response = dict(ledger_id=ledger.id, movement_id=movement.id, branch_id=branch_id,
         version=expected_version + 1, sequence=movement.sequence, status='posted',
-        entries=deepcopy(movement.entries), public_context=public_context(context))
+        entries=deepcopy(preview['entries']), public_context=public_context(context))
+    if 'supplier_name' in preview:
+        response['supplier_name'] = preview['supplier_name']
     return _save(db, actor, ledger, key, payload_hash, response, action='stock.movement_posted',
         entity_id=movement.id, details=dict(ledger_id=ledger.id, sequence=movement.sequence, kind=kind,
             business_date=business_date, reason=reason, source_reference=source_reference,
@@ -554,6 +571,8 @@ def list_movements(db, user, *, branch_id, limit=50, cursor=0):
             reject('STOCK_HISTORY_INVALID', 'Stored journal scope or version is inconsistent.', 409)
         history = [_movement_view(row) for row in db.scalars(select(StockMovement).where(*scope)
             .order_by(StockMovement.sequence.desc()).offset(cursor).limit(limit))]
+        from .purchase_prices import enrich_movement_views
+        enrich_movement_views(db, history)
         reversal_links = dict(db.execute(select(StockMovement.reverses_id, StockMovement.id).where(
             *scope, StockMovement.reverses_id.in_([row['id'] for row in history]))).all()) if history else {}
         for row in history:

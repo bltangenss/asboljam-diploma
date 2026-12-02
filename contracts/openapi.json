@@ -513,6 +513,112 @@
         }
       }
     },
+    "/api/v1/stock/purchase-prices": {
+      "get": {
+        "summary": "Price History",
+        "operationId": "price_history_api_v1_stock_purchase_prices_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "ingredient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ingredient Id"
+            }
+          },
+          {
+            "name": "supplier_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/recipe-requirements": {
       "post": {
         "summary": "Requirements",
@@ -1513,6 +1619,20 @@
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "title": "Recipe Date"
+            }
+          },
+          {
+            "name": "price_basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current_supplier_offers",
+                "last_receipt"
+              ],
+              "type": "string",
+              "default": "current_supplier_offers",
+              "title": "Price Basis"
             }
           }
         ],
@@ -6729,6 +6849,18 @@
             "maxLength": 128,
             "minLength": 1,
             "title": "Quantity"
+          },
+          "unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,12}(?:\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Kzt"
           }
         },
         "additionalProperties": false,
@@ -6775,6 +6907,19 @@
             "maxLength": 128,
             "minLength": 1,
             "title": "Source Reference"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
           },
           "reason": {
             "type": "string",
@@ -6872,6 +7017,19 @@
             "maxLength": 128,
             "minLength": 1,
             "title": "Source Reference"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
           },
           "reason": {
             "type": "string",

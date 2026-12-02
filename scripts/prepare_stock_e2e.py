@@ -24,9 +24,15 @@ from apps.api.tenants import bootstrap_tenant, configure_real_source
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--database', required=True, help='New SQLite path strictly under .cache')
+    parser.add_argument('--credentials-file', type=Path, help='New fixture login JSON under .cache (isolated parallel runs)')
     parser.add_argument('--real-test', action='store_true', help='Generated REAL contract with visible TEST purpose; no enterprise records')
     args = parser.parse_args()
     path = Path(args.database).resolve()
+    output = ROOT / '.cache' / 'stock-e2e-login.json'
+    if args.credentials_file:
+        output = args.credentials_file.resolve()
+        if not output.is_relative_to((ROOT/'.cache').resolve()) or output.suffix != '.json' or output.exists():
+            raise SystemExit('Require a new fixture credentials JSON under this workspace .cache.')
     if not path.is_relative_to((ROOT / '.cache').resolve()) or path.suffix != '.sqlite' or path.exists():
         raise SystemExit('Require a new .sqlite file under this workspace .cache; existing stores are never changed.')
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -73,12 +79,13 @@ def main():
             insert_rows(db, organization_id, kind, rows); db.flush()
         db.get(User, created['admin_user_id']).branch_ids = [branch]
     engine.dispose()
-    output = ROOT / '.cache' / 'stock-e2e-login.json'
-    output.write_text(json.dumps(dict(database=str(path), email=email, password=password, organization_id=organization_id,
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open('x' if args.credentials_file else 'w', encoding='utf-8') as handle:
+        json.dump(dict(database=str(path), email=email, password=password, organization_id=organization_id,
         branch_id=branch, meal_id=meal, ingredient_id=ingredient, lot_id=lot, data_origin=data_origin,
         usage_mode='TEST' if args.real_test else 'DEMO', source=source, baseline_date=baseline.isoformat(),
-        next_count_date=next_count.isoformat(), forecast_origin=cutoff.isoformat(), expiry_date=expiry.isoformat()), ensure_ascii=False), encoding='utf-8')
-    print('New isolated ' + ('REAL/TEST artificial contract' if args.real_test else 'SYNTHETIC') + ' stock fixture prepared; credentials remain in ignored .cache/stock-e2e-login.json.')
+        next_count_date=next_count.isoformat(), forecast_origin=cutoff.isoformat(), expiry_date=expiry.isoformat()), handle, ensure_ascii=False)
+    print('New isolated ' + ('REAL/TEST artificial contract' if args.real_test else 'SYNTHETIC') + ' stock fixture prepared. Credentials: ' + str(output.relative_to(ROOT)))
 
 
 if __name__ == '__main__':

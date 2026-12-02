@@ -29,7 +29,7 @@ class WorkdayMigrationTests(unittest.TestCase):
     def snapshot(self):
         with self.engine.connect() as db:
             return {name: [dict(row) for row in db.execute(select(table).order_by(*table.primary_key.columns)).mappings()]
-                    for name, table in Base.metadata.tables.items() if name not in migrations.WORKDAY_TABLE_NAMES + migrations.FINALIZATION_TABLE_NAMES}
+                    for name, table in Base.metadata.tables.items() if name not in migrations.WORKDAY_TABLE_NAMES + migrations.FINALIZATION_TABLE_NAMES + migrations.RECEIPT_PRICE_TABLE_NAMES}
 
     def test_upgrade_preserves_prior_rows_and_adds_only_empty_tables(self):
         self.prepare(); before = self.snapshot()
@@ -38,7 +38,7 @@ class WorkdayMigrationTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.versions(), migrations.VERSIONS)
         with self.engine.connect() as db:
-            for name in migrations.WORKDAY_TABLE_NAMES + migrations.FINALIZATION_TABLE_NAMES:
+            for name in migrations.WORKDAY_TABLE_NAMES + migrations.FINALIZATION_TABLE_NAMES + migrations.RECEIPT_PRICE_TABLE_NAMES:
                 self.assertEqual(list(db.execute(select(Base.metadata.tables[name]))), [], name)
         self.assertEqual(migrate(self.engine), ())
         self.assertEqual(self.snapshot(), before)

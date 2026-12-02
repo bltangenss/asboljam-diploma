@@ -49,6 +49,7 @@ class StockLine(StockInput):
     unit: Literal['kg', 'L']
     expiry_date: BusinessDate
     quantity: str = Field(min_length=1, max_length=128)
+    unit_cost_kzt: str | None = Field(default=None, pattern=r'^[0-9]{1,12}(?:\.[0-9]{1,2})?$')
 
 
 class RecipeUsage(StockInput):
@@ -61,6 +62,7 @@ class StockMovementInput(StockInput):
     kind: Literal['receipt', 'waste', 'adjustment', 'reversal', 'recipe_usage']
     business_date: BusinessDate
     source_reference: str = Field(min_length=1, max_length=128)
+    supplier_name: str | None = Field(default=None, min_length=1, max_length=128)
     reason: str = Field(min_length=3, max_length=1000)
     lines: list[StockLine] | None = Field(default=None, min_length=1, max_length=500)
     reverses_id: SourceId | None = None
@@ -98,6 +100,7 @@ class RecipeActivationCommit(RecipeActivationInput):
 def register_stock_routes(app, *, current, get_db, roles, branch_access):
     from . import stock_service as service
     from . import stock_recipes as recipes
+    from . import purchase_prices
 
     def access(request, db, user, branch_id, *, write=False, elevated=False):
         if request.state.auth.kind != 'web':
@@ -186,6 +189,16 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
         access(request, db, user, branch_id)
         result = service.reconcile(db, user, branch_id=branch_id, count_date=count_date)
         return {key: value for key, value in result.items() if key != 'stock_evidence'}
+
+    @app.get('/api/v1/stock/purchase-prices')
+    def price_history(request: Request, branch_id: SourceId, as_of: BusinessDate,
+                      ingredient_id: SourceId | None = None,
+                      supplier_name: str | None = Query(default=None, min_length=1, max_length=128),
+                      limit: int = Query(25, ge=1, le=100), cursor: int = Query(0, ge=0),
+                      user=Depends(current), db=Depends(get_db)):
+        access(request, db, user, branch_id)
+        return purchase_prices.price_history(db, user, branch_id, as_of, ingredient_id,
+                                             supplier_name, limit, cursor)
 
     @app.post('/api/v1/stock/recipe-requirements')
     def requirements(data: RecipeRequirementsInput, request: Request, user=Depends(current), db=Depends(get_db)):
