@@ -24,6 +24,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 from sklearn.ensemble import HistGradientBoostingRegressor
 from threadpoolctl import threadpool_limits
+from .budget_recovery import budget_recovery
 
 from .factors import IMPORTED, MIN_COVERAGE, ORDER as FACTOR_ORDER, SALES_FACTOR_FEATURES, check_value
 from .forecast_reliability import HoldoutPredictions
@@ -1045,9 +1046,17 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
         warnings.append("Summed marginal p90 is a stress heuristic, not a joint 90% service guarantee.")
     if expired_lots:
         warnings.append(f"{len(expired_lots)} expired inventory lots were excluded.")
+    budget_options = {}
+    if shortage_count:
+        recovery = budget_recovery(eligible, requirements, budget_amount, QUANTITY_TOLERANCE, _validate_solution)
+        for alternative in recovery['orders']:
+            supplier = alternative['supplier_id']
+            alternative['supplier_name'] = supplier_map[supplier].get('supplier_name') or supplier
+        budget_options['budget_recovery'] = recovery
     return {
         **_context_result(execution_context),
         "branch_id": branch_id, "target_date": target_date, "strategy": strategy,
+        **budget_options,
         "requirements": rendered, "lines": lines, "total_cost": _string(total_cost),
         "budget": _string(budget_amount), "remaining_budget": _string(budget_amount - total_cost),
         "shortage_count": shortage_count, "solver_status": status, "constraints_valid": valid,

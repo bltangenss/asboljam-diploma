@@ -35,3 +35,21 @@
   color: var(--danger);
   margin: 4px 0;
 }
+.shortage-decision .budget-recovery {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid #dfbd7c;
+}
+.budget-recovery h3 { margin: 0; font-size: 18px; }
+.budget-recovery p { line-height: 1.55; }
+.budget-recovery details { margin: 12px 0; }
+.budget-recovery summary { cursor: pointer; font-weight: 600; }
+.budget-recovery table { width: 100%; }
+.budget-recovery th, .budget-recovery td { padding: 8px; text-align: start; }
+.budget-recovery th:nth-child(n+3), .budget-recovery td:nth-child(n+3) {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.shortage-decision .budget-recovery ul { grid-template-columns: 1fr; }
+.shortage-decision .budget-recovery li { display: block; }
