@@ -37,6 +37,10 @@ def _rate(totals):
     return round(100 * totals['waste_portions'] / totals['sold_portions'], 2) if totals and totals['sold_portions'] else None
 
 
+def _sorted_reasons(counts):
+    return sorted(counts.values(), key=lambda row: (-row['portions'], row['code']))
+
+
 def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, on_measured_waste=None):
     """Aggregate only validated, balanced measurements with matching recorded sales.
 
@@ -96,6 +100,8 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, o
                     # retain the existing sales comparison below.
                     finalization_problem = 'KITCHEN_FINALIZATION_INVALID'
         recorded = _sales_on(db, organization_id, branch_id, day)
+        day_reasons = {}
+        has_breakdown = False
         for line in closure.lines:
             if line.get('state') != 'sold':
                 continue
@@ -137,14 +143,30 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, o
             coverage['measured_meal_days'] += 1
             day_result['measured_meals'] += 1
             meal['measured_days'] += 1
+            allocations = kitchen.get('waste_breakdown')
+            if allocations is not None:
+                has_breakdown = True
             if measured['waste_portions']:
-                reason = kitchen['waste_reason']
+                if allocations is not None:
+                    parts = [{'reason': row['reason'], 'portions': row['portions']} for row in allocations]
+                else:
+                    parts = [{'reason': kitchen['waste_reason'], 'portions': measured['waste_portions']}]
                 if on_measured_waste is not None:
                     on_measured_waste(dict(business_date=day, meal_id=meal_id, meal_name=names.get(meal_id),
-                                           waste_portions=measured['waste_portions'], waste_reason=reason,
-                                           closure_version=closure.version))
-                entry = reasons.setdefault(reason, {'code': reason, 'portions': 0, 'meal_days': 0})
-                entry['portions'] += measured['waste_portions'];entry['meal_days'] += 1
+                                           waste_portions=measured['waste_portions'], closure_version=closure.version,
+                                           waste_reason=parts[0]['reason'] if len(parts) == 1 else 'multiple',
+                                           **({'waste_breakdown': parts} if allocations is not None else {})))
+                for part in parts:
+                    code = part['reason']
+                    entry = day_reasons.setdefault(code, {'code': code, 'portions': 0, 'meal_days': 0})
+                    entry['portions'] += part['portions']
+                    entry['meal_days'] += 1
+        for code, row in day_reasons.items():
+            entry = reasons.setdefault(code, {'code': code, 'portions': 0, 'meal_days': 0})
+            entry['portions'] += row['portions']
+            entry['meal_days'] += row['meal_days']
+        if has_breakdown:
+            day_result['reasons'] = _sorted_reasons(day_reasons)
     for meal in meals.values():
         if not meal['measured_days']:
             meal['totals'] = None
@@ -158,7 +180,7 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, o
     return {'branch_id': branch_id, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat(),
         'data_origin': context['data_origin'], 'usage_mode': context['usage_mode'], 'coverage': coverage,
         'totals': totals, 'waste_per_100_sold': _rate(totals),
-        'reasons': sorted(reasons.values(), key=lambda row: (-row['portions'], row['code'])),
+        'reasons': _sorted_reasons(reasons),
         'meals': sorted(meals.values(), key=lambda row: (-(row['totals'] or {}).get('waste_portions', -1), row['meal_id'])),
         'days': days, 'issues': issues[:100], 'issue_count': len(issues),
         'quantity_unit': 'cooked_portion', 'stock_posted': False,

@@ -339,7 +339,7 @@ def screen_map() -> dict:
         ("day_close", "/day-close", "DayClose.tsx", "Күнді жабу", operations,
          ["GET /day-close", "PUT /day-close", "POST /day-close/close", "POST /day-close/reopen"],
          ["business_date", "meal_search_by_name_or_id", "incomplete_meal_filter", "next_incomplete_meal",
-          "sales_and_availability", "kitchen_counts", "save_draft", "review_full_menu_before_close"],
+          "sales_and_availability", "kitchen_counts", "measured_waste_reason_breakdown", "save_draft", "review_full_menu_before_close"],
          common + ["incomplete_draft", "complete_menu", "closed", "analyst_read_only", "uncertain_save_retry_same_key"]),
         ("data", "/data", "DataWorkspace.tsx", "Деректер және талдау", operations + ["warehouse"],
          [], ["add_sales", "add_counted_stock", "explicit_correction", "sales_review", "analysis", "reference_import_help"], common),

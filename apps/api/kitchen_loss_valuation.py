@@ -7,12 +7,12 @@ from itertools import groupby
 from typing import Literal
 
 from fastapi import Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .cost_insights import _rounded
 from .data_policy import DataPolicyError, ensure_rows, policy_context
-from .day_close import DayCloseError
+from .day_close import DayCloseError, PositivePortions, WasteReason
 from .db import RecipeActivation
 from .kitchen_losses import kitchen_loss_report
 from .purchase_prices import receipt_price_state
@@ -31,12 +31,18 @@ class WasteIngredientCost(BaseModel):
     price_status: Literal['known', 'missing_price', 'ambiguous_price', 'unit_mismatch']
 
 
+class WasteReasonPortions(BaseModel):
+    reason: WasteReason
+    portions: PositivePortions
+
+
 class WasteValue(BaseModel):
     business_date: str
     meal_id: str
     meal_name: str | None
     waste_portions: int
-    waste_reason: str
+    waste_reason: str = Field(description="Single recorded reason, or 'multiple' when waste is allocated across reasons.")
+    waste_breakdown: list[WasteReasonPortions] | None = Field(default=None, exclude_if=lambda value: value is None)
     closure_version: int
     status: Literal['complete', 'partial', 'unpriced', 'missing_recipe', 'invalid_recipe']
     recipe_version: str | None

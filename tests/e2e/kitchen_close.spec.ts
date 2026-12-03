@@ -195,3 +195,32 @@ test('a manager can see known ingredients for a partially priced write-off witho
  await expect(panel).toContainText('632.50 ₸/kg');
  expect(requests).toBe(1);
 });
+test('split waste reasons preserve the single reason on entry, reject incomplete totals and require confirmation to erase',async({page})=>{
+ const state=await install(page);await sales(page);await kitchen(page);
+ await page.getByRole('button',{name:'Разделить списание по причинам'}).click();
+ const group=page.getByRole('group',{name:'Распределение списанных порций'});
+ await expect(group.getByRole('combobox',{name:'Причина 1',exact:true})).toHaveValue('overproduction');
+ await expect(group.getByLabel('Порций по причине 1',{exact:true})).toHaveValue('2');
+ await group.getByLabel('Порций по причине 1',{exact:true}).fill('1');
+ await group.getByRole('combobox',{name:'Причина 2',exact:true}).selectOption('other');
+ await expect(group.getByRole('combobox',{name:'Причина 2',exact:true}).locator('option[value="overproduction"]')).toHaveJSProperty('disabled',true);
+ await expect(group.getByRole('status')).toContainText('Осталось распределить 1');
+ await group.getByLabel('Порций по причине 2',{exact:true}).fill('1');
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
+ await expect(page.locator('.day-close-review').getByRole('button',{name:'Закрыть день',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Назад',exact:true}).click();
+ await group.getByLabel('Пояснение к причине 2').fill('Ошиблись при выдаче');
+ await group.getByRole('button',{name:'Вернуться к одной причине'}).click();
+ await expect(group.getByRole('alert')).toBeVisible();
+ await group.getByRole('button',{name:'Оставить распределение'}).click();
+ await expect(group.getByLabel('Пояснение к причине 2')).toHaveValue('Ошиблись при выдаче');
+ await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+ await expect.poll(()=>state.writes).toBe(1);
+ expect(state.lines[0].kitchen).toMatchObject({waste_reason:null,waste_note:null,waste_portions:2,
+  waste_breakdown:[{reason:'overproduction',portions:1,note:null},{reason:'other',portions:1,note:'Ошиблись при выдаче'}]});
+ await group.getByRole('button',{name:'Вернуться к одной причине'}).click();
+ await group.getByRole('button',{name:'Убрать распределение'}).click();
+ await expect(group).toHaveCount(0);
+ await expect(page.getByLabel('Списано',{exact:true})).toHaveValue('2');
+ await expect(page.getByRole('combobox',{name:'Причина списания',exact:true})).toHaveValue('');
+});

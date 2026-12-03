@@ -87,6 +87,7 @@ function KitchenLossSheet({snapshot}:{snapshot:Snapshot}){
    {!totals&&<p>{w('Бұл кезеңде есепке кіретін толық өлшем жоқ. Шығын мөлшері белгісіз.','В этом периоде нет полных измерений, включённых в отчёт. Размер потерь неизвестен.')}</p>}
   </section>
   <section className="kitchen-loss-print-reasons"><h2>{w('Есептен шығару себептері','Причины списаний')}</h2>
+   {report.days?.some((day:Row)=>Array.isArray(day.reasons)&&day.reasons.length>1)&&<p>{w('Бір тағам бір күнде бірнеше себеппен есептен шығарылуы мүмкін. Әр порция тек бір себепке кіреді.','Одно блюдо за день может встречаться в нескольких причинах. Каждая списанная порция учтена один раз.')}</p>}
    {report.reasons.length?<table className="kitchen-loss-print-reason-table"><thead><tr><th scope="col">{w('Себебі','Причина')}</th><th scope="col">{w('Порция','Порций')}</th><th scope="col">{w('Тағам-күн','Сочетаний «блюдо × день»')}</th></tr></thead><tbody>{report.reasons.map((row:Row)=><tr key={row.code}><th scope="row">{wasteReasons[row.code]?.[kk?0:1]||w('Белгісіз себеп','Неизвестная причина')}</th><td>{number(row.portions)}</td><td>{number(row.meal_days)}</td></tr>)}</tbody></table>:<p>{totals?w('Өлшенген жолдарда есептен шығару жоқ.','В измеренных строках списаний нет.'):w('Себептер бойынша өлшенген дерек жоқ.','Измеренных данных по причинам нет.')}</p>}
   </section>
   <section className="kitchen-loss-print-meals"><h2>{w('Барлық тағамдар, порция','Все блюда, порции')}</h2>

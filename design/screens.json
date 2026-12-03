@@ -232,6 +232,7 @@
         "next_incomplete_meal",
         "sales_and_availability",
         "kitchen_counts",
+        "measured_waste_reason_breakdown",
         "save_draft",
         "review_full_menu_before_close"
       ],

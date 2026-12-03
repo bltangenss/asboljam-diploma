@@ -10429,12 +10429,27 @@
               }
             ],
             "title": "Other Out Reason"
+          },
+          "waste_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WasteAllocation"
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waste Breakdown"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "KitchenEntry",
-        "description": "Measured cooked portions, separate from ingredient stock and model inputs.\n\nAll quantities remain optional in a draft. An absent entry means unmeasured,\nwhile six explicit zeroes represent a measured zero-flow day for this meal."
+        "description": "Measured cooked portions, separate from ingredient stock and model inputs.\n\nAll quantities remain optional in a draft. An absent entry means unmeasured,\nwhile six explicit zeroes represent a measured zero-flow day for this meal.\nA breakdown allocates the separately measured waste total across unique reasons.\nThe single-reason fields remain available for meals with one recorded cause."
       },
       "KitchenLossValuation": {
         "properties": {
@@ -15074,6 +15089,57 @@
         ],
         "title": "VoidInput"
       },
+      "WasteAllocation": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "overproduction",
+                  "expired",
+                  "quality",
+                  "preparation_error",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "portions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portions"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WasteAllocation",
+        "description": "A draft allocation of cooked portions. A closed row needs a reason and a positive count."
+      },
       "WasteIngredientCost": {
         "properties": {
           "ingredient_id": {
@@ -15168,6 +15234,33 @@
         ],
         "title": "WasteIngredientCost"
       },
+      "WasteReasonPortions": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "overproduction",
+              "expired",
+              "quality",
+              "preparation_error",
+              "other"
+            ],
+            "title": "Reason"
+          },
+          "portions": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 1.0,
+            "title": "Portions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "portions"
+        ],
+        "title": "WasteReasonPortions"
+      },
       "WasteValue": {
         "properties": {
           "business_date": {
@@ -15195,7 +15288,22 @@
           },
           "waste_reason": {
             "type": "string",
-            "title": "Waste Reason"
+            "title": "Waste Reason",
+            "description": "Single recorded reason, or 'multiple' when waste is allocated across reasons."
+          },
+          "waste_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WasteReasonPortions"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waste Breakdown"
           },
           "closure_version": {
             "type": "integer",

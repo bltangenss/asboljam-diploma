@@ -1,3 +1,4 @@
+import {wasteReasons} from './KitchenWasteBreakdown';
 import {useState} from 'react';
 import {type Context, type Row, date, fmt, name} from './shared';
 import {useWorkdayData} from './workdayData';
@@ -43,7 +44,7 @@ export default function KitchenLossValuation({context: c, report}: {context: Con
           {[w('Күн / тағам', 'Дата и блюдо'), w('Порция', 'Порции'), w('Толық құны', 'Полная стоимость'), w('Деректер', 'Основание')].map(label => <th key={label} scope="col">{label}</th>)}
         </tr></thead><tbody>{data.items.map((item: Row) => <tr key={item.business_date + '/' + item.meal_id}>
           <td>{name(item.meal_name || item.meal_id)}<small>{date(item.business_date)}</small></td>
-          <td>{fmt(item.waste_portions)}</td><td>{cash(item.estimated_cost_kzt)}{item.status === 'partial' && <small>{w('Белгілі бөлігі', 'Известная часть')} · {cash(item.known_cost_kzt)}</small>}</td>
+          <td>{fmt(item.waste_portions)}{Array.isArray(item.waste_breakdown)&&item.waste_breakdown.length>0&&<ul>{item.waste_breakdown.map((part:Row)=><li key={part.reason}>{wasteReasons[part.reason]?.[c.lang==='kk'?0:1]||part.reason} · {fmt(part.portions)}</li>)}</ul>}</td><td>{cash(item.estimated_cost_kzt)}{item.status === 'partial' && <small>{w('Белгілі бөлігі', 'Известная часть')} · {cash(item.known_cost_kzt)}</small>}</td>
           <td>{reasons[item.status] || w('Деректерді тексеріңіз', 'Проверьте данные')}{item.recipe_version && <small>{w('Рецепт', 'Рецепт')} · {item.recipe_version}</small>}
             {!!item.ingredients?.length && <details><summary>{w('Құрамы мен бағалары', 'Состав и цены')}</summary>
               <ul>{item.ingredients.map((line: Row) => <li key={line.ingredient_id}>

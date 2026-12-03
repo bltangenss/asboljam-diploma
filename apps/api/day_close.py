@@ -13,10 +13,10 @@ import hashlib
 import io
 import json
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import Depends, Header, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -34,11 +34,21 @@ Count = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 Flag = Literal[0, 1]
 KITCHEN_COUNTS = ('opening_portions', 'prepared_portions', 'leftover_portions',
                   'waste_portions', 'staff_portions', 'other_out_portions')
-WASTE_REASONS = ('overproduction', 'expired', 'quality', 'preparation_error', 'other')
+WasteReason = Literal['overproduction', 'expired', 'quality', 'preparation_error', 'other']
+WASTE_REASONS = get_args(WasteReason)
+PositivePortions = Annotated[int, Field(strict=True, ge=1, le=1_000_000_000)]
 
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra='forbid')
+
+
+class WasteAllocation(_Strict):
+    """A draft allocation of cooked portions. A closed row needs a reason and a positive count."""
+
+    reason: WasteReason | None = None
+    portions: PositivePortions | None = None
+    note: str | None = Field(default=None, max_length=500)
 
 
 class KitchenEntry(_Strict):
@@ -46,6 +56,8 @@ class KitchenEntry(_Strict):
 
     All quantities remain optional in a draft. An absent entry means unmeasured,
     while six explicit zeroes represent a measured zero-flow day for this meal.
+    A breakdown allocates the separately measured waste total across unique reasons.
+    The single-reason fields remain available for meals with one recorded cause.
     """
     opening_portions: Count | None = None
     prepared_portions: Count | None = None
@@ -53,9 +65,22 @@ class KitchenEntry(_Strict):
     waste_portions: Count | None = None
     staff_portions: Count | None = None
     other_out_portions: Count | None = None
-    waste_reason: Literal['overproduction', 'expired', 'quality', 'preparation_error', 'other'] | None = None
+    waste_reason: WasteReason | None = None
     waste_note: str | None = Field(default=None, max_length=500)
     other_out_reason: str | None = Field(default=None, max_length=500)
+    # Omission at every nesting level preserves legacy draft, POS proposal and finalization hashes.
+    waste_breakdown: list[WasteAllocation] | None = Field(
+        default=None, max_length=len(WASTE_REASONS), exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def validate_reason_sources(self):
+        if self.waste_breakdown is not None:
+            if self.waste_reason is not None or (self.waste_note or '').strip():
+                raise ValueError('Use either a single waste reason or a portion breakdown.')
+            reasons = [row.reason for row in self.waste_breakdown if row.reason is not None]
+            if len(reasons) != len(set(reasons)):
+                raise ValueError('List each waste reason once.')
+        return self
 
 
 class Line(_Strict):
@@ -175,7 +200,30 @@ def kitchen_completeness(line):
     waste, other = kitchen.get('waste_portions'), kitchen.get('other_out_portions')
     reason, note = kitchen.get('waste_reason'), (kitchen.get('waste_note') or '').strip()
     other_reason = (kitchen.get('other_out_reason') or '').strip()
-    if waste is not None and waste > 0:
+    breakdown = kitchen.get('waste_breakdown')
+    if breakdown is not None:
+        try:
+            parts = KitchenEntry.model_validate(kitchen).waste_breakdown
+        except ValidationError:
+            return missing, [{'code': 'KITCHEN_WASTE_BREAKDOWN_INVALID'}]
+        if waste == 0 and parts:
+            invalid.append({'code': 'KITCHEN_REASON_WITHOUT_WASTE'})
+        elif waste is not None and waste > 0 and not parts:
+            missing.append('kitchen.waste_breakdown')
+        for index, part in enumerate(parts):
+            path = f'kitchen.waste_breakdown.{index}'
+            if part.reason is None:
+                missing.append(path + '.reason')
+            if part.portions is None:
+                missing.append(path + '.portions')
+            if part.reason == 'other' and len((part.note or '').strip()) < 3:
+                missing.append(path + '.note')
+        if waste and parts and all(part.portions is not None for part in parts):
+            assigned = sum(part.portions for part in parts)
+            if assigned != waste:
+                invalid.append({'code': 'KITCHEN_WASTE_BREAKDOWN_TOTAL', 'waste_portions': waste,
+                                'allocated_portions': assigned})
+    elif waste is not None and waste > 0:
         if not reason:
             missing.append('kitchen.waste_reason')
         elif reason == 'other' and len(note) < 3:
