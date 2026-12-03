@@ -1,0 +1,47 @@
+{
+  "question": "Can the previous 28-day block of observed forecast errors make the next block's 80% interval more useful to a kitchen manager?",
+  "status": "Protocol fixed before this interval-calibration comparison",
+  "parent_commit": "3307081a8e07ca27d0adf651248c727d2e8c17b7",
+  "populations": {
+    "raw": {"role": "primary", "daily_sales_sha256": "88f1264c92ec6789a27831b8eb83af556740e20f384c32e13c8114fe9d19b5b1"},
+    "kz": {"role": "separate replication", "daily_sales_sha256": "4aa4c218440a32d541f0929ba37aa49c55c6a5d4847e2d0d46fda2722d741a21"}
+  },
+  "data_origin": "SYNTHETIC",
+  "target": "observed units_sold",
+  "model_input_fields": ["branch_id", "meal_id", "date", "units_sold", "data_origin"],
+  "audit_only_after_forecasting": ["stockout_flag"],
+  "fitting": {
+    "implementation": "scripts/run_decision_research.py compute_predictions; unchanged HGB features and seed 42",
+    "engine_sha256_git": "c0a902c728e6d413612bf98860cf10957a06467d92b33996f52c022bc4865841",
+    "runner_sha256_git": "c2ee33dc4339afcb149ea5cb62e50c73457333a242e74d8062d75166076b300a",
+    "branches": ["1", "2", "3"],
+    "meals_per_branch": 12,
+    "last_day": "2025-12-31",
+    "blocks": 5,
+    "block_days": 28,
+    "fit_scope": "One fit per branch and block on all available earlier training dates. One-step features within the test block use observations strictly before that target day."
+  },
+  "calibration": {
+    "alpha": "0.2", "warmup_only_block": 1, "evaluated_blocks": [2, 3, 4, 5],
+    "variants": ["raw_p10_p90", "previous_block_branch", "previous_block_branch_meal"],
+    "score": "max(0, p10 - y, y - p90) on corrected unrounded quantiles of the immediately preceding completed test block",
+    "rank": "ceil(4*(n+1)/5), one-based, no interpolation; n=336 for a branch, n=28 for a branch and dish",
+    "endpoints": "[max(0,p10-adjustment), p90+adjustment]",
+    "missing_or_duplicate_case": "Fail the pre-specified balanced-panel study. Never silently drop or impute a case.",
+    "scope": "Calibrate each dataset and branch separately. Never inspect current-block outcomes or transfer a margin across populations."
+  },
+  "evaluation": {
+    "cases_per_population": 4032,
+    "primary_comparison": "Signed difference in mean 80% interval score: previous_block_branch minus raw_p10_p90; lower is better. Report for each population separately.",
+    "secondary_comparison": "Same metric for previous_block_branch_meal versus raw. Report both even if either worsens.",
+    "interval_score": "upper-lower + 10*max(0,lower-y) + 10*max(0,y-upper)",
+    "secondary_metrics": ["empirical_coverage_inclusive", "mean_width", "below_count", "above_count", "raw_crossing_count_before_correction"],
+    "reporting": ["whole population", "branch", "block", "branch by block", "stockout flag strata for evaluation only"],
+    "no_selection": "Publish all variants, all four test blocks and all three branches. No model, quantile or procurement defaults are changed."
+  },
+  "limits": "Historical block calibration, changing fitted models and dependent sales violate the assumptions needed to claim exchangeability-based finite-sample coverage. Widening cannot lower observed coverage on the same targets; it can worsen interval score and increase inventory risk. This is not an enterprise trial, lost-demand estimate, or a purchase service guarantee.",
+  "references": [
+    "https://proceedings.neurips.cc/paper_files/paper/2019/hash/5103c3584b063c431bd1268e9b5e76fb-Abstract.html",
+    "https://doi.org/10.1198/016214506000001437"
+  ]
+}
