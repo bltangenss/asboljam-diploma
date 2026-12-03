@@ -167,3 +167,61 @@ test('small physical quantities and unit quotations are not displayed as zero',a
  await expect(meal(page,'a')).toContainText('0.000000001 kg');await expect(meal(page,'a')).toContainText('0.000000002 kg');
  await expect(meal(page,'a')).toContainText('0.000000001 ₸ / kg');
 });
+test('food-cost target compares complete dishes, reports missing costs and keeps estimates read-only',async({page})=>{
+ const state=await install(page);
+ const requests:string[]=[];
+ await page.route('**/api/v1/cost-insights?**',async route=>{
+  const url=new URL(route.request().url()),pct=url.searchParams.get('ingredient_cost_target_pct');
+  if(pct===null)return route.fallback();
+  requests.push(pct);
+  const data=makeReport(url.searchParams.get('branch_id')!,url.searchParams.get('recipe_date')!);
+  const results=[
+   ['exact','130.00','0.00','1000.00'],['unknown','104.00',null,null],
+   ['above','156.00','-1244.00','10769.24'],['unknown',null,null,'0.01'],
+  ];
+  await route.fulfill({json:{...data,source:null,ingredient_cost_target_pct:pct,meals:data.meals.map((meal,i)=>({...meal,
+   ingredient_cost_target:{status:results[i][0],allowed_ingredient_cost_kzt:results[i][1],remaining_ingredient_budget_kzt:results[i][2],minimum_menu_price_kzt:results[i][3]}}))}});
+ });
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/cost-insights');
+ await page.locator('summary').filter({hasText:'Проверить целевой фудкост'}).click();
+ const target=page.getByRole('textbox',{name:'Целевая доля сырья, %'});
+ const submit=page.getByRole('button',{name:'Проверить меню',exact:true});
+ await target.fill('100,01');await submit.click();
+ await expect(page.getByText(/Введите от 0,01 до 100/)).toBeVisible();
+ expect(requests).toHaveLength(0);
+ await target.fill('13,00');await submit.click();
+ const result=page.getByRole('region',{name:'Сравнение меню с целью'});
+ await expect(result.getByRole('status')).toContainText('Целевая доля 13%');
+ expect(requests).toEqual(['13.00']);
+ const expensive=result.getByRole('row',{name:/Блюдо с дорогим составом/});
+ await expect(expensive.getByRole('cell',{name:'-1244',exact:true})).toBeVisible();
+ await expect(expensive.getByRole('cell',{name:'10769,24',exact:true})).toBeVisible();
+ await result.getByLabel('Какие блюда показать').selectOption('unknown');
+ await expect(result.getByRole('rowheader')).toHaveCount(2);
+ await expect(result.getByRole('row',{name:/Бургер без полной цены/})).toContainText('—');
+ await result.getByLabel('Какие блюда показать').selectOption('exact');
+ await expect(result.getByRole('rowheader')).toHaveText('Бургер с мясом');
+ await target.fill('25');
+ await expect(result).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ expect(state.mutations).toEqual([]);
+});
+
+test('a target from a different source is hidden and the Kazakh form lets staff retry',async({page})=>{
+ await install(page,{lang:'kk'});
+ let foreign=true;
+ await page.route('**/api/v1/cost-insights?**',async route=>{
+  const url=new URL(route.request().url()),pct=url.searchParams.get('ingredient_cost_target_pct');
+  if(pct===null)return route.fallback();
+  const base=makeReport('1','2026-01-01',true);
+  await route.fulfill({json:{...base,source:foreign?{source_id:'foreign'}:null,ingredient_cost_target_pct:pct}});
+ });
+ await page.goto('/cost-insights');await page.locator('summary').filter({hasText:'Шикізат құнының мақсатты үлесін тексеру'}).click();
+ await page.getByLabel('Шикізаттың мақсатты үлесі, %').fill('25');
+ const compare=page.getByRole('button',{name:'Мәзірді тексеру',exact:true});await compare.click();
+ await expect(page.getByRole('alert').filter({hasText:'есепті растау мүмкін болмады'})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Мәзірді межемен салыстыру'})).toHaveCount(0);
+ foreign=false;await compare.click();
+ await expect(page.getByRole('region',{name:'Мәзірді межемен салыстыру'})).toContainText('Осы сүзгіге сәйкес тағамдар жоқ.');
+});

@@ -224,19 +224,27 @@ class ReceiptPriceApiTests(unittest.TestCase):
     def test_manager_can_trace_recipe_cost_back_to_a_posted_receipt(self):
         self.open()
         query = '/api/v1/cost-insights?branch_id=001&recipe_date=2026-01-01&price_basis=last_receipt'
+        target = query + '&ingredient_cost_target_pct=2.52'
         before = self.client().get(query)
         self.assertEqual(before.status_code,200,before.text)
         self.assertIsNone(before.json()['meals'][0]['estimated_ingredient_cost_kzt'])
+        self.assertEqual(self.client().get(target).json()['meals'][0]['ingredient_cost_target']['status'], 'unknown')
         receipt = self.committed(self.receipt('invoice-recipe-01',1,'2026-01-01','125.75','bazaar'), 'recipe-paid')
         meal = self.client().get(query).json()['meals'][0]
         # 0.1 kg net / 0.5 yield * 125.75 KZT/kg = 25.15 KZT per serving.
         self.assertEqual(meal['estimated_ingredient_cost_kzt'],'25.15')
         self.assertEqual(meal['ingredients'][0]['receipt']['movement_id'],receipt['movement_id'])
         self.assertIsNone(meal['ingredients'][0]['offer'])
+        targeted = self.client().get(target).json()['meals'][0]
+        self.assertEqual(targeted['ingredients'][0]['receipt']['movement_id'], receipt['movement_id'])
+        self.assertEqual(targeted['ingredient_cost_target'], dict(status='within', allowed_ingredient_cost_kzt='25.20',
+                         remaining_ingredient_budget_kzt='0.05', minimum_menu_price_kzt='998.02'))
         reversal = self.movement(kind='reversal',expected_version=2,lines=None,reverses_id=receipt['movement_id'],
                                  source_reference='cancel-invoice-recipe')
         self.committed(reversal,'cancel-recipe-paid')
         self.assertIsNone(self.client().get(query).json()['meals'][0]['estimated_ingredient_cost_kzt'])
+        self.assertEqual(self.client().get(target).json()['meals'][0]['ingredient_cost_target'], dict(status='unknown',
+                         allowed_ingredient_cost_kzt='25.20', remaining_ingredient_budget_kzt=None, minimum_menu_price_kzt=None))
 
     def test_price_record_failure_rolls_back_receipt_before_retry(self):
         if self.app.state.engine.dialect.name != 'sqlite':

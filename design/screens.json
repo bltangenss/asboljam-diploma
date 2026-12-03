@@ -613,6 +613,42 @@
       ]
     },
     {
+      "id": "cost_insights",
+      "route": "/cost-insights",
+      "component": "apps/web/src/CostInsights.tsx",
+      "title_kk": "Тағамның ингредиент құны",
+      "read_roles": [
+        "admin",
+        "manager",
+        "analyst",
+        "warehouse"
+      ],
+      "api": [
+        "GET /cost-insights"
+      ],
+      "controls_and_data": [
+        "recipe_date",
+        "price_basis",
+        "meal_recipe_cost",
+        "explicit_ingredient_cost_target",
+        "target_status_filter",
+        "minimum_menu_price_for_target"
+      ],
+      "states": [
+        "loading",
+        "empty",
+        "API_error",
+        "offline_notice",
+        "forbidden",
+        "missing_recipe",
+        "missing_price",
+        "unknown_share",
+        "above_target",
+        "exact_target",
+        "within_target"
+      ]
+    },
+    {
       "id": "recipes",
       "route": "/recipes",
       "component": "apps/web/src/DataPages.tsx:Reference",

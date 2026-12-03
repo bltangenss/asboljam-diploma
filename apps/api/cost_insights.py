@@ -2,6 +2,8 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
+from math import ceil
+import re
 from typing import Annotated, Literal
 
 from fastapi import Depends, Query, Request
@@ -12,7 +14,7 @@ from .db import RecipeActivation
 from .importing import rows_for
 from .stock import day, decimal_text, quantity, reject
 from .stock_recipes import resolve_recipes
-from .stock_service import _actor
+from .stock_service import _actor, public_context
 
 
 def _rounded(value, places=2):
@@ -61,12 +63,47 @@ def _offers(rows, suppliers, ingredients):
 
 
 PriceBasis = Literal['current_supplier_offers', 'last_receipt']
+TARGET_PERCENT_FORMAT = r'^[0-9]{1,3}(\.[0-9]{1,2})?$'
 
 
-def cost_insights(db, user, branch_id, recipe_date, price_basis: PriceBasis = 'current_supplier_offers'):
+def _target_percentage(text):
+    if not isinstance(text, str) or not re.fullmatch(TARGET_PERCENT_FORMAT, text):
+        reject('COST_TARGET_INVALID', 'Use a percentage greater than zero and at most 100 with up to two decimals.')
+    percentage = Fraction(text)
+    if not 0 < percentage <= 100:
+        reject('COST_TARGET_INVALID', 'The ingredient cost target must be greater than zero and at most 100%.')
+    return percentage
+
+
+def _target_comparison(menu_price, percentage, cost=None):
+    rate = percentage / 100
+    budget = Fraction(menu_price) * rate if menu_price else None
+    result = dict(status='unknown', allowed_ingredient_cost_kzt=_rounded(budget) if budget is not None else None,
+                  remaining_ingredient_budget_kzt=None, minimum_menu_price_kzt=None)
+    if cost is None:
+        return result
+    # A percentage requires a strictly positive menu price, even for a zero-cost recipe.
+    minimum_tiyn = max(1, ceil(cost * 100 / rate))
+    result['minimum_menu_price_kzt'] = _rounded(Fraction(minimum_tiyn, 100))
+    if budget is not None:
+        remaining = budget - cost
+        result['status'] = 'above' if remaining < 0 else 'within' if remaining > 0 else 'exact'
+        result['remaining_ingredient_budget_kzt'] = _rounded(remaining)
+    return result
+
+
+def cost_insights(db, user, branch_id, recipe_date, price_basis: PriceBasis = 'current_supplier_offers',
+                  ingredient_cost_target_pct: str | None = None):
     """Price the recipe on a chosen day; a missing input leaves the full cost unknown."""
     user, context = _actor(db, user, branch_id)
     day(recipe_date)
+    target = None
+    target_context = {}
+    if ingredient_cost_target_pct is not None:
+        target = _target_percentage(ingredient_cost_target_pct)
+        if context['currency'] != 'KZT':
+            reject('COST_CURRENCY_UNSUPPORTED', 'The ingredient cost target supports KZT only.', 409)
+        target_context = dict(ingredient_cost_target_pct=_rounded(target), source=public_context(context)['source'])
     synthetic = context['data_origin'] == 'SYNTHETIC'
     today = date.fromisoformat(DEMO_TARGET) if synthetic else business_clock(context)[1]
     latest = today if synthetic else today + timedelta(days=1)
@@ -103,6 +140,8 @@ def cost_insights(db, user, branch_id, recipe_date, price_basis: PriceBasis = 'c
                       estimated_ingredient_cost_kzt=None, known_ingredient_subtotal_kzt='0.00',
                       catalog_price_less_ingredients_kzt=None, ingredient_cost_share_pct=None,
                       missing_ingredient_ids=[], ingredients=[])
+        if target is not None:
+            result['ingredient_cost_target'] = _target_comparison(price, target)
         if mode == 'dated_activations':
             selected = resolve_recipes(db, organization, branch_id, recipe_date, [meal_id]) if meal_id in active_ids else None
             recipe = selected['recipes'] if selected else []
@@ -152,8 +191,10 @@ def cost_insights(db, user, branch_id, recipe_date, price_basis: PriceBasis = 'c
             result['estimated_ingredient_cost_kzt'] = _rounded(subtotal)
             result['catalog_price_less_ingredients_kzt'] = _rounded(Fraction(price) - subtotal)
             result['ingredient_cost_share_pct'] = _rounded(subtotal / Fraction(price) * 100) if price else None
+            if target is not None:
+                result['ingredient_cost_target'] = _target_comparison(price, target, subtotal)
         results.append(result)
-    return dict(branch_id=branch_id, recipe_date=recipe_date, **metadata(db, organization), currency=context['currency'],
+    return dict(branch_id=branch_id, recipe_date=recipe_date, **metadata(db, organization), **target_context, currency=context['currency'],
                 price_basis=price_basis, price_effective_date=None,
                 receipt_cutoff=receipt_cutoff if price_basis == 'last_receipt' else None,
                 historical_cost_supported=False, purchase_total_supported=False, recipe_mode=mode,
@@ -174,9 +215,11 @@ def register_cost_insight_routes(app, *, current, get_db, roles, branch_access):
                           branch_id: Annotated[str, Query(pattern=r'^[A-Za-z0-9_-]{1,64}$')],
                           recipe_date: Annotated[str, Query(pattern=r'^\d{4}-\d{2}-\d{2}$')],
                           price_basis: PriceBasis = 'current_supplier_offers',
+                          ingredient_cost_target_pct: Annotated[str | None, Query(pattern=TARGET_PERCENT_FORMAT,
+                              description='Optional manager-specified ingredient cost target, greater than zero and at most 100 percent.')] = None,
                           user=Depends(current), db=Depends(get_db)):
         if request.state.auth.kind != 'web':
             reject('NATIVE_STOCK_UNSUPPORTED', 'Use the web cost workflow.', 403)
         roles(user, 'admin', 'manager', 'warehouse', 'analyst')
         branch_access(db, user, branch_id)
-        return cost_insights(db, user, branch_id, recipe_date, price_basis)
+        return cost_insights(db, user, branch_id, recipe_date, price_basis, ingredient_cost_target_pct)

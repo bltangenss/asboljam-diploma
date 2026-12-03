@@ -1,6 +1,7 @@
 """Current-quotation ingredient estimates: exact arithmetic and scoped reads."""
 from copy import deepcopy
 from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -54,9 +55,9 @@ class CostInsightTests(unittest.TestCase):
         return dict(supplier_id=supplier, ingredient_id=ingredient, pack_qty='5', unit_cost_kzt=cost,
                     min_packs=2, max_packs=10, lead_time_days=0, data_origin='SYNTHETIC') | changes
 
-    def read(self, actor='Amanager', branch='001', recipe_date='2026-01-01'):
+    def read(self, actor='Amanager', branch='001', recipe_date='2026-01-01', **options):
         with self.factory() as db:
-            return cost_insights(db, db.get(User, actor), branch, recipe_date)
+            return cost_insights(db, db.get(User, actor), branch, recipe_date, **options)
 
     def change(self, kind, predicate=None, org='A', **values):
         with self.factory.begin() as db:
@@ -191,6 +192,81 @@ class CostInsightTests(unittest.TestCase):
         self.assertEqual(meal['ingredient_cost_share_pct'], '130.00')
         self.assertNotIn('profit', meal)
 
+    def test_user_target_compares_exact_recipe_cost_to_the_catalog_budget(self):
+        before = self.read()
+        self.assertNotIn('ingredient_cost_target_pct', before)
+        self.assertNotIn('source', before)
+        self.assertNotIn('ingredient_cost_target', before['meals'][0])
+        for pct, status, allowance, remaining, minimum in (
+            ('12', 'above', '120.00', '-10.00', '1083.34'),
+            ('13.0', 'exact', '130.00', '0.00', '1000.00'),
+            ('13.01', 'within', '130.10', '0.10', '999.24'),
+            ('100', 'within', '1000.00', '870.00', '130.00'),
+            ('0.01', 'above', '0.10', '-129.90', '1300000.00'),
+        ):
+            with self.subTest(pct=pct):
+                report = self.read(ingredient_cost_target_pct=pct)
+                self.assertEqual(Fraction(report['ingredient_cost_target_pct']), Fraction(pct))
+                self.assertIsNone(report['source'])
+                self.assertEqual(report['meals'][0]['ingredient_cost_target'],
+                    dict(status=status, allowed_ingredient_cost_kzt=allowance,
+                         remaining_ingredient_budget_kzt=remaining, minimum_menu_price_kzt=minimum))
+                rate, threshold = Fraction(pct) / 100, Fraction(minimum)
+                self.assertLess((threshold - Fraction(1,100)) * rate, 130)
+                self.assertGreaterEqual(threshold * rate, 130)
+        self.assertEqual(self.read(), before)
+
+    def test_sub_tiyn_variance_and_price_threshold_use_unrounded_fractions(self):
+        self.change('meals', base_price_kzt='100')
+        self.remove('recipes', lambda row: row['ingredient_id'] == 'L01')
+        self.change('recipes', net_qty_per_portion='1')
+        self.change('ingredients', yield_factor='0.3')
+        for quote, status, minimum in [('3.900001','above','100.01'), ('3.899999','within','100.00'), ('3.9','exact','100.00')]:
+            with self.subTest(quote=quote):
+                self.change('supplier_offers', unit_cost_kzt=quote)
+                meal = self.read(ingredient_cost_target_pct='13')['meals'][0]
+                self.assertEqual((meal['estimated_ingredient_cost_kzt'], meal['ingredient_cost_share_pct']), ('13.00','13.00'))
+                self.assertEqual(meal['ingredient_cost_target'], dict(status=status, allowed_ingredient_cost_kzt='13.00',
+                    remaining_ingredient_budget_kzt='0.00', minimum_menu_price_kzt=minimum))
+        # Discount the exact threshold by one tiyn; the displayed share is still 13.00%.
+        self.change('meals', base_price_kzt='99.99')
+        discounted = self.read(ingredient_cost_target_pct='13')['meals'][0]
+        self.assertEqual(discounted['ingredient_cost_share_pct'], '13.00')
+        self.assertEqual(discounted['ingredient_cost_target']['status'], 'above')
+        self.assertEqual(discounted['ingredient_cost_target']['minimum_menu_price_kzt'], '100.00')
+
+    def test_target_distinguishes_missing_inputs_zero_menu_price_and_free_ingredients(self):
+        def comparison():
+            return self.read(ingredient_cost_target_pct='13')['meals'][0]['ingredient_cost_target']
+        self.change('meals', base_price_kzt='0')
+        self.assertEqual(comparison(), dict(status='unknown', allowed_ingredient_cost_kzt=None,
+            remaining_ingredient_budget_kzt=None, minimum_menu_price_kzt='1000.00'))
+        self.change('supplier_offers', unit_cost_kzt='0')
+        self.assertEqual(comparison()['minimum_menu_price_kzt'], '0.01')
+        self.change('meals', base_price_kzt='1000')
+        self.assertEqual(comparison(), dict(status='within', allowed_ingredient_cost_kzt='130.00',
+            remaining_ingredient_budget_kzt='130.00', minimum_menu_price_kzt='0.01'))
+        self.remove('supplier_offers', lambda row: row['ingredient_id']=='kg01')
+        unknown = dict(status='unknown', allowed_ingredient_cost_kzt='130.00',
+                       remaining_ingredient_budget_kzt=None, minimum_menu_price_kzt=None)
+        self.assertEqual(comparison(), unknown)
+        self.remove('recipes')
+        self.assertEqual(comparison(), unknown)
+
+    def test_target_rechecks_tenant_dated_recipe_price_basis_and_roles(self):
+        self.change('supplier_offers', org='B', unit_cost_kzt='100')
+        def compare(**options):
+            return self.read(ingredient_cost_target_pct='10', **options)['meals'][0]['ingredient_cost_target']
+        self.assertEqual(compare(actor='Bmanager')['remaining_ingredient_budget_kzt'], '75.00')
+        self.assertEqual(compare()['remaining_ingredient_budget_kzt'], '-30.00')
+        self.activate(effective='2025-12-30')
+        self.assertEqual(compare(recipe_date='2025-12-29')['remaining_ingredient_budget_kzt'], '-30.00')
+        self.assertEqual(compare(recipe_date='2025-12-30')['remaining_ingredient_budget_kzt'], '-100.00')
+        self.assertEqual(compare(price_basis='last_receipt')['status'], 'unknown')
+        self.expect_error('BRANCH_FORBIDDEN', lambda: compare(branch='002'))
+        self.expect_error('ROLE_FORBIDDEN', lambda: compare(actor='Aunknown'))
+        self.expect_error('COST_DATE_OUT_OF_RANGE', lambda: compare(recipe_date='2026-01-02'))
+
     def test_service_rechecks_scope_access_and_current_tenant(self):
         self.change('supplier_offers', org='B', unit_cost_kzt='100')
         self.assertEqual(self.read(actor='Bmanager')['meals'][0]['estimated_ingredient_cost_kzt'], '25.00')
@@ -251,6 +327,11 @@ class CostInsightTests(unittest.TestCase):
             with self.factory() as db:
                 tomorrow = cost_insights(db, db.get(User, 'Amanager'), '001', '2026-11-11', 'last_receipt')
                 self.assertEqual((tomorrow['recipe_date'], tomorrow['receipt_cutoff']), ('2026-11-11', '2026-11-10'))
+            targeted = self.read(recipe_date='2026-11-11', price_basis='last_receipt', ingredient_cost_target_pct='20')
+            self.assertEqual(targeted['source'], dict(source_id='generated', mapping_version='v1', branch_id='001',
+                                                     purpose='test_fixture', version=1))
+            self.assertEqual((targeted['usage_mode'], targeted['receipt_cutoff']), ('TEST', '2026-11-10'))
+            self.assertNotIn('authorization_reference', str(targeted))
             self.assertNotIn('authorization_reference', str(result))
             self.expect_error('COST_DATE_OUT_OF_RANGE', lambda: self.read(recipe_date='2026-11-12'))
 
@@ -281,3 +362,12 @@ class CostInsightTests(unittest.TestCase):
             self.assertEqual(client.get(route.replace('branch_id=001', 'branch_id=002')).status_code, 403)
             self.assertEqual(client.get(route.replace('2026-01-01', 'tomorrow')).status_code, 422)
             self.assertEqual(client.get('/api/v1/cost-insights?branch_id=001').status_code, 422)
+            target = route + '&ingredient_cost_target_pct='
+            response = client.get(target+'13.0')
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()['ingredient_cost_target_pct'], '13.00')
+            self.assertEqual(response.json()['meals'][0]['ingredient_cost_target']['status'], 'exact')
+            for invalid in ('', '0', '0.00', '-1', '1.001', '100.01', '1e2', 'NaN', 'inf', '0,5'):
+                with self.subTest(invalid=invalid):
+                    self.assertEqual(client.get(target + invalid).status_code, 422)
+            self.assertEqual(client.get(target+'10', headers={'x-test-kind': 'native'}).status_code, 403)
