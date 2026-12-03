@@ -1,0 +1,140 @@
+{
+  "protocol": "history-depth-daily-point-v1",
+  "source": "data/raw/daily_sales.csv",
+  "source_sha256": "88f1264c92ec6789a27831b8eb83af556740e20f384c32e13c8114fe9d19b5b1",
+  "data_origin": "SYNTHETIC",
+  "source_first_day": "2024-01-01",
+  "source_last_day": "2025-12-31",
+  "branches": [
+    "1",
+    "2",
+    "3"
+  ],
+  "meals_by_branch": {
+    "1": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9"
+    ],
+    "2": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9"
+    ],
+    "3": [
+      "1",
+      "10",
+      "11",
+      "12",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9"
+    ]
+  },
+  "history_days": [
+    84,
+    112,
+    168
+  ],
+  "quarter_ends": [
+    "2025-03-31",
+    "2025-06-30",
+    "2025-09-30",
+    "2025-12-31"
+  ],
+  "days_per_target_window": 28,
+  "cases": 4032,
+  "daily_hgb_fits": 1008,
+  "models": [
+    "seasonal_naive_7",
+    "rolling_mean_28",
+    "hist_gradient_boosting"
+  ],
+  "target": "observed units_sold",
+  "audit_after_forecasting": [
+    "stockout_flag"
+  ],
+  "features": [
+    "meal_category",
+    "day_of_week",
+    "month",
+    "lag_1",
+    "lag_7",
+    "lag_14",
+    "lag_28",
+    "rolling_mean_7",
+    "rolling_mean_28",
+    "rolling_std_7",
+    "rolling_std_28"
+  ],
+  "feature_warmup_days": 28,
+  "hgb_seed": 42,
+  "threads": 1,
+  "hgb_parameters": {
+    "categorical_features": [
+      0,
+      1,
+      2
+    ],
+    "early_stopping": false,
+    "interaction_cst": null,
+    "l2_regularization": 0.0,
+    "learning_rate": 0.08,
+    "loss": "squared_error",
+    "max_bins": 255,
+    "max_depth": null,
+    "max_features": 1.0,
+    "max_iter": 70,
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 15,
+    "monotonic_cst": null,
+    "n_iter_no_change": 10,
+    "quantile": null,
+    "random_state": 42,
+    "scoring": "loss",
+    "tol": 1e-07,
+    "validation_fraction": 0.1,
+    "verbose": 0,
+    "warm_start": false
+  },
+  "engine_function_sha256": {
+    "_features": "177934d0002bc3733bbebbf26492307a4af6ed1594469fcb802190a0827240c3",
+    "_fit_hgb": "4e05e8f85c559a965303cc2c47198699c7b268fccd8850f749b1813e2d88d4c1",
+    "_fit_boosting": "59d9aac73b3ae8a4472cf8660901d8fa039e6dfbdf120824d8f1cec4020d4531"
+  },
+  "runtime": {
+    "python": "3.13.9",
+    "numpy": "2.4.2",
+    "scipy": "1.17.0",
+    "scikit-learn": "1.8.0",
+    "threadpoolctl": "3.6.0"
+  },
+  "uncompressed_points_sha256": "6bfa624e8c80c5772e505973e71417cb27e1db95fd72829e8fda88777c48cbb9",
+  "outputs": {
+    "paired_points.csv.gz": "bbcc9bbc85313b8178d31bf28aa42067b57c99afa7ef5ebab6a80819d1a454d6",
+    "summary.csv": "296558d4c040b9b3e13312939af7774a56391266aafeaa1ccf87beb72ddb0bfc"
+  }
+}

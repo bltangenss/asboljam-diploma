@@ -1,0 +1,39 @@
+{
+  "status": "passed",
+  "unique_branch_meal_targets": 4032,
+  "summary_rows": 198,
+  "verified_metric_cells": 594,
+  "prediction_matrix_sha256": "6bfa624e8c80c5772e505973e71417cb27e1db95fd72829e8fda88777c48cbb9",
+  "source_rows": 26316,
+  "daily_hgb_fits_by_design": 1008,
+  "worker_parity": [
+    {
+      "branch_id": "1",
+      "target_date": "2025-03-31",
+      "history_days": 84,
+      "model_meal_points": 36,
+      "maximum_absolute_difference": 0
+    },
+    {
+      "branch_id": "2",
+      "target_date": "2025-06-03",
+      "history_days": 112,
+      "model_meal_points": 36,
+      "maximum_absolute_difference": 0
+    },
+    {
+      "branch_id": "3",
+      "target_date": "2025-09-30",
+      "history_days": 168,
+      "model_meal_points": 36,
+      "maximum_absolute_difference": 0
+    },
+    {
+      "branch_id": "1",
+      "target_date": "2025-12-31",
+      "history_days": 168,
+      "model_meal_points": 36,
+      "maximum_absolute_difference": 0
+    }
+  ]
+}
