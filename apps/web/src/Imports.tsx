@@ -6,7 +6,21 @@ import './import-ui.css';
 import PosImportWizard from './PosImportWizard';
 import StockCountEntry from './StockCountEntry';
 import MenuEntry from './MenuEntry';
+import IngredientEntry from './IngredientEntry';
 import {type ManualImportControl} from './manualImport';
+
+const manualForms={
+ menu:{kind:'meals',Form:MenuEntry,step:['Мәзірді енгізу','Ввод меню'],filename:['Қолмен енгізілген мәзір','Меню, введённое вручную'],
+  title:['Мәзірге тағам қосу','Добавить блюда в меню'],hint:['Тағамдардың кодын, атауын және бағасын енгізіп, сақтар алдында тексеріңіз.','Введите коды, названия и цены блюд, затем проверьте меню перед сохранением.'],
+  source:'manual_menu'},
+ ingredients:{kind:'ingredients',Form:IngredientEntry,step:['Ингредиенттерді енгізу','Ввод ингредиентов'],filename:['Қолмен енгізілген ингредиенттер','Ингредиенты, введённые вручную'],
+  title:['Ингредиенттерді қолмен қосу','Добавить ингредиенты вручную'],hint:['Шикізаттың бірлігін, сақтау шарттары мен шығымын енгізіп, сақтау алдында тексеріңіз.','Укажите единицы учёта, условия хранения и выход сырья. Проверьте строки перед сохранением.'],
+  source:'manual_ingredients'},
+ count:{kind:'inventory_lots',Form:StockCountEntry,step:['Қалдықтарды енгізу','Ввод остатков'],filename:['Қолмен саналған қалдықтар','Ручной пересчёт остатков'],
+  title:null,hint:['Өлшенген қалдықтарды енгізіңіз. Жолдарды тексеріп, сақтауды растаңыз.','Введите измеренные остатки. Проверьте строки, затем подтвердите сохранение.'],
+  source:null},
+} as const;
+type ManualEntry=keyof typeof manualForms;
 
 const correctionKinds=['daily_sales','inventory_lots','calendar','day_factors'];
 const sourceCode=/^[A-Za-z0-9_.:-]{1,64}$/;
@@ -71,14 +85,17 @@ export default function Imports(c:Context) {
  const [cursor,setCursor]=useState(''),[historyRevision,setHistoryRevision]=useState(0);
  const [errorPage,setErrorPage]=useState(0);
  const [posMode,setPosMode]=useState(false),[posBusy,setPosBusy]=useState(false);
- const [manualEntry,setManualEntry]=useState<'menu'|'count'|null>(()=>{
+ const [manualEntry,setManualEntry]=useState<ManualEntry|null>(()=>{
   if(mode!=='append'||returnQuery.has('batch'))return null;
   if(kind==='inventory_lots'&&returnQuery.get('entry')==='count')return 'count';
+  if(kind==='ingredients'&&user?.role==='admin'&&returnQuery.get('entry')==='ingredients')return 'ingredients';
   if(kind==='meals'&&user?.role==='admin'&&(returnQuery.get('entry')==='menu'||
      (c.workspace?.onboarding.needs_menu&&!returnQuery.has('entry')&&!returnQuery.has('kind'))))return 'menu';
   return null;
  });
- const countMode=manualEntry==='count',menuMode=manualEntry==='menu';
+ const countMode=manualEntry==='count',menuMode=manualEntry==='menu',ingredientMode=manualEntry==='ingredients';
+ const manual=manualEntry&&manualForms[manualEntry],ManualForm=manual?.Form;
+ const catalogEntry=kind==='meals'?'menu':kind==='ingredients'?'ingredients':null;
  const manualControl=useRef<ManualImportControl>({dirty:()=>false,discard:()=>{},saved:()=>{}}),manualConfirmed=useRef(false),enteringManual=useRef(false);
  const setManualControl=useCallback((value:ManualImportControl)=>{manualControl.current=value},[]);
  const history=useData(`/imports?limit=20&cursor=${cursor||'0'}`,historyRevision+c.revision);
@@ -131,7 +148,7 @@ export default function Imports(c:Context) {
   if(manualEntry||enteringManual.current){if(c.requestTransition)c.requestTransition(change);else if(!pending.current&&!uncertain&&(!manualControl.current.dirty()||window.confirm(copy('Енгізілген деректерден бас тарту керек пе?','Отменить введённые данные?')))){manualControl.current.discard();change()}}
   else change();
  }
- function chooseManual(value:'menu'|'count'|null){
+ function chooseManual(value:ManualEntry|null){
   if(value===manualEntry||locked)return;
   if(value&&(text||preview)&&!done)enteringManual.current=true;
   changeInput(()=>{enteringManual.current=false;resetPreview();setText('');setFilename('');setFileSize(null);setDeclaredHash('');setManualEntry(value);setPosMode(false)});
@@ -139,7 +156,10 @@ export default function Imports(c:Context) {
   // CSV mode must not leave a temporary navigation blocker attached to that file.
   enteringManual.current=false;
  }
- async function previewManual(csv:string){setText(csv);setFilename(menuMode?copy('Қолмен енгізілген мәзір','Меню, введённое вручную'):copy('Қолмен саналған қалдықтар','Ручной пересчёт остатков'));setFileSize(new TextEncoder().encode(csv).length);await validateText(csv)}
+ async function previewManual(csv:string){
+  if(!manual||manual.kind!==kind||mode!=='append'||!countMode&&user?.role!=='admin')return;
+  setText(csv);setFilename(manual.filename[kk?0:1]);setFileSize(new TextEncoder().encode(csv).length);await validateText(csv);
+ }
  async function selectFile(file:File|undefined) {
   if(!file||!canImport||locked)return;
   const next=resetPreview(),session=api.csrf;setText('');setFilename(file.name);setFileSize(file.size);
@@ -165,15 +185,16 @@ export default function Imports(c:Context) {
  }
  async function validateText(csvText:string) {
   if(!canImport||!types.includes(kind)||!csvText||pending.current||!online||manualEntry&&c.workspaceBlocked)return;
-  const effectiveSource=menuMode&&!real?'manual_menu':sourceId;
-  if(!sourceCode.test(effectiveSource)||!sourceCode.test(mappingVersion)||(declaredHash&&!/^[a-fA-F0-9]{64}$/.test(declaredHash))){setError(t('importSourceInvalid'));return}
+  const effectiveSource=!real&&manual?.source?manual.source:sourceId;
+  const effectiveMapping=ingredientMode&&!real?'canonical-v1':mappingVersion;
+  if(!sourceCode.test(effectiveSource)||!sourceCode.test(effectiveMapping)||(declaredHash&&!/^[a-fA-F0-9]{64}$/.test(declaredHash))){setError(t('importSourceInvalid'));return}
   if(real&&(!configuredSource||sourceId!==configuredSource.source_id||mappingVersion!==configuredSource.mapping_version)){setError(t('importSourceInvalid'));return}
   if(mode==='correction'&&(!correctionKinds.includes(kind)||reason.trim().length<3)){setError(t('importReasonRequired'));return}
   const current=begin(resetPreview());setAction('preview');
   try {
    const result=await api.post<ImportBatchView>('/imports/preview',{kind,csv_text:csvText,mode,
     ...(mode==='correction'?{reason:reason.trim(),...(correctsBatch?{corrects_batch_id:correctsBatch}:{})}:{}),
-    source:{source_id:effectiveSource,mapping_version:mappingVersion,...(!manualEntry&&declaredHash?{declared_original_sha256:declaredHash}:{})}});
+    source:{source_id:effectiveSource,mapping_version:effectiveMapping,...(!manualEntry&&declaredHash?{declared_original_sha256:declaredHash}:{})}});
    if(current()){setPreview(result);setDone(result.status==='committed');setHistoryRevision(n=>n+1)}
   } catch(error) {if(current())setError(explain(error))}
   finally {finish(current)}
@@ -235,11 +256,11 @@ export default function Imports(c:Context) {
  const noChanges=preview?.counts&&preview.counts.new===0&&preview.counts.updated===0&&(preview.counts.unchanged??0)>0;
  const source=preview?.source;
  const readyToSave=Boolean(preview&&(preview.can_commit??preview.valid)&&!uncertain);
- const steps=[copy('Дерек түрі','Тип данных'),menuMode?copy('Мәзірді енгізу','Ввод меню'):countMode?copy('Қалдықтарды енгізу','Ввод остатков'):copy('CSV файлы','Файл CSV'),copy('Тексеру','Проверка'),copy('Сақтау','Сохранение')];
- const ManualForm=menuMode?MenuEntry:StockCountEntry;
+ const steps=[copy('Дерек түрі','Тип данных'),manual?.step[kk?0:1]||copy('CSV файлы','Файл CSV'),copy('Тексеру','Проверка'),copy('Сақтау','Сохранение')];
  const currentStep=done?4:readyToSave?3:preview?2:text?2:1;
- const nextRoute:Record<string,string>={daily_sales:'/sales',inventory_lots:'/inventory',recipes:'/recipes',supplier_offers:'/suppliers',suppliers:'/suppliers',branches:'/dashboard',meals:menuMode?'/day-close':'/sales',ingredients:'/inventory',calendar:'/dashboard',day_factors:'/data'};
- const nextLabel:Record<string,string>={...(menuMode&&{meals:copy('Ауысымды толтыруға өту','Перейти к заполнению смены')}),daily_sales:copy('Сатылымды қарау','Посмотреть продажи'),inventory_lots:copy('Қалдықтарды қарау','Посмотреть остатки'),recipes:copy('Рецепттерді қарау','Посмотреть рецепты'),supplier_offers:copy('Ұсыныстарды қарау','Посмотреть предложения'),suppliers:copy('Жеткізушілерді қарау','Посмотреть поставщиков'),day_factors:copy('Факторларды қарау','Посмотреть факторы')};
+ const nextRoute:Record<string,string>={daily_sales:'/sales',inventory_lots:'/inventory',recipes:'/recipes',supplier_offers:'/suppliers',suppliers:'/suppliers',branches:'/dashboard',meals:menuMode?'/day-close':'/sales',ingredients:ingredientMode?'/recipes':'/inventory',calendar:'/dashboard',day_factors:'/data'};
+ const nextLabel:Record<string,string>={...(menuMode&&{meals:copy('Ауысымды толтыруға өту','Перейти к заполнению смены')}),...(ingredientMode&&{ingredients:copy('Рецепттерге өту','Перейти к рецептам')}),daily_sales:copy('Сатылымды қарау','Посмотреть продажи'),inventory_lots:copy('Қалдықтарды қарау','Посмотреть остатки'),recipes:copy('Рецепттерді қарау','Посмотреть рецепты'),supplier_offers:copy('Ұсыныстарды қарау','Посмотреть предложения'),suppliers:copy('Жеткізушілерді қарау','Посмотреть поставщиков'),day_factors:copy('Факторларды қарау','Посмотреть факторы')};
+ const savedReturnPath=ingredientMode?null:returnPath;
  const savedCountDay=preview?.period?.from;
  const countDateReady=Boolean(savedCountDay&&savedCountDay===preview?.period?.to&&preview?.branch_ids?.length===1&&preview.branch_ids[0]===branch&&c.dataContext?.branch_id===branch&&c.dataContext.inventory_dates.includes(savedCountDay));
  async function refreshCountDates(){
@@ -249,10 +270,10 @@ export default function Imports(c:Context) {
  }
  function openImportedData(){
   if(countMode&&done){if(!countDateReady||c.workspaceBlocked)return;c.setInventoryDate(savedCountDay!)}
-  c.go(returnPath||nextRoute[preview!.kind]||'/dashboard');
+  c.go(savedReturnPath||nextRoute[preview!.kind]||'/dashboard');
  }
  return <div className="import-workspace">
-  <Heading title={menuMode?copy('Мәзірге тағам қосу','Добавить блюда в меню'):t('imports')} sub={menuMode?copy('Тағамдардың кодын, атауын және бағасын енгізіп, сақтар алдында тексеріңіз.','Введите коды, названия и цены блюд, затем проверьте меню перед сохранением.'):countMode?copy('Өлшенген қалдықтарды енгізіңіз. Жолдарды тексеріп, сақтауды растаңыз.','Введите измеренные остатки. Проверьте строки, затем подтвердите сохранение.'):copy('Файлды қосыңыз. Жолдарын тексеріңіз. Содан кейін ғана сақтаңыз.','Добавьте файл. Проверьте строки. Затем сохраните данные.')}/>
+  <Heading title={manual?.title?.[kk?0:1]||t('imports')} sub={manual?.hint[kk?0:1]||copy('Файлды қосыңыз. Жолдарын тексеріңіз. Содан кейін ғана сақтаңыз.','Добавьте файл. Проверьте строки. Затем сохраните данные.')}/>
   {!canImport&&<div className="alert info" role="status">{t('readOnlyImports')}</div>}
   <div className="import-context"><ShieldCheck size={20} aria-hidden="true"/><p>{t(real?'realImportNotice':'syntheticImportNotice')}{c.dataContext?.usage_mode==='TEST'&&<strong> · {t('testDataContext')}</strong>}{real&&configuredSource&&<span> · {t('branch')}: {configuredSource.branch_id}</span>}</p></div>
   <ol className="import-progress" aria-label={copy('Импорт қадамдары','Этапы импорта')}>{steps.map((label,index)=><li key={label} className={index<currentStep?'is-complete':index===currentStep?'is-current':''} aria-current={index===currentStep?'step':undefined}><span aria-hidden="true">{index<currentStep?<Check size={17}/>:index+1}</span><strong>{label}</strong></li>)}</ol>
@@ -267,10 +288,13 @@ export default function Imports(c:Context) {
    <div className="import-schema-guide"><div><p>{schemaPurpose[kind]?.[kk?0:1]}</p><code>{kind}.csv</code></div><a className="import-template-link" href={`/api/v1/imports/template/${kind}`}><ArrowDownToLine size={16}/>{copy('CSV үлгісі','Шаблон CSV')}</a></div>
    {canImport&&mode==='correction'&&<><div className="alert info">{t('importCorrectionHint')}{correctsBatch&&<span> · {t('importCorrects')}: {correctsBatch}</span>}</div><label>{t('importCorrectionReason')}<input aria-label={t('importCorrectionReason')} minLength={3} maxLength={1000} value={reason} disabled={locked} onChange={event=>{resetPreview();setReason(event.target.value)}}/></label>{reason.trim().length<3&&<p className="muted">{t('importReasonRequired')}</p>}</>}
    <div className="import-section-heading"><span className="import-section-number">02</span><div><h2>{menuMode?copy('Мәзірдегі тағамдар','Блюда в меню'):countMode?copy('Бастапқы қалдықты енгізіңіз','Введите начальные остатки'):copy('Файлды таңдаңыз','Выберите файл')}</h2><p>{copy('Тексеру деректерді сақтамайды. Нәтижесін алдымен көресіз.','Проверка ещё не сохраняет данные. Сначала вы увидите результат.')}</p></div></div>
-   {canImport&&kind==='meals'&&user?.role==='admin'&&mode==='append'&&<div className="pos-mode" role="group" aria-label={copy('Мәзірді енгізу тәсілі','Способ ввода меню')}><button className="button secondary" disabled={locked} aria-pressed={menuMode} onClick={()=>chooseManual('menu')}>{copy('Қолмен енгізу','Ввести вручную')}</button><button className="button secondary" disabled={locked} aria-pressed={!menuMode} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button></div>}
+   {canImport&&catalogEntry&&user?.role==='admin'&&mode==='append'&&<div className="pos-mode" role="group"
+    aria-label={catalogEntry==='menu'?copy('Мәзірді енгізу тәсілі','Способ ввода меню'):copy('Ингредиенттерді енгізу тәсілі','Способ ввода ингредиентов')}>
+    <button className="button secondary" disabled={locked} aria-pressed={manualEntry===catalogEntry} onClick={()=>chooseManual(catalogEntry)}>{copy('Қолмен енгізу','Ввести вручную')}</button>
+    <button className="button secondary" disabled={locked} aria-pressed={manualEntry!==catalogEntry} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button></div>}
    {canImport&&kind==='inventory_lots'&&mode==='append'&&<div className="pos-mode" role="group" aria-label={copy('Қалдықтарды енгізу тәсілі','Способ ввода остатков')}><button className="button secondary" disabled={locked} aria-pressed={!countMode} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button><button className="button secondary" disabled={locked} aria-pressed={countMode} onClick={()=>chooseManual('count')}>{copy('Қолмен енгізу','Ввести вручную')}</button></div>}
    {canImport&&kind==='daily_sales'&&mode==='append'&&<div className="pos-mode" role="group" aria-label={copy('Файл түрі','Формат файла')}><Button secondary disabled={locked} aria-pressed={!posMode} onClick={()=>{if(posMode){resetPreview();setPosMode(false)}}}>{copy('AsBoljam CSV үлгісі','Шаблон CSV AsBoljam')}</Button><Button secondary disabled={locked} aria-pressed={posMode} onClick={()=>{if(!posMode){resetPreview();setPosMode(true)}}}>{copy('Касса CSV бағандарын сәйкестендіру','Сопоставить CSV кассы')}</Button></div>}
-   {manualEntry&&canImport&&mode==='append'&&(countMode&&kind==='inventory_lots'||menuMode&&kind==='meals'&&user?.role==='admin')?(c.dataContext?.branch_id===branch?<ManualForm key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,configuredSource?.version,configuredSource?.purpose,c.dataContext?.data_origin])} c={c} disabled={busy||uncertain||manualBlocked} confirmed={done} onControl={setManualControl} onInvalidate={()=>{resetPreview();setText('')}} onPreview={previewManual} onNew={()=>{manualControl.current.discard();resetPreview();setText('')}}/>:<p role="status">{t('workspaceLoading')}</p>):posMode&&canImport&&kind==='daily_sales'&&mode==='append'?<PosImportWizard key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,declaredHash,c.dataContext?.data_origin])} c={c} source={{source_id:sourceId,mapping_version:mappingVersion,...(declaredHash?{declared_original_sha256:declaredHash}:{})}} disabled={Boolean(action)||uncertain} onBusy={setPosBusy} onInvalidate={resetPreview} onPreview={batch=>{resetPreview();setPreview(batch);setHistoryRevision(n=>n+1)}}/>:<>
+   {ManualForm&&manual?.kind===kind&&canImport&&mode==='append'&&(countMode||user?.role==='admin')?(c.dataContext?.branch_id===branch?<ManualForm key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,configuredSource?.version,configuredSource?.purpose,c.dataContext?.data_origin])} c={c} disabled={busy||uncertain||manualBlocked} confirmed={done} onControl={setManualControl} onInvalidate={()=>{resetPreview();setText('')}} onPreview={previewManual} onNew={()=>{manualControl.current.discard();resetPreview();setText('')}}/>:<p role="status">{t('workspaceLoading')}</p>):posMode&&canImport&&kind==='daily_sales'&&mode==='append'?<PosImportWizard key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,declaredHash,c.dataContext?.data_origin])} c={c} source={{source_id:sourceId,mapping_version:mappingVersion,...(declaredHash?{declared_original_sha256:declaredHash}:{})}} disabled={Boolean(action)||uncertain} onBusy={setPosBusy} onInvalidate={resetPreview} onPreview={batch=>{resetPreview();setPreview(batch);setHistoryRevision(n=>n+1)}}/>:<>
    <label className={`file-zone import-file-zone ${dragging?'is-dragging':''}`} onDragOver={event=>{event.preventDefault();if(canImport&&!locked)setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={event=>{event.preventDefault();setDragging(false);if(event.dataTransfer.files.length>1){setError(copy('Бір уақытта бір CSV файлын таңдаңыз.','Выберите один файл CSV за раз.'));return}void selectFile(event.dataTransfer.files[0])}}><span className="upload-icon"><FileUp size={27}/></span><strong>{filename||t('chooseFile')}</strong><span>{filename&&fileSize!=null?`${fmt(fileSize/1024,1)} KiB · ${copy('Басқа файлды таңдау үшін басыңыз','Нажмите, чтобы выбрать другой файл')}`:copy('Осында әкеліңіз немесе таңдау үшін басыңыз','Перетащите сюда или нажмите для выбора')}</span><span>{t('fileHint')}</span><input type="file" disabled={!canImport||locked} accept=".csv,text/csv" aria-label={t('chooseFile')} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void selectFile(file)}}/></label>
    <div className="import-actions"><span>{!online?t('offline'):t('importDuplicateHint')}</span><Button disabled={!canImport||!types.includes(kind)||!text||busy||!online||mode==='correction'&&reason.trim().length<3} onClick={()=>void validateText(text)}>{t('preview')}<ArrowRight size={16}/></Button></div>
    </>}
@@ -302,7 +326,7 @@ export default function Imports(c:Context) {
    {previewMode==='correction'&&Boolean(preview.changes?.length)?<div className="import-change-list">{preview.changes!.map((change,index)=><details key={index} open><summary>{t('importOperation_'+change.operation)} · <span className="import-change-key">{String(change.key)}</span></summary><Table t={t} rows={Array.from(new Set([...Object.keys(change.before||{}),...Object.keys(change.after||{})])).map(field=>({field,before:change.before?.[field]??'—',after:change.after?.[field]??'—'}))} columns={[{key:'field',label:t('field'),render:row=><span className="import-field-name">{fieldName(row.field)}<code>{row.field}</code></span>},{key:'before',label:t('importBefore')},{key:'after',label:t('importAfter')}]}/></details>)}</div>:!preview.errors?.length&&<Table t={t} rows={preview.preview||[]} columns={Object.keys(preview.preview?.[0]||{}).map(key=>({key,label:fieldName(key)===key?key:`${fieldName(key)} · ${key}`}))}/>}
    <div className="panel-actions" style={{flexWrap:'wrap'}}>
     {countMode&&done&&(!countDateReady||manualBlocked)&&!busy&&<div className="alert warning" role="status"><p>{copy('Қалдықтар сақталды, бірақ олардың күні қолжетімді кесінділер тізімінде әлі расталмады. Өткен күнге ауыспас үшін тізімді жаңартыңыз.','Остатки сохранены, но их дата ещё не подтверждена в списке доступных срезов. Обновите список, чтобы открыть новый остаток, а не предыдущую дату.')}</p><Button secondary disabled={!online||busy} onClick={()=>void refreshCountDates()}>{copy('Қалдық күндерін жаңарту','Обновить даты остатков')}</Button></div>}
-    {done?<><div className="alert success"><CheckCircle2 size={20}/>{t('importDone')}</div>{preview.receipt&&<p>{t('importReceipt')}: {t('importCount_new')} {fmt(preview.receipt.inserted_rows)} · {t('importCount_updated')} {fmt(preview.receipt.updated_rows)} · {t('importCount_unchanged')} {fmt(preview.receipt.unchanged_rows)}</p>}<Button disabled={countMode&&(busy||manualBlocked||!countDateReady)} onClick={openImportedData}>{returnPath?copy('Күннің жоспарына оралу','Вернуться к работе над планом'):nextLabel[preview.kind]||copy('Шолуға өту','Перейти к обзору')}<ArrowRight size={16}/></Button>{canImport&&correctionKinds.includes(preview.kind)&&types.includes(preview.kind)&&<Button secondary disabled={countMode&&(busy||manualBlocked)} onClick={()=>startCorrection(preview)}>{t('importCorrectBatch')}</Button>}</>:<>
+    {done?<><div className="alert success"><CheckCircle2 size={20}/>{t('importDone')}</div>{preview.receipt&&<p>{t('importReceipt')}: {t('importCount_new')} {fmt(preview.receipt.inserted_rows)} · {t('importCount_updated')} {fmt(preview.receipt.updated_rows)} · {t('importCount_unchanged')} {fmt(preview.receipt.unchanged_rows)}</p>}<Button disabled={countMode&&(busy||manualBlocked||!countDateReady)} onClick={openImportedData}>{savedReturnPath?copy('Күннің жоспарына оралу','Вернуться к работе над планом'):nextLabel[preview.kind]||copy('Шолуға өту','Перейти к обзору')}<ArrowRight size={16}/></Button>{canImport&&correctionKinds.includes(preview.kind)&&types.includes(preview.kind)&&<Button secondary disabled={countMode&&(busy||manualBlocked)} onClick={()=>startCorrection(preview)}>{t('importCorrectBatch')}</Button>}</>:<>
      <p className="import-save-note">{copy('Сақтау үшін бөлек растау керек. Бірдей жолдар қайталанбайды.','Для сохранения нужно отдельное подтверждение. Одинаковые строки не добавятся повторно.')}</p>
      {preview.counts&&<p><strong>{t('importCount_new')}: {fmt(preview.counts.new)} · {t('importCount_updated')}: {fmt(preview.counts.updated)} · {t('importCount_unchanged')}: {fmt(preview.counts.unchanged)}</strong></p>}
      {previewMode==='correction'&&<label style={{display:'flex',flexDirection:'row',gap:8,alignItems:'center'}}><input type="checkbox" checked={reviewed} disabled={busy} onChange={event=>setReviewed(event.target.checked)}/>{t('importCorrectionReviewed')}</label>}

@@ -270,7 +270,8 @@
         "explicit_correction",
         "sales_review",
         "analysis",
-        "reference_import_help"
+        "reference_import_help",
+        "add_ingredients_in_reference_help"
       ],
       "states": [
         "loading",
@@ -330,6 +331,7 @@
         "CSV_file",
         "manual_menu_entries",
         "manual_stock_counts",
+        "manual_ingredients_with_percent_yield",
         "kind",
         "source",
         "received_text_hash",

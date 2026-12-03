@@ -35,6 +35,7 @@ CASES = {
     'kitchen_waste_breakdown': Case('PREDAS_MIXED_WASTE_FIXTURE'),
     'procurement_lead_times': Case('PREDAS_LEAD_TIME_FIXTURE', ('--lead-time-options',), True),
     'manual_menu_entry': Case('PREDAS_MENU_ENTRY_FIXTURE'),
+    'manual_ingredient_entry': Case('PREDAS_INGREDIENT_ENTRY_FIXTURE'),
 }
 
 # Vite middleware serves the actual project config and API proxy. The OS assigns the port

@@ -5,6 +5,11 @@ export default function DataWorkspace(c:Context){
  const kk=c.lang==='kk',copy=(kz:string,ru:string)=>kk?kz:ru;
  const writable=c.dataContext?.operations_enabled===true;
  const sales=writable&&['admin','manager'].includes(c.user.role),stock=writable&&['admin','manager','warehouse'].includes(c.user.role);
+ const dc=c.dataContext,source=dc?.source;
+ const ingredientEntry=writable&&c.user.role==='admin'&&dc?.branch_id===c.branch&&
+  (dc.data_origin==='SYNTHETIC'&&dc.usage_mode==='DEMO'&&source===null||
+   dc.data_origin==='REAL'&&source?.branch_id===c.branch&&!!source.source_id&&!!source.mapping_version&&
+   (dc.usage_mode==='TEST'&&source.purpose==='test_fixture'||dc.usage_mode==='PILOT'&&source.purpose==='pilot'));
  const tasks=[
   {title:copy('Мәзірге тағам қосу','Добавить блюда в меню'),text:copy('Кассадағы кодты, атауды және бағаны қолмен енгізіңіз.','Введите код, название и цену каждого блюда без файла.'),icon:PenLine,path:'/imports?kind=meals&entry=menu',allowed:writable&&c.user.role==='admin'},
   {title:copy('Асүйдегі шығынды тексеру','Проверить потери на кухне'),text:copy('Есептен шығару себептері, тағамдар және есепке алынбаған күндер.','Причины списаний, блюда и дни без измерений.'),icon:History,path:'/kitchen-losses',allowed:['admin','manager','analyst'].includes(c.user.role)},
@@ -18,6 +23,13 @@ export default function DataWorkspace(c:Context){
   <section aria-labelledby="data-task-heading"><h2 id="data-task-heading">{copy('Не істеу керек?','Что нужно сделать?')}</h2><div className="data-task-list">{tasks.filter(task=>task.allowed).map(({title,text,icon:Icon,path})=><a className="data-task" key={path} href={path} onClick={event=>{event.preventDefault();c.go(path)}}><Icon size={24}/><span><strong>{title}</strong><span>{text}</span></span><ArrowRight size={20}/></a>)}</div>{!sales&&!stock&&<p className="alert info">{copy('Сіз деректерді қарай аласыз. Импорт пен түзетулерді рұқсаты бар қызметкер орындайды.','Вам доступен просмотр данных. Импорт и исправления выполняет сотрудник с соответствующими правами.')}</p>}</section>
   <section className="data-quality-note"><h2>{copy('Деректер жеткілікті ме?','Достаточно ли данных?')}</h2><p>{copy('Күндер аралығының болуы толықтықты дәлелдемейді. Болжам әр тағамның үздіксіз тарихын, ал сатып алу рецепттер мен нақты күннің қалдығын тексереді. Табылған мәселе есептеу экранында көрсетіледі.','Наличие диапазона дат ещё не подтверждает полноту. Прогноз проверяет непрерывную историю каждого блюда, закупка — рецепты и остатки на нужную дату. Обнаруженные проблемы показываются на экране расчёта.')}</p><button className="button secondary" onClick={()=>c.go('/forecasts')}>{copy('Күн жоспарына өту','Перейти к плану дня')}<ArrowRight size={16}/></button></section>
   <div className="data-review-links"><a href="/sales" onClick={event=>{event.preventDefault();c.go('/sales')}}><TrendingUp size={20}/><span><strong>{copy('Сатылымды тексеру','Проверить продажи')}</strong><span>{copy('Күндер, тағамдар және тарихтағы бос орындар','Дни, блюда и пробелы в истории')}</span></span><ArrowRight size={18}/></a><a href="/reports" onClick={event=>{event.preventDefault();c.go('/reports')}}><History size={20}/><span><strong>{copy('Болжам нәтижелерін талдау','Разобрать результаты прогнозов')}</strong><span>{copy('Өткен кезеңдегі қате және әдістерді салыстыру','Ошибка на прошлом периоде и сравнение методов')}</span></span><ArrowRight size={18}/></a></div>
-  <details className="data-reference-help"><summary>{copy('Анықтамалықтар және алғашқы жүктеу','Справочники и первая загрузка')}</summary><p>{copy('Алдымен бөлімшелер, тағамдар және ингредиенттер, содан кейін рецепттер мен жеткізушілер ұсыныстары жүктеледі. Барлық тоғыз CSV схемасы, үлгілері және импорт тарихы CSV бөлімінде сақталған.','Сначала загружаются филиалы, блюда и ингредиенты, затем рецепты и предложения поставщиков. Все девять схем CSV, шаблоны и история загрузок доступны в разделе CSV.')}</p><button className="text-button" onClick={()=>c.go('/imports')}>{copy('CSV үлгілері мен тарихын ашу','Открыть шаблоны CSV и историю')}<ArrowRight size={16}/></button></details>
+  <details className="data-reference-help"><summary>{copy('Анықтамалықтар және алғашқы жүктеу','Справочники и первая загрузка')}</summary>
+   <p>{copy('Алдымен бөлімшелер, тағамдар және ингредиенттер, содан кейін рецепттер мен жеткізушілер ұсыныстары жүктеледі. Барлық тоғыз CSV схемасы, үлгілері және импорт тарихы CSV бөлімінде сақталған.','Сначала загружаются филиалы, блюда и ингредиенты, затем рецепты и предложения поставщиков. Все девять схем CSV, шаблоны и история загрузок доступны в разделе CSV.')}</p>
+   <div className="import-actions">{ingredientEntry&&<a className="button secondary" href="/imports?kind=ingredients&entry=ingredients"
+    onClick={event=>{event.preventDefault();c.go('/imports?kind=ingredients&entry=ingredients')}}>
+    {copy('Ингредиенттерді қолмен қосу','Добавить ингредиенты вручную')}<ArrowRight size={16}/></a>}
+    <button className="text-button" onClick={()=>c.go('/imports')}>{copy('CSV үлгілері мен тарихын ашу','Открыть шаблоны CSV и историю')}<ArrowRight size={16}/></button>
+   </div>
+  </details>
  </div>;
 }
