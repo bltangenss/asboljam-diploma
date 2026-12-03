@@ -3708,6 +3708,40 @@
               "default": 25,
               "title": "Limit"
             }
+          },
+          {
+            "name": "meal_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Meal Id"
+            }
+          },
+          {
+            "name": "before_plan_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Plan Date"
+            }
           }
         ],
         "responses": {
@@ -15454,6 +15488,29 @@
             "type": "string",
             "format": "date",
             "title": "Date To"
+          },
+          "meal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Id"
+          },
+          "before_plan_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Plan Date"
           },
           "data_origin": {
             "type": "string",

@@ -15,6 +15,7 @@ class PilotBrowserCaseTests(unittest.TestCase):
             'cash_weekday_comparison': ((), False), 'platform_settlements': ((), False),
             'owner_price_navigation': (('--day-close-transfer',), False),
             'day_close_unserved': (('--day-close-transfer',), False),
+            'production_unserved': (('--day-close-transfer',), True),
             'day_close_table': (('--day-close-transfer',), False),
         }
         root = Path(__file__).resolve().parents[1]
@@ -31,7 +32,7 @@ class PilotBrowserCaseTests(unittest.TestCase):
                 self.assertIn("'REAL'",spec)
                 for flag in flags:
                     self.assertIn("add_argument('"+flag+"'",setup)
-        self.assertEqual(sum(catalog.CASES[n].expected_tests for n in selected),15)
+        self.assertEqual(sum(catalog.CASES[n].expected_tests for n in selected),16)
 
     def test_four_named_results_are_required_and_each_must_execute_once(self):
         name = 'owner_price_navigation'

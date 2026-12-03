@@ -15,15 +15,15 @@ class UnservedReportTests(unittest.TestCase):
     command = fixture.DayFinalizationTests.command
     close = fixture.DayFinalizationTests.close
 
-    def add_menu(self):
+    def add_menu(self, extra_meals=('only-unknown', 'known-zero')):
         with self.factory.begin() as db:
             insert_rows(db, 'fixture', 'meals', [dict(self.rows['meals'][0], meal_id=mid, meal_name=mid)
-                                                 for mid in ('only-unknown', 'known-zero')])
+                                                 for mid in extra_meals])
 
-    def write(self, day, observations, *, version=0, finish=True):
+    def write(self, day, observations, *, version=0, finish=True, menu=('test-meal', 'only-unknown', 'known-zero')):
         lines = []
         if observations is not None:
-            for meal in ('test-meal', 'only-unknown', 'known-zero'):
+            for meal in menu:
                 if meal not in observations:
                     lines.append(dict(meal_id=meal, state='not_offered'))
                     continue
@@ -113,6 +113,37 @@ class UnservedReportTests(unittest.TestCase):
         self.assertEqual(_stockouts([dict(meal_id='a',state='sold',stockout_flag=1)]*2),None)
         for count in ('7',-1,True,1_000_000_001):
             self.assertIsNone(_stockouts([dict(meal_id='a',state='sold',stockout_flag=1,unserved_portions=count)]))
+
+    def test_planning_filters_exact_dish_and_current_closures_before_plan(self):
+        menu = ('test-meal', '001', '1')
+        self.add_menu(menu[1:])
+        self.write('2026-05-05', {'001': 77}, menu=menu)  # before the 28-day interval
+        self.write('2026-05-06', {'1': 42}, menu=menu)
+        self.write('2026-05-30', {'001': 0, '1': 9}, menu=menu)
+        self.write('2026-06-01', {'001': None}, menu=menu)
+        self.write('2026-06-02', {'001': 7}, menu=menu)
+        base = dict(start='2026-05-06', end='2026-06-02', before_plan_date='2026-06-03', limit=1)
+        scoped = self.get(meal_id='001', **base)
+        self.assertEqual(scoped.status_code, 200, scoped.text)
+        doc = scoped.json()
+        self.assertEqual((doc['meal_id'], doc['before_plan_date'], doc['total_meals'], doc['next_cursor']),
+                         ('001', '2026-06-03', 1, None))
+        self.assertEqual(doc['coverage']['closed_service_days'], 4)
+        self.assertEqual(doc['coverage']['distinct_stockout_days'], 3)
+        self.assertEqual(doc['totals'], dict(cases=3,counted_cases=2,zero_cases=1,unknown_cases=1,unserved_from_counted=7))
+        self.assertEqual([row['meal_id'] for row in doc['meals']], ['001'])
+        self.assertEqual(self.get(meal_id='1', **base).json()['totals']['unserved_from_counted'], 51)
+        empty = self.get(meal_id='0001', **base).json()
+        self.assertEqual((empty['total_meals'],empty['meals'],empty['totals']['unserved_from_counted']), (0,[],None))
+        self.assertEqual(empty['coverage']['distinct_stockout_days'], 0)
+        self.assertNotIn('meal_id', self.get().json())
+        self.assertNotIn('before_plan_date', self.get().json())
+        self.assertEqual(self.get(meal_id='001', **dict(base, before_plan_date='2026-06-02')).status_code,422)
+        self.assertEqual(self.get(meal_id='001', **dict(base, start='2026-05-07')).status_code,422)
+        self.assertEqual(self.get(**base).status_code,422)
+        late = self.get('2026-05-07','2026-06-03',meal_id='001',before_plan_date='2026-07-01')
+        self.assertEqual(late.status_code,200,late.text)  # Business date is June 3 at the fixture's clock.
+        self.assertEqual(self.get(branch='other-branch', meal_id='001', **base).status_code,403)
 
     def test_range_increase_does_not_add_per_day_or_per_meal_queries(self):
         self.add_menu()

@@ -54,6 +54,8 @@ class UnservedReport(BaseModel):
     branch_id: str
     date_from: date
     date_to: date
+    meal_id: str | None = None
+    before_plan_date: date | None = None
     data_origin: str
     usage_mode: str
     source: ComparisonSource | None
@@ -109,7 +111,7 @@ def _current_signature(closure, version, signed_hash, signed_closure, signed_sou
         return False
 
 
-def unserved_report(db, org, branch, start, end, cursor, limit):
+def unserved_report(db, org, branch, start, end, cursor, limit, *, meal_id=None, before_plan_date=None):
     days = (end - start).days + 1
     if not 1 <= days <= MAX_REPORT_DAYS:
         raise DayCloseError('KITCHEN_REPORT_RANGE', 'Кезең 1–93 күн болуы керек.', 422)
@@ -117,6 +119,10 @@ def unserved_report(db, org, branch, start, end, cursor, limit):
     policy = day_policy(db, org)
     if end > policy['editable_until']:
         raise DayCloseError('BUSINESS_DATE_IN_FUTURE', 'Бұл күн әлі келген жоқ.', 422)
+    if before_plan_date is not None:
+        last = min(before_plan_date.toordinal() - 1, policy['editable_until'].toordinal())
+        if meal_id is None or end.toordinal() != last or days != 28:
+            raise DayCloseError('KITCHEN_REPORT_RANGE', 'Жоспарға дейінгі қолжетімді 28 күнді және тағамды таңдаңыз.', 422)
     source = context.get('source')
     if source and source['branch_id'] != branch:
         raise DayCloseError('SOURCE_BRANCH_MISMATCH', 'Бөлімше дерек көзіне сәйкес келмейді.', 409)
@@ -154,11 +160,13 @@ def unserved_report(db, org, branch, start, end, cursor, limit):
         if observations is None:
             coverage['excluded_closed_days'] += 1
             continue
+        if meal_id is not None:
+            observations = [(dish, count) for dish, count in observations if dish == meal_id]
         coverage['closed_service_days'] += 1
         if observations:
             coverage['distinct_stockout_days'] += 1
-        for meal_id, value in observations:
-            meal = by_meal.setdefault(meal_id, dict(meal_id=meal_id, counted_cases=0, zero_cases=0, observations=[],
+        for dish_id, value in observations:
+            meal = by_meal.setdefault(dish_id, dict(meal_id=dish_id, counted_cases=0, zero_cases=0, observations=[],
                                                     unserved_from_counted=None))
             meal['observations'].append((closure.business_date, closure.version, value))
             cases += 1
@@ -180,6 +188,8 @@ def unserved_report(db, org, branch, start, end, cursor, limit):
                    observations=[dict(business_date=day, closure_version=version, unserved_portions=value)
                                  for day, version, value in observations])
     return dict(branch_id=branch, date_from=start.isoformat(), date_to=end.isoformat(),
+                **({'meal_id': meal_id} if meal_id is not None else {}),
+                **({'before_plan_date': before_plan_date} if before_plan_date is not None else {}),
                 data_origin=context['data_origin'], usage_mode=context['usage_mode'], source=public_context(context)['source'],
                 coverage=coverage, totals=dict(cases=cases, counted_cases=counted, zero_cases=zeros, unknown_cases=cases-counted,
                                                unserved_from_counted=portions if counted else None),
@@ -188,13 +198,16 @@ def unserved_report(db, org, branch, start, end, cursor, limit):
 
 
 def register_unserved_report(app, *, current, get_db, roles, branch_access, fail):
-    @app.get('/api/v1/kitchen-losses/unserved', response_model=UnservedReport)
+    @app.get('/api/v1/kitchen-losses/unserved', response_model=UnservedReport, response_model_exclude_unset=True)
     def unserved_portions(branch_id: str, date_from: date, date_to: date,
                           cursor: int = Query(0, ge=0, le=100000), limit: int = Query(25, ge=1, le=50),
+                          meal_id: str | None = Query(None, pattern=r'^[A-Za-z0-9_-]{1,64}$'),
+                          before_plan_date: date | None = None,
                           db=Depends(kitchen_report_snapshot(get_db)), user=Depends(current)):
         roles(user, 'admin', 'manager', 'analyst')
         branch_access(db, user, branch_id)
         try:
-            return unserved_report(db, user.organization_id, branch_id, date_from, date_to, cursor, limit)
+            return unserved_report(db, user.organization_id, branch_id, date_from, date_to, cursor, limit,
+                                   meal_id=meal_id, before_plan_date=before_plan_date)
         except (DayCloseError, DataPolicyError) as exc:
             fail(exc.code, exc.message, exc.status)
