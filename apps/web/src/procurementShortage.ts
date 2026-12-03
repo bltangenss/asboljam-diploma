@@ -1,5 +1,3 @@
-const regular=new Intl.NumberFormat('kk-KZ',{maximumFractionDigits:3});
-
 // Use the same absolute threshold as the procurement engine. Compare significant digits
 // before converting to a display number so precision near 0.000001 is preserved.
 export function procurementQuantity(value:unknown){
@@ -19,7 +17,9 @@ export function procurementQuantity(value:unknown){
  if(magnitude>= -3n&&magnitude<=11n){
   const keep=Number(magnitude)+4;
   const thousandths=Number(digits.slice(0,keep).padEnd(keep,'0'))+(digits[keep]>='5'?1:0);
-  return {key,aboveTolerance,label:regular.format(thousandths/1000)};
+  const whole=String(Math.floor(thousandths/1000)).replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0');
+  const tail=String(thousandths%1000).padStart(3,'0').replace(/0+$/,'');
+  return {key,aboveTolerance,label:tail?whole+','+tail:whole};
  }
  const mantissa=digits[0]+(digits.length>1?','+digits.slice(1):'');
  let label:string;
