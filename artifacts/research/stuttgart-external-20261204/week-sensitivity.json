@@ -1,0 +1,258 @@
+{
+  "all_weeks": {
+    "observations": 392,
+    "actual": 7295,
+    "wape_percent": {
+      "seasonal_naive_7": "33.529815",
+      "rolling_mean_28": "28.951337",
+      "hist_gradient_boosting": "27.144072"
+    },
+    "boosting_gain_pp": {
+      "seasonal_naive_7": "6.385743",
+      "rolling_mean_28": "1.807265"
+    }
+  },
+  "weeks": [
+    {
+      "from": "2015-09-13",
+      "through": "2015-09-19",
+      "this_week": {
+        "observations": 49,
+        "actual": 841,
+        "wape_percent": {
+          "seasonal_naive_7": "24.375743",
+          "rolling_mean_28": "25.050960",
+          "hist_gradient_boosting": "22.937630"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "1.438113",
+          "rolling_mean_28": "2.113330"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6454,
+        "wape_percent": {
+          "seasonal_naive_7": "34.722653",
+          "rolling_mean_28": "29.459582",
+          "hist_gradient_boosting": "27.692200"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "7.030453",
+          "rolling_mean_28": "1.767382"
+        }
+      }
+    },
+    {
+      "from": "2015-09-20",
+      "through": "2015-09-26",
+      "this_week": {
+        "observations": 49,
+        "actual": 786,
+        "wape_percent": {
+          "seasonal_naive_7": "28.625954",
+          "rolling_mean_28": "26.213195",
+          "hist_gradient_boosting": "25.094019"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "3.531936",
+          "rolling_mean_28": "1.119177"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6509,
+        "wape_percent": {
+          "seasonal_naive_7": "34.121985",
+          "rolling_mean_28": "29.281983",
+          "hist_gradient_boosting": "27.391628"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "6.730357",
+          "rolling_mean_28": "1.890355"
+        }
+      }
+    },
+    {
+      "from": "2015-09-27",
+      "through": "2015-10-03",
+      "this_week": {
+        "observations": 49,
+        "actual": 834,
+        "wape_percent": {
+          "seasonal_naive_7": "32.374101",
+          "rolling_mean_28": "26.241864",
+          "hist_gradient_boosting": "22.110614"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "10.263486",
+          "rolling_mean_28": "4.131249"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6461,
+        "wape_percent": {
+          "seasonal_naive_7": "33.678997",
+          "rolling_mean_28": "29.301081",
+          "hist_gradient_boosting": "27.793802"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "5.885195",
+          "rolling_mean_28": "1.507280"
+        }
+      }
+    },
+    {
+      "from": "2015-10-04",
+      "through": "2015-10-10",
+      "this_week": {
+        "observations": 49,
+        "actual": 960,
+        "wape_percent": {
+          "seasonal_naive_7": "26.250000",
+          "rolling_mean_28": "31.726190",
+          "hist_gradient_boosting": "23.295613"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "2.954387",
+          "rolling_mean_28": "8.430578"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6335,
+        "wape_percent": {
+          "seasonal_naive_7": "34.632991",
+          "rolling_mean_28": "28.530838",
+          "hist_gradient_boosting": "27.727264"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "6.905727",
+          "rolling_mean_28": "0.803574"
+        }
+      }
+    },
+    {
+      "from": "2015-10-11",
+      "through": "2015-10-17",
+      "this_week": {
+        "observations": 49,
+        "actual": 1054,
+        "wape_percent": {
+          "seasonal_naive_7": "33.206831",
+          "rolling_mean_28": "29.252507",
+          "hist_gradient_boosting": "25.630799"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "7.576032",
+          "rolling_mean_28": "3.621708"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6241,
+        "wape_percent": {
+          "seasonal_naive_7": "33.584361",
+          "rolling_mean_28": "28.900474",
+          "hist_gradient_boosting": "27.399638"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "6.184723",
+          "rolling_mean_28": "1.500835"
+        }
+      }
+    },
+    {
+      "from": "2015-10-18",
+      "through": "2015-10-24",
+      "this_week": {
+        "observations": 49,
+        "actual": 923,
+        "wape_percent": {
+          "seasonal_naive_7": "38.461538",
+          "rolling_mean_28": "31.357375",
+          "hist_gradient_boosting": "32.132019"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "6.329520",
+          "rolling_mean_28": "-0.774644"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6372,
+        "wape_percent": {
+          "seasonal_naive_7": "32.815443",
+          "rolling_mean_28": "28.602816",
+          "hist_gradient_boosting": "26.421556"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "6.393887",
+          "rolling_mean_28": "2.181260"
+        }
+      }
+    },
+    {
+      "from": "2015-10-25",
+      "through": "2015-10-31",
+      "this_week": {
+        "observations": 49,
+        "actual": 935,
+        "wape_percent": {
+          "seasonal_naive_7": "34.010695",
+          "rolling_mean_28": "28.017571",
+          "hist_gradient_boosting": "24.030692"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "9.980003",
+          "rolling_mean_28": "3.986879"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6360,
+        "wape_percent": {
+          "seasonal_naive_7": "33.459119",
+          "rolling_mean_28": "29.088612",
+          "hist_gradient_boosting": "27.601778"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "5.857341",
+          "rolling_mean_28": "1.486834"
+        }
+      }
+    },
+    {
+      "from": "2015-11-01",
+      "through": "2015-11-07",
+      "this_week": {
+        "observations": 49,
+        "actual": 962,
+        "wape_percent": {
+          "seasonal_naive_7": "48.960499",
+          "rolling_mean_28": "32.447282",
+          "hist_gradient_boosting": "40.598863"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "8.361636",
+          "rolling_mean_28": "-8.151581"
+        }
+      },
+      "remaining_after_omission": {
+        "observations": 343,
+        "actual": 6333,
+        "wape_percent": {
+          "seasonal_naive_7": "31.185852",
+          "rolling_mean_28": "28.420293",
+          "hist_gradient_boosting": "25.100252"
+        },
+        "boosting_gain_pp": {
+          "seasonal_naive_7": "6.085599",
+          "rolling_mean_28": "3.320040"
+        }
+      }
+    }
+  ],
+  "predictions_sha256": "94fee3b39152679b8faee3052584992e9cc5895b76705ca29043204ec055405f"
+}
