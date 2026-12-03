@@ -1,0 +1,152 @@
+{
+  "source_commit": "d833a076065793f946d661b0a578f69dbd4536e5",
+  "verified_on": "2026-12-04",
+  "timezone": "Asia/Qyzylorda",
+  "package": "kz.asboljam.demo.preview",
+  "api_url": "http://127.0.0.1:8000/api/v1",
+  "min_sdk": 24,
+  "target_sdk": 36,
+  "debuggable": false,
+  "apk_signature": "v2, one Expo template Android Debug certificate",
+  "certificate_sha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+  "workspace_hermes_sha256": "57319dcf7cfe52782477b6a330506d220d3ee8e76707d3b8e9ee7e1e8bd5d273",
+  "workspace_hermes_bytes": 1081108,
+  "zip_crc": "all entries read",
+  "cleartext_domains": [
+    "127.0.0.1"
+  ],
+  "apks": [
+    {
+      "abi": "arm64-v8a",
+      "file": "Predas_Preview_arm64-v8a.apk",
+      "bytes": 24137237,
+      "sha256": "fd10243bdb9b272edea2c4034fb17701a27a935e0d06cb2bec590bb804fbbd30"
+    },
+    {
+      "abi": "x86_64",
+      "file": "Predas_Preview_x86_64.apk",
+      "bytes": 24425683,
+      "sha256": "dbe40b545841cea1a7a8b0a7653e4d14ba6361767837e10da7f4fbc1f8b68920"
+    }
+  ],
+  "emulator": {
+    "image": "android-24/default/x86_64",
+    "headless": true,
+    "fixtures": "generated separately, private SQLite and API from the APK source commit",
+    "metro_started": false,
+    "login_before_api_tunnel": true,
+    "cases": [
+      {
+        "data_origin": "SYNTHETIC",
+        "usage": "DEMO",
+        "visible_date": "2026-01-01",
+        "verified_screen": "scoped dashboard and dated stock count",
+        "session_restored_after_force_stop": true,
+        "http_route_status_counts": [
+          {
+            "operation": "auth/refresh",
+            "status": 200,
+            "scope_checks": [],
+            "count": 1
+          },
+          {
+            "operation": "auth/token",
+            "status": 200,
+            "scope_checks": [],
+            "count": 1
+          },
+          {
+            "operation": "branches",
+            "status": 200,
+            "scope_checks": [],
+            "count": 2
+          },
+          {
+            "operation": "dashboard",
+            "status": 200,
+            "scope_checks": [
+              "selected_branch"
+            ],
+            "count": 2
+          },
+          {
+            "operation": "inventory",
+            "status": 200,
+            "scope_checks": [
+              "selected_branch",
+              "selected_snapshot"
+            ],
+            "count": 1
+          },
+          {
+            "operation": "meals",
+            "status": 200,
+            "scope_checks": [],
+            "count": 2
+          },
+          {
+            "operation": "settings",
+            "status": 200,
+            "scope_checks": [
+              "selected_branch"
+            ],
+            "count": 3
+          }
+        ],
+        "independent_real_policy_probe": null,
+        "temporary_api_db_and_avd_removed": true
+      },
+      {
+        "data_origin": "REAL",
+        "usage": "TEST",
+        "visible_date": "2026-12-04",
+        "verified_screen": "scoped profile and explicit web instruction",
+        "session_restored_after_force_stop": true,
+        "http_route_status_counts": [
+          {
+            "operation": "auth/refresh",
+            "status": 200,
+            "scope_checks": [],
+            "count": 1
+          },
+          {
+            "operation": "auth/token",
+            "status": 200,
+            "scope_checks": [],
+            "count": 1
+          },
+          {
+            "operation": "settings",
+            "status": 200,
+            "scope_checks": [
+              "selected_branch"
+            ],
+            "count": 4
+          }
+        ],
+        "independent_real_policy_probe": {
+          "operation": "inventory",
+          "http_status": 403,
+          "code": "NATIVE_REAL_UNSUPPORTED"
+        },
+        "temporary_api_db_and_avd_removed": true
+      }
+    ]
+  },
+  "not_tested": [
+    "physical arm64 hardware",
+    "external HTTPS server",
+    "iOS"
+  ],
+  "rebuild_example_with_configured_jdk_and_sdk": "python scripts/build_android_preview.py --revision d833a076065793f946d661b0a578f69dbd4536e5 --usb --abi arm64-v8a x86_64 --out releases/2026-12-04-preview-usb",
+  "build_environment": {
+    "platform": "Windows",
+    "jdk_major": 21,
+    "gradle": "9.0.0",
+    "ndk": "27.1.12297006",
+    "cmake": "3.22.1",
+    "gradle_workers": 1,
+    "ninja_compile_and_link_pool_depth": 1,
+    "gradle_heap_mib": 1408
+  }
+}
