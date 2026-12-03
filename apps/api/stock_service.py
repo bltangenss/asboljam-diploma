@@ -16,7 +16,7 @@ from datetime import date, timedelta
 import re
 import uuid
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import JSON, case, cast, func, literal, or_, select, true, update
 
 from .accounts import lock_user
 from .data_policy import (DEMO_TARGET, business_clock, ensure_rows, policy_context)
@@ -185,6 +185,11 @@ def _history(db, ledger, anchors=None):
     anchors = _anchors(db, ledger) if anchors is None else anchors
     rows = list(db.scalars(select(StockMovement).where(StockMovement.ledger_id == ledger.id)
                           .order_by(StockMovement.sequence)))
+    _validate_history(ledger, anchors, rows)
+    return [_movement_view(row) for row in rows]
+
+
+def _validate_history(ledger, anchors, rows):
     if any(row.organization_id != ledger.organization_id or row.branch_id != ledger.branch_id for row in rows):
         reject('STOCK_HISTORY_INVALID', 'Stored journal scope is inconsistent.', 409)
     if ledger.version != len(rows) + len(anchors) + 1:
@@ -200,14 +205,50 @@ def _history(db, ledger, anchors=None):
                 or watermark and rows[watermark - 1].business_date >= anchor.count_date
                 or watermark < len(rows) and rows[watermark].business_date < anchor.count_date):
             reject('STOCK_HISTORY_INVALID', 'Counted-anchor movement boundary is inconsistent.', 409)
-    return [_movement_view(row) for row in rows]
 
 
-def _frozen_catalog(ledger, history, anchors=()):
+def _position_history(db, ledger, anchors, anchor):
+    """Load complete documents only when they can affect this opening or latest.
+
+    Before the accepted count, scope, sequence, date, original/reversal links
+    and source references still matter. Preserve them and all recorded units
+    without transferring the lines or recipe evidence of every closed document.
+    """
+    cutoff = anchor.through_movement_sequence if anchor else 0
+    if not cutoff:
+        return (), _history(db, ledger, anchors), ()
+    m = StockMovement
+    closed = (m.ledger_id == ledger.id, m.sequence <= cutoff)
+    headers = list(db.execute(select(m.id, m.sequence, m.business_date, m.branch_id, m.organization_id,
+                                     m.source_reference, m.reverses_id).where(*closed).order_by(m.sequence)))
+    tail = list(db.scalars(select(m).where(m.ledger_id == ledger.id, m.sequence > cutoff).order_by(m.sequence)))
+    _validate_history(ledger, anchors, [*headers, *tail])
+    if db.get_bind().dialect.name == 'sqlite':
+        arrays = case((func.json_type(m.entries) == 'array', m.entries), else_='[null]')
+        entries = func.json_each(arrays).table_valued('value', 'type')
+        ingredient = case((entries.c.type == 'object', func.json_extract(entries.c.value, '$.ingredient_id')))
+        unit = case((entries.c.type == 'object', func.json_extract(entries.c.value, '$.unit')))
+    else:
+        arrays = case((func.json_typeof(m.entries) == 'array', m.entries), else_=cast(literal('[null]'), JSON))
+        entries = func.json_array_elements(arrays).table_valued('value')
+        key_type = func.json_typeof(func.json_extract_path(entries.c.value, 'ingredient_id'))
+        ingredient = case((key_type == 'string', func.json_extract_path_text(entries.c.value, 'ingredient_id')))
+        unit = func.json_extract_path_text(entries.c.value, 'unit')
+    pairs = db.execute(select(ingredient, unit).select_from(m).join(entries, true()).where(*closed).distinct())
+    units = []
+    for ingredient_id, recorded_unit in pairs:
+        if not isinstance(ingredient_id, str) or recorded_unit not in ('kg', 'L'):
+            # Let the original history validation interpret unusual legacy JSON.
+            return (), _history(db, ledger, anchors), ()
+        units.append({'ingredient_id':ingredient_id, 'unit':recorded_unit})
+    return headers, [_movement_view(row) for row in tail], units
+
+
+def _frozen_catalog(ledger, history, anchors=(), sealed_units=()):
     # Historical reading uses the units actually captured in its stock evidence.
     # A later catalog edit must not rewrite or prevent reading that history.
     result = {}
-    for row in [*ledger.baseline_rows, *(row for anchor in anchors for row in anchor.counted_rows),
+    for row in [*ledger.baseline_rows, *(row for anchor in anchors for row in anchor.counted_rows), *sealed_units,
                 *(entry for movement in history for entry in movement['entries'])]:
         ingredient, unit = row['ingredient_id'], row['unit']
         if ingredient in result and result[ingredient]['unit'] != unit:
@@ -216,14 +257,18 @@ def _frozen_catalog(ledger, history, anchors=()):
     return result
 
 
-def _position(ledger, history, opening_date, anchors=()):
-    catalog = _frozen_catalog(ledger, history, anchors)
+def _position(ledger, history, opening_date, anchors=(), sealed_units=()):
+    catalog = _frozen_catalog(ledger, history, anchors, sealed_units)
     anchor = _selected_anchor(anchors, opening_date)
     source_date = anchor.count_date if anchor else ledger.baseline_date
     source_rows = anchor.counted_rows if anchor else ledger.baseline_rows
     watermark = anchor.through_movement_sequence if anchor else 0
     baseline = opening_state(source_rows, branch_id=ledger.branch_id,
         snapshot_date=source_date, data_origin=ledger.data_context['data_origin'], ingredients=catalog)
+    if opening_date == source_date:
+        # All headers, date ordering, anchor boundaries and frozen units were
+        # checked above. Movements on the count date affect the next opening.
+        return baseline, []
     state, selected = replay(baseline, [row for row in history if row['sequence'] > watermark],
         baseline_date=source_date, target_date=opening_date, ingredients=catalog, starting_sequence=watermark)
     return state, selected
@@ -233,11 +278,11 @@ def _rows(state):
     return [deepcopy(state[key]) for key in sorted(state)]
 
 
-def _latest(ledger, history, anchors=()):
+def _latest(ledger, history, anchors=(), sealed_units=()):
     last_day = max(history[-1]['business_date'] if history else ledger.baseline_date,
                    anchors[-1].count_date if anchors else ledger.baseline_date)
     through = (date.fromisoformat(last_day) + timedelta(days=1)).isoformat()
-    return _position(ledger, history, through, anchors)[0], last_day if history or anchors else None
+    return _position(ledger, history, through, anchors, sealed_units)[0], last_day if history or anchors else None
 
 
 def _snapshot(db, organization_id, branch_id, snapshot_date, context, ingredients):
@@ -432,11 +477,12 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
     anchors = _anchors(db, ledger)
     active_anchor = anchors[-1] if anchors else None
     _require_fresh(db, ledger, context, active_anchor)
-    history = _history(db, ledger, anchors)
-    latest, last_day = _latest(ledger, history, anchors)
+    sealed, history, units = _position_history(db, ledger, anchors, active_anchor)
+    latest, last_day = _latest(ledger, history, anchors, units)
     if business_date < (last_day or ledger.baseline_date):
         reject('STOCK_BACKDATED', 'Post a later correcting operation instead of changing prior stock history.', 409)
     known_references = {row['source_reference'] for row in history}
+    known_references.update(row.source_reference for row in sealed)
     if supplier_invoice_number is None and source_reference in known_references:
         reject('STOCK_SOURCE_DUPLICATE', 'This business document already appears in the journal.', 409)
     ingredients = _ingredients(db, actor.organization_id, context)
@@ -446,12 +492,15 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
         if lines is not None or recipe_usage is not None:
             reject('STOCK_REVERSAL_INPUT', 'Reversal quantities are derived only from the original movement.')
         identifier(reverses_id)
+        if any(row.id == reverses_id for row in sealed):
+            reject('STOCK_REVERSAL_BEFORE_ANCHOR', 'This movement predates the accepted count; post a new explicit adjustment instead.', 409)
         original = next((row for row in history if row['id'] == reverses_id), None)
         if original is None:
             reject('STOCK_MOVEMENT_NOT_FOUND', 'The original scoped movement does not exist.', 404)
         if active_anchor and original['sequence'] <= active_anchor.through_movement_sequence:
             reject('STOCK_REVERSAL_BEFORE_ANCHOR', 'This movement predates the accepted count; post a new explicit adjustment instead.', 409)
-        if original['kind'] == 'reversal' or any(row['reverses_id'] == reverses_id for row in history):
+        if (original['kind'] == 'reversal' or any(row['reverses_id'] == reverses_id for row in history)
+                or any(row.reverses_id == reverses_id for row in sealed)):
             reject('STOCK_REVERSAL_INVALID', 'A reversal cannot be reversed or applied twice.', 409)
         effective_lines = reverse_entries(original['entries'])
         if original['kind'] == 'receipt':
@@ -497,7 +546,7 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
     if kind == 'recipe_usage':
         check_recipe_allocation(entries, recipe['requirements'])
     evidence = dict(operation='movement', organization_id=actor.organization_id, actor_id=actor.id,
-        ledger_id=ledger.id, branch_id=branch_id, version=ledger.version, sequence=len(history) + 1, kind=kind,
+        ledger_id=ledger.id, branch_id=branch_id, version=ledger.version, sequence=len(sealed) + len(history) + 1, kind=kind,
         business_date=business_date, source_reference=source_reference, reason=reason,
         reverses_id=reverses_id, entries=entries, recipe_evidence=recipe_evidence,
         baseline_lineage=ledger.baseline_lineage, count_anchor=_anchor_summary(active_anchor), data_context=context,
@@ -594,10 +643,12 @@ def get_position(db, user, *, branch_id, opening_date):
             latest={'through_business_date': None, 'rows': None, 'count_anchor': None, 'source_freshness': 'unknown'},
             public_context=public_context(context))
     anchors = _anchors(db, ledger)
-    history = _history(db, ledger, anchors)
-    opening, _ = _position(ledger, history, opening_date, anchors)
-    latest, through = _latest(ledger, history, anchors)
     opening_anchor, latest_anchor = _selected_anchor(anchors, opening_date), anchors[-1] if anchors else None
+    counted_date = opening_anchor.count_date if opening_anchor else ledger.baseline_date
+    start_anchor = latest_anchor if opening_date == counted_date else opening_anchor
+    _, history, units = _position_history(db, ledger, anchors, start_anchor)
+    opening, _ = _position(ledger, history, opening_date, anchors, units)
+    latest, through = _latest(ledger, history, anchors, units)
     freshness = _freshness(db, ledger, context, latest_anchor)
     opening_freshness = _freshness(db, ledger, context, opening_anchor)['effective_freshness']
     return dict(ledger=_ledger_view(ledger), version=ledger.version, **freshness,
