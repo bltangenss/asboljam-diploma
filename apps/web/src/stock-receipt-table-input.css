@@ -1,0 +1,7 @@
+.stock-receipt-paste{min-width:0;border-block:1px solid var(--border);margin:1rem 0;padding:.55rem 0;overflow-wrap:anywhere}
+.stock-receipt-paste summary{cursor:pointer;padding:.3rem 0;font-weight:600}
+.stock-receipt-paste p,.stock-receipt-paste ul{margin:.6rem 0}
+.stock-receipt-paste label{display:grid;gap:.35rem;margin:.75rem 0}
+.stock-receipt-paste textarea{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;padding:.6rem;resize:vertical;font:inherit;tab-size:2}
+.stock-receipt-paste .stock-receipt-headers{font-size:.85rem}
+.stock-line-pager{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .75rem;margin:.7rem 0}
