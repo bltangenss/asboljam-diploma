@@ -1,0 +1,64 @@
+{
+  "version": {
+    "server": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "pg_dump": "pg_dump (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "pg_restore": "pg_restore (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)"
+  },
+  "origin": "REAL/TEST",
+  "business_date": "2026-12-04",
+  "confirmed_sold_portions": 15,
+  "receipt_quantity_kg": "2.50",
+  "unit_price_kzt": "152.25",
+  "verification_script_git_blob": "7c9f29027ed54a8cadae879ef1c5a0fab6a8e8bd",
+  "procedure": "REAL/TEST generated fixtures. Actual local HTTP API, worker forecast and procurement, explicit human approval request, paid receipt against that order, confirmed physical count and shift. pg_dump custom and pg_restore --exit-on-error into a new database for each case.",
+  "positive": {
+    "returncode": 0,
+    "status": "passed",
+    "counts": {
+      "branches": 1,
+      "plans": 1,
+      "decided_plan_exports": 1,
+      "audit_rows": 15,
+      "runs": 2,
+      "import_batches": 1,
+      "csv_exports": 9,
+      "stock_movements_rows": 1,
+      "accepted_counts_rows": 1,
+      "paid_prices_rows": 1,
+      "order_register_rows": 1,
+      "closed_shifts": 1,
+      "incomplete_order_registers": 0
+    },
+    "failed_checks": [],
+    "check_count": 14,
+    "dump_bytes": 136364,
+    "dump_sha256": "40b5996239e0c2ae39d61d34d6f30826e5c5872684f3af0f0e3b6dbfba7fd55e"
+  },
+  "negative": {
+    "returncode": 1,
+    "status": "failed",
+    "counts": {
+      "branches": 1,
+      "plans": 1,
+      "decided_plan_exports": 1,
+      "audit_rows": 16,
+      "runs": 2,
+      "import_batches": 1,
+      "csv_exports": 9,
+      "stock_movements_rows": 1,
+      "accepted_counts_rows": 1,
+      "paid_prices_rows": 1,
+      "order_register_rows": 1,
+      "closed_shifts": 1,
+      "incomplete_order_registers": 0
+    },
+    "failed_checks": [
+      "dated_operations_identical"
+    ],
+    "check_count": 14,
+    "dump_bytes": 136541,
+    "dump_sha256": "d6b074c1e1336aeb5be7471de9c204c0d5007f9ef1d4c14ba3c403b00da5103f"
+  },
+  "negative_change": "Only the paid price evidence row was removed in the separately restored copy.",
+  "limits": "Local PostgreSQL 16.15 only, generated operational records. No live POS, supplier transmission, physical warehouse or hosted database."
+}
