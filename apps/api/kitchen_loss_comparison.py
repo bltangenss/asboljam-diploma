@@ -8,13 +8,13 @@ from typing import Annotated, Literal
 
 from fastapi import Depends
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .data_policy import DataPolicyError, policy_context
 from .day_close import DayCloseError, KitchenEntry, day_policy, kitchen_completeness
-from .day_finalization import _closure_document, _digest, _instant, sales_digest
-from .db import DayClosure, DayFinalization, Record, User, now
+from .day_finalization import _closure_document, _digest, _instant, latest_seals, sales_digest
+from .db import DayClosure, Record, User, now
 from .forecast_review import _fact_status
 from .kitchen_losses import kitchen_report_snapshot
 from .production import SourceId
@@ -133,29 +133,6 @@ def calendar_pairs(baseline, comparison):
             slots[day.weekday()].append(day.isoformat())
     paired = [p for weekday in range(7) for p in zip_longest(buckets[0][weekday], buckets[1][weekday])]
     return sorted(paired, key=lambda p: (p[0] is None, p[0] or '', p[1] or ''))
-
-
-def latest_seals(db, org, branch, days):
-    latest = (
-        select(DayFinalization.business_date, func.max(DayFinalization.closure_version).label('version'))
-        .where(
-            DayFinalization.organization_id == org,
-            DayFinalization.branch_id == branch,
-            DayFinalization.business_date.in_(days),
-        )
-        .group_by(DayFinalization.business_date)
-        .subquery()
-    )
-    query = (
-        select(DayFinalization)
-        .join(
-            latest,
-            (DayFinalization.business_date == latest.c.business_date)
-            & (DayFinalization.closure_version == latest.c.version),
-        )
-        .where(DayFinalization.organization_id == org, DayFinalization.branch_id == branch)
-    )
-    return {seal.business_date: seal for seal in db.scalars(query)}
 
 
 def inspect_day(closure, records, context, seal, instant):

@@ -12,7 +12,7 @@ import hashlib
 import json
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from .db import Audit, DayClosure, DayFinalization, Job, Organization, Record, User, now
 
@@ -96,6 +96,23 @@ def current_finalization(db, organization_id, branch_id, day):
     return _metadata(record) if record else None
 
 
+def latest_seals(db, org, branch, days):
+    """Load the newest evidence per business day, whether active or revoked."""
+    latest = (
+        select(DayFinalization.business_date, func.max(DayFinalization.closure_version).label('version'))
+        .where(DayFinalization.organization_id == org, DayFinalization.branch_id == branch,
+               DayFinalization.business_date.in_(days))
+        .group_by(DayFinalization.business_date).subquery()
+    )
+    query = (
+        select(DayFinalization)
+        .join(latest, (DayFinalization.business_date == latest.c.business_date)
+              & (DayFinalization.closure_version == latest.c.version))
+        .where(DayFinalization.organization_id == org, DayFinalization.branch_id == branch)
+    )
+    return {seal.business_date: seal for seal in db.scalars(query.execution_options(populate_existing=True))}
+
+
 def current_finalizations(db, organization_id, scoped_dates):
     """One tenant-scoped read for all selected history dates, including revoked evidence."""
     requested = {(str(branch), str(day)) for branch, day in scoped_dates}
@@ -124,10 +141,29 @@ def _matching_record(db, organization_id, branch_id, dependency):
     if record is None or _dependency(record) != dependency:
         _invalid('DAY_FINALIZATION_CHANGED')
     # A materialized evidence row is checked as well as the supplied hash.
-    if (sales_digest(record.sealed_sales) != record.sales_sha256
-            or _digest(record.sealed_closure) != record.closure_sha256):
+    if not _frozen_rows_match(record):
         _invalid()
     return record
+
+
+def _frozen_rows_match(record):
+    return (sales_digest(record.sealed_sales) == record.sales_sha256
+            and _digest(record.sealed_closure) == record.closure_sha256)
+
+
+def _current_closure_matches(record, closure):
+    return (closure is not None and closure.status == 'closed' and closure.version == record.closure_version
+            and _digest(_closure_document(closure)) == record.closure_sha256)
+
+
+def report_seal_is_current(record, closure, sales, context):
+    """Check the newest row and its evidence loaded together in a report's read snapshot."""
+    try:
+        return (_frozen_rows_match(record) and _instant(record.declared_at_utc) <= _instant(now())
+                and record.revoked_at is None and _current_closure_matches(record, closure)
+                and sales_digest(sales) == record.sales_sha256 and context == record.source_context)
+    except (FinalizationError, KeyError, TypeError, ValueError):
+        return False
 
 
 def validate_finalization_dependency(db, organization_id, branch_id, dependency, *, as_of_utc=None, require_current=True):
@@ -141,9 +177,7 @@ def validate_finalization_dependency(db, organization_id, branch_id, dependency,
             _invalid('DAY_FINALIZATION_REVOKED')
         latest = _latest(db, organization_id, branch_id, record.business_date)
         closure = db.get(DayClosure, (organization_id, branch_id, record.business_date), populate_existing=True)
-        if (latest is None or latest.id != record.id or closure is None or closure.status != 'closed'
-                or closure.version != record.closure_version
-                or _digest(_closure_document(closure)) != record.closure_sha256
+        if (latest is None or latest.id != record.id or not _current_closure_matches(record, closure)
                 or sales_digest(_sales(db, organization_id, branch_id, record.business_date)) != record.sales_sha256
                 or policy_context(db, organization_id) != record.source_context):
             _invalid('DAY_FINALIZATION_CHANGED')

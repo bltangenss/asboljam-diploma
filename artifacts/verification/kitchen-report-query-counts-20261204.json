@@ -1,0 +1,117 @@
+{
+  "evidence_version": 1,
+  "measured_on": "2026-12-04",
+  "scope": "Local read-only kitchen_loss_report service. Generated single-branch REAL/TEST fixtures with one measured dish per service day.",
+  "baseline_git_commit": "368a6478abfcd956e575ed2ddeb2a6a010a85dbc",
+  "baseline_report_git_blob": "e7229a70a50208e0c3e2f395cbb413e048d78f59",
+  "method": {
+    "fixture": "tests/test_kitchen_loss_batch.py::PeriodEvidenceTests.fill_period",
+    "period": [
+      "2026-03-03",
+      "2026-06-03"
+    ],
+    "dates_inclusive": true,
+    "select_counter": "SQLAlchemy before_cursor_execute; counts SELECT statements within the service, excludes fixture construction and HTTP authentication.",
+    "timing": "One warm-up then three local wall-clock samples per implementation on the same SQLite data and in separate sessions. Other machine activity was not controlled.",
+    "report_sha256": "UTF-8 JSON with sorted object keys, original array order, ensure_ascii=False and compact separators. Compared complete return values.",
+    "batch_calendar_days": 7
+  },
+  "sqlite": {
+    "python": "3.13.9",
+    "sqlite": "3.50.4",
+    "sqlalchemy": "2.0.48",
+    "healthy": [
+      {
+        "calendar_days": 1,
+        "closed_service_days": 1,
+        "measured_meal_days": 1,
+        "select_before": 15,
+        "select_after": 8,
+        "matching_report_sha256": "fe6f8bf35ac62d4b35f9474775455bf406f68b050d0daf3dba1a260474b1457c",
+        "elapsed_ms": {
+          "before_three_runs": [
+            32.213,
+            29.306,
+            30.786
+          ],
+          "after_three_runs": [
+            19.867,
+            31.194,
+            30.201
+          ],
+          "before_median": 30.786,
+          "after_median": 30.201
+        }
+      },
+      {
+        "calendar_days": 93,
+        "closed_service_days": 93,
+        "measured_meal_days": 93,
+        "select_before": 843,
+        "select_after": 34,
+        "matching_report_sha256": "73c36d0efe21fafc399aaec6c37709158be8557f81cf6fd32109c2c717d79583",
+        "elapsed_ms": {
+          "before_three_runs": [
+            2884.804,
+            2001.17,
+            1807.58
+          ],
+          "after_three_runs": [
+            171.147,
+            142.766,
+            190.209
+          ],
+          "before_median": 2001.17,
+          "after_median": 171.147
+        }
+      }
+    ],
+    "mixed": {
+      "calendar_days": 93,
+      "closed_service_days": 93,
+      "measured_meal_days": 86,
+      "excluded_meal_days": 7,
+      "waste_portions": 172,
+      "select_before": 805,
+      "select_after": 34,
+      "matching_report_sha256": "8f2bcdc4aa40b3bfb24aed4dcd28dffd87f5a3538a8bff6c6fe4ddd104ed573b",
+      "fixture": "tests/test_kitchen_loss_batch.py::PeriodEvidenceTests.test_mixed_archive_keeps_seal_and_legacy_fact_failures_distinct"
+    },
+    "regression_runs": [
+      {
+        "modules": [
+          "test_kitchen_loss_batch",
+          "test_kitchen_losses",
+          "test_kitchen_loss_valuation",
+          "test_kitchen_loss_comparison"
+        ],
+        "ran": 33,
+        "duration_seconds": 201.226,
+        "outcome": "passed"
+      },
+      {
+        "modules": [
+          "test_kitchen_loss_batch",
+          "test_day_finalization"
+        ],
+        "ran": 25,
+        "duration_seconds": 16.453,
+        "outcome": "passed"
+      }
+    ]
+  },
+  "postgresql": {
+    "server": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "driver": "psycopg 3.3.3",
+    "disposable_schemas": 3,
+    "module": "test_kitchen_loss_batch",
+    "ran": 3,
+    "skipped": 0,
+    "failures": 0
+  },
+  "reproduce": [
+    "Set DATABASE_URL to a disposable SQLite database and add tests to PYTHONPATH.",
+    "python -X utf8 -m unittest test_kitchen_loss_batch",
+    "For the before/after measurements use kitchen_loss_report from baseline_git_commit and the current version with PeriodEvidenceTests.fill_period() and .read(start,end,function=...)."
+  ]
+}

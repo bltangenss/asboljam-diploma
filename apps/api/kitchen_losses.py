@@ -4,18 +4,19 @@ This report never treats unsold portions as waste, estimates missing measurement
 values portions using selling prices, or posts ingredient stock. It is a report on
 the latest closed facts; closing audit events retain earlier kitchen snapshots.
 """
+from collections import defaultdict
 from datetime import date, timedelta
+import json
 
 from fastapi import Depends, Query
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import literal, select
 
 from .data_policy import DataPolicyError, policy_context
-from .day_close import (DayCloseError, KITCHEN_COUNTS, KitchenEntry, _menu, _sales_on,
+from .day_close import (DayCloseError, KITCHEN_COUNTS, KitchenEntry, _menu,
                         day_policy, kitchen_completeness)
-from .day_finalization import (FinalizationError, capture_finalization_dependency,
-                               current_finalization)
-from .db import DayClosure
+from .day_finalization import current_finalization, latest_seals, report_seal_is_current
+from .db import DayClosure, Record
 from .forecast_review import _fact_status
 
 
@@ -54,6 +55,35 @@ def _sorted_reasons(counts):
     return sorted(counts.values(), key=lambda row: (-row['portions'], row['code']))
 
 
+def _period_facts(db, org, branch, days, closures, context):
+    # Keep one week of potentially large signed documents and recorded rows in memory.
+    record_day = Record.data['date'].as_string()
+    prefix = literal('["') + record_day + literal('",' + json.dumps(str(branch)) + ',')
+    for start in range(0, len(days), 7):
+        week = days[start:start+7]
+        active = [day for day in week if day in closures and closures[day].status == 'closed'
+                  and closures[day].is_open != 0]
+        sales, recorded, seals = defaultdict(list), defaultdict(dict), {}
+        if active:
+            if context['data_origin'] == 'REAL':
+                seals = latest_seals(db, org, branch, active)
+            rows = db.execute(select(Record, Record.natural_key.startswith(prefix)).where(
+                Record.organization_id == org, Record.branch_id == branch, Record.kind == 'daily_sales',
+                record_day.in_(active)).order_by(Record.id).execution_options(populate_existing=True))
+            for record, matches_day_key in rows:
+                row = record.data
+                day = row['date']
+                if day in seals:
+                    # The signed collection includes every row whose stored branch and JSON date match.
+                    sales[day].append(row)
+                # The dish-level comparison also requires the day/branch prefix and branch in the payload.
+                if matches_day_key and str(row.get('branch_id')) == str(branch):
+                    recorded[day][str(row['meal_id'])] = record
+        for day in week:
+            invalid = day in seals and not report_seal_is_current(seals[day], closures[day], sales[day], context)
+            yield day, recorded[day], 'KITCHEN_FINALIZATION_INVALID' if invalid else None
+
+
 def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, on_measured_waste=None):
     """Aggregate only validated, balanced measurements with matching recorded sales.
 
@@ -70,7 +100,8 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, o
     names = {str(row['meal_id']): row.get('meal_name') for row in _menu(db, organization_id)}
     closures = {row.business_date: row for row in db.scalars(select(DayClosure).where(
         DayClosure.organization_id == organization_id, DayClosure.branch_id == branch_id,
-        DayClosure.business_date >= date_from.isoformat(), DayClosure.business_date <= date_to.isoformat()))}
+        DayClosure.business_date >= date_from.isoformat(), DayClosure.business_date <= date_to.isoformat())
+        .execution_options(populate_existing=True))}
     coverage = {'calendar_days': count, 'closed_days': 0, 'draft_days': 0, 'missing_days': 0,
                 'closed_without_service_days': 0, 'offered_meal_days': 0, 'measured_meal_days': 0,
                 'unmeasured_meal_days': 0, 'excluded_meal_days': 0}
@@ -83,8 +114,8 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, o
                 'measured_days': 0, 'unmeasured_days': 0, 'excluded_days': 0, 'totals': _empty_totals()}
         return meals[meal_id]
 
-    for offset in range(count):
-        day = (date_from + timedelta(days=offset)).isoformat()
+    business_days = [(date_from + timedelta(days=offset)).isoformat() for offset in range(count)]
+    for day, recorded, finalization_problem in _period_facts(db, organization_id, branch_id, business_days, closures, context):
         closure = closures.get(day)
         day_result = {'business_date': day, 'status': closure.status if closure else 'missing',
             'is_open': closure.is_open if closure else None, 'version': closure.version if closure else None,
@@ -100,19 +131,6 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, o
         if closure.is_open == 0:
             coverage['closed_without_service_days'] += 1
             continue
-        finalization_problem = None
-        if context['data_origin'] == 'REAL':
-            evidence = current_finalization(db, organization_id, branch_id, day)
-            if evidence is not None:
-                try:
-                    capture_finalization_dependency(db, organization_id, branch_id, day,
-                                                    expected_finalization_id=evidence['id'])
-                except FinalizationError:
-                    # A correction followed by restoring the old values must not
-                    # revive revoked evidence. Legacy closures without a seal
-                    # retain the existing sales comparison below.
-                    finalization_problem = 'KITCHEN_FINALIZATION_INVALID'
-        recorded = _sales_on(db, organization_id, branch_id, day)
         day_reasons = {}
         has_breakdown = False
         for line in closure.lines:
