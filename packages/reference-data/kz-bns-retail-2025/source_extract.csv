@@ -1,0 +1,13 @@
+month,published_on,workbook_url,xlsx_sha256,unit_heading_cell,flour_kg,rice_kg,potato_kg,sunflower_oil_l,eggs_10
+2025-01,2025-02-10,https://stat.gov.kz/api/iblock/element/281089/file/ru/,bf7a93e7f6d7cbd83cfa69fe49e15dccfa1bc51b0f965c584de64469af1563cc,S3,245,555,207,661,501
+2025-02,2025-03-11,https://stat.gov.kz/api/iblock/element/281455/file/ru/,e4697672b09b552f074c5d1d8f13a9aaa9e1e25eb0e6cc3c895c7de930f23dbf,S3,245,554,213,707,494
+2025-03,2025-04-09,https://stat.gov.kz/api/iblock/element/341261/file/ru/,19695f893cedd38fb64885c5fb99bc2ef67dc46b3b591015883d8734fca0c573,S3,247,542,217,710,483
+2025-04,2025-05-12,https://stat.gov.kz/api/iblock/element/346510/file/ru/,e5510e9ec9362b3fbed091a2e7b2e2cb5d15c9cea577f5218ba64a4a2f350db0,S3,247,536,241,711,477
+2025-05,2025-06-09,https://stat.gov.kz/api/iblock/element/346895/file/ru/,41d95df9dece4c1dfb61249363b88979af0b34a30dfa4e934ad6802e6fb204d4,S3,246,542,251,723,459
+2025-06,2025-07-09,https://stat.gov.kz/api/iblock/element/347715/file/ru/,a14128758aff463084988efb37b5b49c1516dc96f9c88f42978ae28f363d6e5f,S3,246,519,260,738,448
+2025-07,2025-08-11,https://stat.gov.kz/api/iblock/element/335769/file/ru/,d7b6c934e63326463f25a5fa22733638636ba0fb73629c3131b378c861b6c386,A3,247,514,246,755,453
+2025-08,2025-09-09,https://stat.gov.kz/api/iblock/element/347969/file/ru/,fcb6abd911b5968bd619de8e2290410bb521822b98748bf23e918c4b88fb79c3,A3,258,519,210,772,528
+2025-09,2025-10-09,https://stat.gov.kz/api/iblock/element/353618/file/ru/,7ca9d020ae252cddf49dd22abe99afeb3dd767367ff80a11c93ae94906e4e157,A3,258,513,199,777,554
+2025-10,2025-11-10,https://stat.gov.kz/api/iblock/element/355085/file/ru/,45a54e1ddbb34005bd64b9fd6ba7c03f17e56dd315b63d1c8939f597ce132bf4,A3,261,510,190,798,563
+2025-11,2025-12-09,https://stat.gov.kz/api/iblock/element/358656/file/ru/,350c6fcf6c6d6ef5afd8b8e7af41f30ebf0c6c6da2377825ac42d5ac7fe9714f,A3,267,498,198,828,533
+2025-12,2026-01-09,https://stat.gov.kz/api/iblock/element/280686/file/ru/,0b1b91df6055a77580b70b731b6ce400202584a88f59865fc1c5a80e682cbca4,A3,267,500,199,829,538
