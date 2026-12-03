@@ -1,0 +1,18 @@
+{
+  "status": "PASS",
+  "script_sha256": "232ceac3427aaabb8486d9b4c81e8c638737833cf7cc2281a190ffb6c8debcc5",
+  "audit_imports_evaluation_implementation": false,
+  "checked_decision_rows": 11760,
+  "checked_summary_rows": 105,
+  "checked_past_only_selection_events": 5,
+  "checked_interval_point_estimates": 90,
+  "interval_resampling_independently_repeated": false,
+  "fresh_forecast_rows_compared": 0,
+  "fresh_numeric_fields_compared": 0,
+  "maximum_fresh_vs_prior_absolute_difference": null,
+  "original_bundle_provenance_sha256": "05f99ffc1802e2027af3b83336ffbda588e7613d8e85ca6f8ab67dbe2968670c",
+  "limitations": [
+    "Numerical equivalence is not proof of real business validity.",
+    "Bootstrap percentile limits are not independently recomputed in this audit."
+  ]
+}

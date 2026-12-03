@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-01",
+  "data_origin": "SYNTHETIC",
+  "checks": [
+    {
+      "command": "python -X utf8 -m unittest tests.test_decision_evaluation -v",
+      "status": "PASS",
+      "tests": 25,
+      "test_runtime_seconds": 0.166,
+      "log_sha256": "4afd1344e81c472fd183ad19bae5f2c3900bbe5f77130dcf35378ae1d22700db"
+    },
+    {
+      "command": "python -X utf8 -m unittest tests.test_engine tests.test_research tests.test_day_factors -v",
+      "status": "PASS",
+      "tests": 29,
+      "test_runtime_seconds": 47.71,
+      "log_sha256": "04786fba201f89b996604128f2f9735de9da0a36371ea89abcd77608ac19b2b7"
+    },
+    {
+      "command": "python -X utf8 scripts/run_decision_research.py --output .cache/diploma-upgrade-20261201/decision-research-final --reuse docs/diploma/predas-detailed-20261121/research/research-output --manifest docs/diploma/predas-detailed-20261121/research_manifest.json",
+      "status": "PASS",
+      "exit_code": 0,
+      "mode": "verified replay; no full model retraining"
+    },
+    {
+      "command": "python -X utf8 scripts/run_decision_research.py --output .cache/diploma-upgrade-20261201/fresh-branch-1-final --branch 1 --folds 2",
+      "status": "PASS",
+      "exit_code": 0,
+      "mode": "new temporal fits"
+    },
+    {
+      "command": "python -X utf8 scripts/verify_decision_research.py --bundle .cache/diploma-upgrade-20261201/decision-research-final --predictions docs/diploma/predas-detailed-20261121/research/research-output/predictions.csv --compare-fresh .cache/diploma-upgrade-20261201/fresh-branch-1-final --report .cache/diploma-upgrade-20261201/portable-audit-final-lf.json",
+      "status": "PASS",
+      "exit_code": 0,
+      "evidence": "independent-audit.json"
+    },
+    {
+      "command": "python -X utf8 scripts/verify_decision_research.py --bundle .cache/diploma-upgrade-20261201/fresh-branch-1-final --report .cache/diploma-upgrade-20261201/fresh-audit-final-lf.json",
+      "status": "PASS",
+      "exit_code": 0,
+      "evidence": "fresh-audit.json"
+    },
+    {
+      "command": "python scripts/check_secrets.py --no-report",
+      "status": "PASS",
+      "checked_files": 5535,
+      "findings": 0,
+      "scope": "workspace candidates before final documentation and compact artifact copies; staged scan recorded in progress"
+    }
+  ],
+  "source_hashes": {
+    "apps/api/decision_evaluation.py": "649afd8e3a607b9390bb9f631b1d4210d67f718d97c96b13b1fc106d03a359cb",
+    "scripts/run_decision_research.py": "c2ee33dc4339afcb149ea5cb62e50c73457333a242e74d8062d75166076b300a",
+    "scripts/verify_decision_research.py": "232ceac3427aaabb8486d9b4c81e8c638737833cf7cc2281a190ffb6c8debcc5",
+    "tests/test_decision_evaluation.py": "4a8435338e556e3815f01be887ccd867b23d87811a7e4515d7a1505e7b788c0c"
+  },
+  "preserved_existing_changes": [
+    "artifacts/security-scan.json",
+    "templates/PROGRESS.md previous entries",
+    ".claude/",
+    "docs/coursework/",
+    "docs/diploma/",
+    "outputs/"
+  ],
+  "not_tested": [
+    "full Python regression",
+    "web build and browser E2E",
+    "Android or native device",
+    "PostgreSQL runtime",
+    "production/cloud",
+    "real POS account",
+    "real enterprise savings",
+    "fresh full five-fold three-branch recomputation",
+    "independent recalculation of all bootstrap percentile bounds"
+  ],
+  "intermediate_failure": "Initial cache manifest lookup ambiguously matched provenance.json in multiple folders. Fixed folder-scoped matching, added regression test, ran final replay in a new directory."
+}

@@ -1,0 +1,169 @@
+{
+  "data_origin": "SYNTHETIC",
+  "mode": "DECISION_REPLAY",
+  "created_at_utc": "2026-12-01T14:01:47.206473+00:00",
+  "forecast_target": "observed units_sold",
+  "decisions_are_hypothetical": true,
+  "measured_enterprise_savings": false,
+  "model_training": "FRESH_TEMPORAL_FITS",
+  "sales_sha256": "88f1264c92ec6789a27831b8eb83af556740e20f384c32e13c8114fe9d19b5b1",
+  "engine_sha256": "8f44122ed83acfaaa91d18d335825f77084f8758ebcc6e0360ab518edfb9e39c",
+  "script_sha256": "c2ee33dc4339afcb149ea5cb62e50c73457333a242e74d8062d75166076b300a",
+  "evaluation_module_sha256": "649afd8e3a607b9390bb9f631b1d4210d67f718d97c96b13b1fc106d03a359cb",
+  "prior_or_fresh_forecasting": {
+    "windows": [
+      {
+        "fold": 1,
+        "test_start": "2025-11-06",
+        "test_end": "2025-12-03",
+        "fit_frozen_after": "2025-11-05"
+      },
+      {
+        "fold": 2,
+        "test_start": "2025-12-04",
+        "test_end": "2025-12-31",
+        "fit_frozen_after": "2025-12-03"
+      }
+    ],
+    "fits": [
+      {
+        "branch_id": "1",
+        "fold": 1,
+        "test_start": "2025-11-06",
+        "test_end": "2025-12-03",
+        "fit_frozen_after": "2025-11-05",
+        "train_start": "2024-01-29",
+        "train_end": "2025-11-05",
+        "training_observations": 7764,
+        "test_observations": 336
+      },
+      {
+        "branch_id": "1",
+        "fold": 2,
+        "test_start": "2025-12-04",
+        "test_end": "2025-12-31",
+        "fit_frozen_after": "2025-12-03",
+        "train_start": "2024-01-29",
+        "train_end": "2025-12-03",
+        "training_observations": 8100,
+        "test_observations": 336
+      }
+    ],
+    "branches": [
+      "1"
+    ],
+    "features": [
+      "meal_category",
+      "day_of_week",
+      "month",
+      "lag_1",
+      "lag_7",
+      "lag_14",
+      "lag_28",
+      "rolling_mean_7",
+      "rolling_mean_28",
+      "rolling_std_7",
+      "rolling_std_28"
+    ],
+    "runtime_versions": {
+      "python": "3.13.9",
+      "numpy": "2.4.2",
+      "scipy": "1.17.0",
+      "scikit-learn": "1.8.0",
+      "threadpoolctl": "3.6.0"
+    },
+    "model_seed": 42,
+    "evaluation": "frozen fit per window; strict past lags; one-step observed-sales target"
+  },
+  "python_version": "3.13.9",
+  "numpy_version": "2.4.2",
+  "unique_targets": 672,
+  "warmup_targets": 336,
+  "scored_unique_targets": 336,
+  "scored_stockout_targets": 47,
+  "decision_rows": 11760,
+  "selection_events": 5,
+  "policy_candidates": [
+    "seasonal_naive_7",
+    "rolling_mean_28",
+    "hgb_point",
+    "hgb_p10",
+    "hgb_p50",
+    "hgb_p90"
+  ],
+  "adaptive_policy": "past_only_selector",
+  "rounding": "whole_portions_half_up_before_comparison",
+  "scenarios": [
+    {
+      "name": "overage_9_to_1",
+      "overage_kzt": "900.00",
+      "underage_kzt": "100.00",
+      "theoretical_quantile": 0.1,
+      "cost_basis": "EXPLICIT_HYPOTHETICAL_SCENARIO"
+    },
+    {
+      "name": "overage_3_to_1",
+      "overage_kzt": "750.00",
+      "underage_kzt": "250.00",
+      "theoretical_quantile": 0.25,
+      "cost_basis": "EXPLICIT_HYPOTHETICAL_SCENARIO"
+    },
+    {
+      "name": "balanced",
+      "overage_kzt": "500.00",
+      "underage_kzt": "500.00",
+      "theoretical_quantile": 0.5,
+      "cost_basis": "EXPLICIT_HYPOTHETICAL_SCENARIO"
+    },
+    {
+      "name": "underage_3_to_1",
+      "overage_kzt": "250.00",
+      "underage_kzt": "750.00",
+      "theoretical_quantile": 0.75,
+      "cost_basis": "EXPLICIT_HYPOTHETICAL_SCENARIO"
+    },
+    {
+      "name": "underage_9_to_1",
+      "overage_kzt": "100.00",
+      "underage_kzt": "900.00",
+      "theoretical_quantile": 0.9,
+      "cost_basis": "EXPLICIT_HYPOTHETICAL_SCENARIO"
+    }
+  ],
+  "model_fields": [
+    "branch_id",
+    "meal_id",
+    "date",
+    "units_sold"
+  ],
+  "audit_only_fields": [
+    "stockout_flag"
+  ],
+  "forbidden_inputs_read": [],
+  "bootstrap": {
+    "seed": 42,
+    "replicates": 1000,
+    "block_days": 7,
+    "method": "paired circular date blocks within fold; all meals/branches on each sampled date retained"
+  },
+  "limitations": [
+    "no real business data or measured savings",
+    "reported no-stockout is not proof of unconstrained demand",
+    "over_observed portions are not measured waste; under_observed portions are not measured lost sales",
+    "scenario costs are not historical ingredient prices or actual net profit",
+    "censored lower bounds are per policy, not bounds on the difference between policies",
+    "calibration fold is excluded from all compared policies; selector uses prior folds only",
+    "one-step forecasts use prior observed sales; not a 28-day-ahead plan",
+    "no recipe, inventory, capacity or purchasing feasibility enforced in this experiment",
+    "intervals are exploratory, conditional on forecasts, with no multiple-comparison correction"
+  ],
+  "outputs": {
+    "decisions.csv": "e8032378cc38fad1ab17401474b85a392b2fb5deb15ad188da800a2ac560f1cf",
+    "forecast_diagnostics.csv": "4b866d1b15b08f39cab402a207e55eff09766396cf3ffac9253dd940972d5be2",
+    "forecast_predictions.csv": "7660b9bd9929f10f5eeff30a9301cee9179ded0ad2ae4cc77a66ee5d746732a0",
+    "paired_intervals.csv": "2f644e038d0cdd1f06a32db0c9dc532f875daa4ae5c28dd0a648b09a72e72d1e",
+    "policy_selections.csv": "1f71998ded1211f1c621957dc7f22ab27a96c5cefeaba0215c1e6e9075f13cab",
+    "REPORT_RU.md": "7cdbd2dbd866ef4209d6530dd498d016290d8d52ec4c50e01948bf3a89ce7459",
+    "summary.csv": "297bc57d393aeeb98b7437b21b93dad9e07757e8d3692449ceaf70bd153d83e2"
+  }
+}

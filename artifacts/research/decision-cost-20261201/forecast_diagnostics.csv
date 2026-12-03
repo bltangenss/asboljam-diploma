@@ -1,0 +1,4 @@
+﻿model,n_cases,test_start,test_end,mae,rmse,wape,nominal_coverage,empirical_coverage,mean_interval_width,raw_crossing_rate,quantity_basis,excludes_warmup
+hist_gradient_boosting,4032,2025-09-11,2025-12-31,8.44319899140701,11.266323611958649,0.25054445474810166,0.8,0.7681051587301587,25.007198976804236,0.0,original_unrounded_forecast,True
+rolling_mean_28,4032,2025-09-11,2025-12-31,8.911068594104309,11.819998138703204,0.26442807097227305,,,,,original_unrounded_forecast,True
+seasonal_naive_7,4032,2025-09-11,2025-12-31,11.593005952380953,15.477093609179393,0.34401218758279606,,,,,original_unrounded_forecast,True
