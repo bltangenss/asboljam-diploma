@@ -5,7 +5,7 @@ import {test,expect,type Page} from '@playwright/test';
 // Backend rules (atomic write, no double counting, roles) are covered by tests/test_day_close.py.
 const meals=[{meal_id:'1',meal_name:'Бешбармақ',base_price_kzt:'2600'},{meal_id:'2',meal_name:'Лағман',base_price_kzt:'1900'}];
 
-async function install(page:Page,{role='manager',conflict=false,loseFirstClose=false,archiveUnknown=false}:{role?:string;conflict?:boolean;loseFirstClose?:boolean;archiveUnknown?:boolean}={}){
+async function install(page:Page,{role='manager',conflict=false,loseFirstClose=false,archiveUnknown=false,lang='ru'}:{role?:string;conflict?:boolean;loseFirstClose?:boolean;archiveUnknown?:boolean;lang?:'kk'|'ru'}={}){
  const state={version:0,status:'none',is_open:null as number|null,lines:[] as any[],requests:[] as {method:string;path:string;key:string|null;body:any}[],closeCalls:0};
  const context={version:1,mode:'synthetic_fixed',data_origin:'SYNTHETIC',usage_mode:'DEMO',timezone:'Asia/Almaty',currency:'KZT',branch_id:'1',history_start:'2024-01-01',history_end:'2025-12-31',
   forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2026-01-01',inventory_dates:['2026-01-01'],dates_editable:false,operations_enabled:true,business_date:null,source:null};
@@ -32,10 +32,46 @@ async function install(page:Page,{role='manager',conflict=false,loseFirstClose=f
   if(path==='/day-close')json=archiveUnknown?{...view(),status:'closed',version:2,is_open:0,menu_basis:'unavailable',meals:[],closed_at:'2026-01-02T03:00:00Z'}:view();
   await route.fulfill({json});
  });
- await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
+ await page.addInitScript(value=>localStorage.setItem('asboljam-language',value),lang);
  return state;
 }
 const card=(page:Page,meal:string)=>page.locator('.day-close-meal').filter({hasText:meal});
+
+for(const lang of ['kk','ru'] as const){
+ test('unserved observations distinguish zero from unknown and require a deliberate reset in '+lang,async({page})=>{
+  const kk=lang==='kk', w=(k:string,r:string)=>kk?k:r;
+  const state=await install(page,{lang});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/day-close');
+  await page.getByRole('button',{name:w('Иә, жұмыс істеді','Да, работало'),exact:true}).click();
+  await page.getByRole('button',{name:w('Барлығы ұсынылды','Все блюда были в меню'),exact:true}).click();
+  const first=card(page,'Бешбармақ'),second=card(page,'Лағман');
+  const stockout=(item:ReturnType<typeof card>)=>item.getByRole('group',{name:w('Бітіп қалды ма?','Закончилось?'),exact:true});
+  const field=(item:ReturnType<typeof card>)=>item.getByLabel(w('Сұралғанымен берілмеген порциялар','Запрошено, но не выдано, порций'),{exact:true});
+  for(const item of [first,second]){
+   await expect(field(item)).toHaveCount(0);
+   await stockout(item).getByRole('button',{name:w('Иә','Да'),exact:true}).click();
+   await expect(field(item)).toHaveValue('');
+  }
+  await expect(field(first)).toHaveAccessibleDescription(kk?/Кейін берілген порцияларды қоспаңыз/:/Исключите выданные после пополнения/);
+  await field(first).fill('0');
+  const no=stockout(first).getByRole('button',{name:w('Жоқ','Нет'),exact:true});
+  await no.click();await first.getByRole('button',{name:w('Жазбаны қалдыру','Оставить запись'),exact:true}).click();
+  await expect(field(first)).toHaveValue('0');
+  await page.getByRole('button',{name:w('Тексеру','Проверить'),exact:true}).click();
+  const review=page.locator('.day-close-review'),list=review.locator('.day-unserved-list');
+  await expect(list).toContainText('Бешбармақ · 0 '+w('порция','порц.'));
+  await expect(list).toContainText('Лағман · '+w('саналмаған','не считали'));
+  await review.getByRole('button',{name:w('Артқа','Назад'),exact:true}).click();
+  await no.click();await first.getByRole('button',{name:w('Белгіні өшіру','Снять отметку'),exact:true}).click();
+  await expect(field(first)).toHaveCount(0);
+  await page.getByRole('button',{name:w('Сақтау','Сохранить'),exact:true}).click();
+  await expect.poll(()=>state.requests.length).toBe(1);
+  expect(state.requests[0].body.lines[0]).toMatchObject({stockout_flag:0,unserved_portions:null});
+  expect(state.requests[0].body.lines[1]).not.toHaveProperty('unserved_portions');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ });
+}
 
 test('unknown facts stay empty, the review lists them and closing sends exactly the entered day',async({page})=>{
  const state=await install(page);

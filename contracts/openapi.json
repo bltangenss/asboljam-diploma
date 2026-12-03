@@ -10894,6 +10894,19 @@
             ],
             "title": "Stockout Flag"
           },
+          "unserved_portions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unserved Portions"
+          },
           "stockout_time": {
             "anyOf": [
               {

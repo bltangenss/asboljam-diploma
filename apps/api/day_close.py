@@ -89,6 +89,8 @@ class Line(_Strict):
     units_sold: Count | None = None
     available_portions: Count | None = None
     stockout_flag: Flag | None = None
+    # Count only requested portions still unserved when service ended. POS does not infer this value.
+    unserved_portions: Count | None = Field(default=None, exclude_if=lambda value: value is None)
     stockout_time: str | None = Field(default=None, max_length=5)
     replenished_time: str | None = Field(default=None, max_length=5)
     promo: Flag | None = None
@@ -170,6 +172,8 @@ def _check_lines(lines, menu_ids, is_open=None):
         seen.add(line.meal_id)
         if line.kitchen is not None and (line.state != 'sold' or is_open != 1):
             problems.append({'meal_id': line.meal_id, 'code': 'KITCHEN_REQUIRES_OFFERED_DAY'})
+        if line.unserved_portions is not None and (line.state != 'sold' or is_open != 1 or line.stockout_flag != 1):
+            problems.append({'meal_id': line.meal_id, 'code': 'UNSERVED_REQUIRES_STOCKOUT', 'field': 'unserved_portions'})
         values = [getattr(line, field) for field in SALE_FIELDS] + [line.stockout_time, line.replenished_time]
         if line.state == 'not_offered' and any(value is not None for value in values):
             problems.append({'meal_id': line.meal_id, 'code': 'NOT_OFFERED_WITH_VALUES'})
@@ -306,13 +310,17 @@ def _digest(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()
 
 
-def _draft_payload(data):
+def _draft_payload(data, *, request=False):
     # Preserve pre-extension request hashes and responses for retried legacy commands.
     # Optional kitchen=None has exactly the same semantics as an omitted measurement.
     payload = data.model_dump(mode='json')
-    for line in payload['lines']:
+    for line, original in zip(payload['lines'], data.lines):
         if line['kitchen'] is None:
             del line['kitchen']
+        # Old clients omit the field. An explicit null clears a previous observation.
+        # These requests must not replay each other using the same idempotency key.
+        if request and 'unserved_portions' in original.model_fields_set and original.unserved_portions is None:
+            line['unserved_portions'] = None
     return payload
 
 
@@ -330,6 +338,16 @@ def save_draft_record(db, user, data):
                           created_by=user.id, updated_by=user.id, batch_ids=[]))
         db.flush()
     else:
+        keep_counts = {line.meal_id for line in data.lines if line.state == 'sold' and line.stockout_flag == 1
+                       and 'unserved_portions' not in line.model_fields_set}
+        if data.is_open == 1 and keep_counts:
+            previous = db.get(DayClosure, key)
+            if previous and previous.version == data.expected_version:
+                observed = {line['meal_id']: line['unserved_portions'] for line in previous.lines
+                            if line['meal_id'] in keep_counts and line.get('unserved_portions') is not None}
+                for line in lines:
+                    if line['meal_id'] in observed:
+                        line['unserved_portions'] = observed[line['meal_id']]
         changed = db.execute(update(DayClosure).where(
             DayClosure.organization_id == key[0], DayClosure.branch_id == key[1], DayClosure.business_date == key[2],
             DayClosure.version == data.expected_version, DayClosure.status == 'draft').values(
@@ -507,7 +525,7 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
     @app.put('/api/v1/day-close')
     def save_draft(data: DraftInput, idempotency_key: str | None = Header(None), user=Depends(current), db=Depends(get_db)):
         roles(user, 'admin', 'manager');branch_access(db, user, data.branch_id);require_key(idempotency_key)
-        payload = _draft_payload(data)
+        payload = _draft_payload(data, request=True)
         digest = _digest({'action': 'draft', **payload})
         replay = receipt(db, user, idempotency_key, digest)
         if replay is not None:

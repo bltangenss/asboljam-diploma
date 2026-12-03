@@ -30,6 +30,7 @@ CASES = {
     'manual_ingredient_entry': Case('PREDAS_INGREDIENT_ENTRY_FIXTURE'),
     'first_branch_entry': Case('PREDAS_FIRST_BRANCH_FIXTURE', empty_organization=True),
     'day_close_menu': Case('PREDAS_DAY_CLOSE_MENU_FIXTURE', ('--day-close-transfer',)),
+    'day_close_unserved': Case('PREDAS_DAY_CLOSE_UNSERVED_FIXTURE', ('--day-close-transfer',)),
     'pos_full_import': Case('PREDAS_POS_FULL_IMPORT_FIXTURE'),
     'stock_count_bridge': Case('PREDAS_COUNT_BRIDGE_FIXTURE', ('--count-bridge',)),
     'today_purchase_prices': Case('PREDAS_TODAY_PRICE_FIXTURE'),
