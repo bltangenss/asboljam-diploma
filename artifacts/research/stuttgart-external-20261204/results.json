@@ -1,0 +1,429 @@
+{
+  "study": "stuttgart-external-20261204",
+  "dataset_doi": "10.17632/xv5kp6mxv7.1",
+  "protocol_commit": "368a6478abfcd956e575ed2ddeb2a6a010a85dbc",
+  "protocol_sha256": "c99abf1ff98c8e58cc7fdc3e9f8ba126c50c0f7e5fc3209aa720480f1693e50b",
+  "source_sha256": "eb7d66f029043e000016015666410ab0b6921d268b20c290a01b1c8949673e8b",
+  "targets_sha256": "998be290ff70c5d3ebb2bc6a18fbb3de3fe61f3623c4c4d389fa399689173205",
+  "predictions_sha256": "94fee3b39152679b8faee3052584992e9cc5895b76705ca29043204ec055405f",
+  "engine_function_sha256": {
+    "_features": "301b651bd895cfa3b0246d7c4a5fd673b1fc2e75111942b3f3553e7ca4320e9b",
+    "_fit_hgb": "3e26009f804b8fc835ee39efb3ccd0f9ba828fbccce1f090db1911ed198d632d"
+  },
+  "runtime": {
+    "python": "3.13.9",
+    "numpy": "2.4.2",
+    "scipy": "1.17.0",
+    "scikit-learn": "1.8.0",
+    "threadpoolctl": "3.6.0"
+  },
+  "seed": 42,
+  "threads": 1,
+  "history_start": "2015-01-01",
+  "first_target": "2015-09-13",
+  "last_target": "2015-11-07",
+  "products": [
+    "CALAMARI",
+    "FISCH",
+    "GARNELEN",
+    "HAEHNCHEN",
+    "KOEFTE",
+    "LAMM",
+    "STEAK"
+  ],
+  "refits": [
+    {
+      "target": "2015-09-13",
+      "cutoff": "2015-09-12",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1589
+    },
+    {
+      "target": "2015-09-14",
+      "cutoff": "2015-09-13",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1596
+    },
+    {
+      "target": "2015-09-15",
+      "cutoff": "2015-09-14",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1603
+    },
+    {
+      "target": "2015-09-16",
+      "cutoff": "2015-09-15",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1610
+    },
+    {
+      "target": "2015-09-17",
+      "cutoff": "2015-09-16",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1617
+    },
+    {
+      "target": "2015-09-18",
+      "cutoff": "2015-09-17",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1624
+    },
+    {
+      "target": "2015-09-19",
+      "cutoff": "2015-09-18",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1631
+    },
+    {
+      "target": "2015-09-20",
+      "cutoff": "2015-09-19",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1638
+    },
+    {
+      "target": "2015-09-21",
+      "cutoff": "2015-09-20",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1645
+    },
+    {
+      "target": "2015-09-22",
+      "cutoff": "2015-09-21",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1652
+    },
+    {
+      "target": "2015-09-23",
+      "cutoff": "2015-09-22",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1659
+    },
+    {
+      "target": "2015-09-24",
+      "cutoff": "2015-09-23",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1666
+    },
+    {
+      "target": "2015-09-25",
+      "cutoff": "2015-09-24",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1673
+    },
+    {
+      "target": "2015-09-26",
+      "cutoff": "2015-09-25",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1680
+    },
+    {
+      "target": "2015-09-27",
+      "cutoff": "2015-09-26",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1687
+    },
+    {
+      "target": "2015-09-28",
+      "cutoff": "2015-09-27",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1694
+    },
+    {
+      "target": "2015-09-29",
+      "cutoff": "2015-09-28",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1701
+    },
+    {
+      "target": "2015-09-30",
+      "cutoff": "2015-09-29",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1708
+    },
+    {
+      "target": "2015-10-01",
+      "cutoff": "2015-09-30",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1715
+    },
+    {
+      "target": "2015-10-02",
+      "cutoff": "2015-10-01",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1722
+    },
+    {
+      "target": "2015-10-03",
+      "cutoff": "2015-10-02",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1729
+    },
+    {
+      "target": "2015-10-04",
+      "cutoff": "2015-10-03",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1736
+    },
+    {
+      "target": "2015-10-05",
+      "cutoff": "2015-10-04",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1743
+    },
+    {
+      "target": "2015-10-06",
+      "cutoff": "2015-10-05",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1750
+    },
+    {
+      "target": "2015-10-07",
+      "cutoff": "2015-10-06",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1757
+    },
+    {
+      "target": "2015-10-08",
+      "cutoff": "2015-10-07",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1764
+    },
+    {
+      "target": "2015-10-09",
+      "cutoff": "2015-10-08",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1771
+    },
+    {
+      "target": "2015-10-10",
+      "cutoff": "2015-10-09",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1778
+    },
+    {
+      "target": "2015-10-11",
+      "cutoff": "2015-10-10",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1785
+    },
+    {
+      "target": "2015-10-12",
+      "cutoff": "2015-10-11",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1792
+    },
+    {
+      "target": "2015-10-13",
+      "cutoff": "2015-10-12",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1799
+    },
+    {
+      "target": "2015-10-14",
+      "cutoff": "2015-10-13",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1806
+    },
+    {
+      "target": "2015-10-15",
+      "cutoff": "2015-10-14",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1813
+    },
+    {
+      "target": "2015-10-16",
+      "cutoff": "2015-10-15",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1820
+    },
+    {
+      "target": "2015-10-17",
+      "cutoff": "2015-10-16",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1827
+    },
+    {
+      "target": "2015-10-18",
+      "cutoff": "2015-10-17",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1834
+    },
+    {
+      "target": "2015-10-19",
+      "cutoff": "2015-10-18",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1841
+    },
+    {
+      "target": "2015-10-20",
+      "cutoff": "2015-10-19",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1848
+    },
+    {
+      "target": "2015-10-21",
+      "cutoff": "2015-10-20",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1855
+    },
+    {
+      "target": "2015-10-22",
+      "cutoff": "2015-10-21",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1862
+    },
+    {
+      "target": "2015-10-23",
+      "cutoff": "2015-10-22",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1869
+    },
+    {
+      "target": "2015-10-24",
+      "cutoff": "2015-10-23",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1876
+    },
+    {
+      "target": "2015-10-25",
+      "cutoff": "2015-10-24",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1883
+    },
+    {
+      "target": "2015-10-26",
+      "cutoff": "2015-10-25",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1890
+    },
+    {
+      "target": "2015-10-27",
+      "cutoff": "2015-10-26",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1897
+    },
+    {
+      "target": "2015-10-28",
+      "cutoff": "2015-10-27",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1904
+    },
+    {
+      "target": "2015-10-29",
+      "cutoff": "2015-10-28",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1911
+    },
+    {
+      "target": "2015-10-30",
+      "cutoff": "2015-10-29",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1918
+    },
+    {
+      "target": "2015-10-31",
+      "cutoff": "2015-10-30",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1925
+    },
+    {
+      "target": "2015-11-01",
+      "cutoff": "2015-10-31",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1932
+    },
+    {
+      "target": "2015-11-02",
+      "cutoff": "2015-11-01",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1939
+    },
+    {
+      "target": "2015-11-03",
+      "cutoff": "2015-11-02",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1946
+    },
+    {
+      "target": "2015-11-04",
+      "cutoff": "2015-11-03",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1953
+    },
+    {
+      "target": "2015-11-05",
+      "cutoff": "2015-11-04",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1960
+    },
+    {
+      "target": "2015-11-06",
+      "cutoff": "2015-11-05",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1967
+    },
+    {
+      "target": "2015-11-07",
+      "cutoff": "2015-11-06",
+      "first_training_label": "2015-01-29",
+      "training_rows": 1974
+    }
+  ],
+  "overall": {
+    "seasonal_naive_7": {
+      "observations": 392,
+      "observed_portions": 7295,
+      "mae": 6.239795918367347,
+      "wape": 0.3352981494174092
+    },
+    "rolling_mean_28": {
+      "observations": 392,
+      "observed_portions": 7295,
+      "mae": 5.387755102040816,
+      "wape": 0.28951336531871147
+    },
+    "hist_gradient_boosting": {
+      "observations": 392,
+      "observed_portions": 7295,
+      "mae": 5.051428698950361,
+      "wape": 0.2714407196694368
+    }
+  },
+  "mae_by_product": {
+    "CALAMARI": {
+      "seasonal_naive_7": 2.25,
+      "rolling_mean_28": 1.576530612244898,
+      "hist_gradient_boosting": 1.7425879316433908
+    },
+    "FISCH": {
+      "seasonal_naive_7": 1.9642857142857142,
+      "rolling_mean_28": 1.8080357142857142,
+      "hist_gradient_boosting": 1.6739755613365823
+    },
+    "GARNELEN": {
+      "seasonal_naive_7": 3.8035714285714284,
+      "rolling_mean_28": 2.9955357142857144,
+      "hist_gradient_boosting": 3.137264183490784
+    },
+    "HAEHNCHEN": {
+      "seasonal_naive_7": 9.678571428571429,
+      "rolling_mean_28": 7.825255102040816,
+      "hist_gradient_boosting": 7.35821816570918
+    },
+    "KOEFTE": {
+      "seasonal_naive_7": 8.892857142857142,
+      "rolling_mean_28": 7.566326530612245,
+      "hist_gradient_boosting": 7.248083871555141
+    },
+    "LAMM": {
+      "seasonal_naive_7": 9.660714285714286,
+      "rolling_mean_28": 9.126275510204081,
+      "hist_gradient_boosting": 7.94107024335907
+    },
+    "STEAK": {
+      "seasonal_naive_7": 7.428571428571429,
+      "rolling_mean_28": 6.816326530612245,
+      "hist_gradient_boosting": 6.258800935558381
+    }
+  }
+}

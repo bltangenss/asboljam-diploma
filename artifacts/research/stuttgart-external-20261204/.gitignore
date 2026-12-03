@@ -1,0 +1,2 @@
+# Daily observations and forecasts are regenerated in the local .cache directory.
+*.csv
