@@ -64,7 +64,7 @@ def order_lines(plan, supplier_id, *, items=None):
         key = identifier(r.get('ingredient_id'))
         unit = r.get('unit')
         packs = r.get('packs')
-        if unit not in {'L', 'kg'} or type(packs) is not int or packs <= 0:
+        if unit not in ('L', 'kg') or type(packs) is not int or packs <= 0:
             incomplete()
         try:
             pack = quantity(r.get('pack_qty'), positive=True, allow_zero=False)
