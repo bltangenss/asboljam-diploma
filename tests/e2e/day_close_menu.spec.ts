@@ -64,12 +64,23 @@ test('search can hide a kitchen or sales error but review still locates each one
  const review=page.locator('.day-close-review');await expect(review.getByRole('button',{name:'Закрыть день'})).toBeDisabled();
  await expect(review).toContainText('Тағам 0055: не сходится баланс порций кухни');
  await expect(review).toContainText('Тағам 0017: продано больше, чем было готово');await expect(review).toContainText('Тағам 0101');
+ await review.getByRole('button',{name:/^Исправить блюдо Бауырсақ \(0007\)/}).click();
+ await expect(meal(page,'0007')).toBeFocused();await expect(meal(page,'0109')).not.toBeFocused();
+ await meal(page,'0007').getByLabel('Цена, ₸',{exact:true}).fill('600');
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
+ await expect(review.getByRole('button',{name:/^Исправить блюдо Бауырсақ \(0007\)/})).toHaveCount(0);
+ await review.getByRole('button',{name:/^Исправить блюдо Тағам 0055/}).click();
+ await expect(meal(page,'0055')).toBeFocused();
+ await expect(meal(page,'0007').getByLabel('Цена, ₸',{exact:true})).toHaveValue('600');
  expect(s.requests.filter(r=>r.method!=='GET')).toHaveLength(0);
 });
 
 test('Kazakh view resets filters on a branch change and explicitly navigates between unfinished dishes',async({page})=>{
  const s=await setup(page,'kk');
  const search=page.getByRole('searchbox',{name:'Тағам атауы немесе коды'}),filter=page.getByRole('button',{name:/^Толтыруды қажет етеді/});
+ await page.getByRole('button',{name:'Тексеру',exact:true}).click();
+ await page.getByRole('button',{name:/^Тағамды түзету Бауырсақ \(0007\)/}).click();
+ await expect(meal(page,'0007')).toBeFocused();
  await filter.click();await search.fill('0109');await expect(page.locator('[data-menu-meal]')).toHaveCount(0);
  await page.getByRole('button',{name:'Келесі толтырылмаған тағам'}).click();
  await expect(meal(page,'0007')).toBeFocused();await expect(search).toHaveValue('');

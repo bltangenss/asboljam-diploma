@@ -78,6 +78,9 @@ test('unknown facts stay empty, the review lists them and closing sends exactly 
  await page.goto('/day-close');
  await expect(page.getByRole('heading',{name:'Закрыть день'})).toBeVisible();
  await expect(page.getByText('Учебный сценарий: дата остаётся 01.01.2026',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Проверить',exact:true}).click();
+ await page.getByRole('button',{name:'Не отмечено, работало ли заведение'}).click();
+ await expect(page.getByRole('heading',{name:'Заведение в этот день работало?'})).toBeFocused();
  await page.getByRole('button',{name:'Да, работало'}).click();
  await card(page,'Бешбармақ').getByRole('button',{name:'Продавалось'}).click();
  await expect(card(page,'Бешбармақ')).toContainText('Вчера: 40');

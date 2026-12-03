@@ -2,15 +2,15 @@ import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import type {Lang,Row} from './shared';
 import './day-close-menu.css';
 
-type Props={lang:Lang;meals:Row[];names:Record<string,string>;incomplete:Set<string>;
+type Props={lang:Lang;meals:Row[];names:Record<string,string>;incomplete:Set<string>;initialMeal?:string|null;
  rowClass:(id:string)=>string;children:(meal:Row)=>ReactNode};
 
 const searchable=(value:string)=>value.trim().toLocaleLowerCase().replace(/\s+/g,' ');
 
-export default function DayCloseMenu({lang,meals,names,incomplete,rowClass,children}:Props){
+export default function DayCloseMenu({lang,meals,names,incomplete,initialMeal=null,rowClass,children}:Props){
  const w=(kk:string,ru:string)=>lang==='kk'?kk:ru;
  const [search,setSearch]=useState(''),[onlyIncomplete,setOnlyIncomplete]=useState(false);
- const [pinned,setPinned]=useState<string|null>(null),[destination,setDestination]=useState<string|null>(null);
+ const [pinned,setPinned]=useState<string|null>(initialMeal),[destination,setDestination]=useState<string|null>(initialMeal);
  const rows=useRef(new Map<string,HTMLLIElement>()),filter=useRef<HTMLButtonElement>(null);
  const term=searchable(search);
  const matches=(id:string)=>!term||searchable(names[id]||'').includes(term)||searchable(id).includes(term);

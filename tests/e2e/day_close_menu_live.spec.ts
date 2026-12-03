@@ -66,7 +66,9 @@ test('a manager explicitly completes a 101-dish shift on a phone and records obs
  const close=review.getByRole('button',{name:'Завершить обслуживание и закрыть день',exact:true});
  await expect(review).toContainText('Тестовое блюдо 0001: продано больше, чем было готово');await expect(close).toBeDisabled();
  expect(commands).toEqual(['PUT /api/v1/day-close']);expect((await sales()).total).toBe(0);
- await review.getByRole('button',{name:'Назад',exact:true}).click();await search.fill('0001');
+ await review.getByRole('button',{name:/^Исправить блюдо Тестовое блюдо 0001 \(0001\)/}).click();
+ await expect(row(page,'0001')).toBeFocused();
+ expect(commands).toEqual(['PUT /api/v1/day-close']);
  await row(page,'0001').getByLabel('Было готово, порций').fill('2');
  await page.getByRole('button',{name:'Проверить',exact:true}).click();await expect(close).toBeDisabled();
  await review.getByRole('checkbox',{name:/Обслуживание этой даты завершено/}).check();await expect(close).toBeDisabled();
