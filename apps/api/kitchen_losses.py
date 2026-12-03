@@ -19,6 +19,19 @@ from .db import DayClosure
 from .forecast_review import _fact_status
 
 
+def kitchen_report_snapshot(get_db):
+    """Pin the data view before authentication and all report queries share the session."""
+    def read_snapshot(db=Depends(get_db)):
+        if db.get_bind().dialect.name == 'sqlite':
+            connection = db.connection()
+            if not connection.connection.driver_connection.in_transaction:
+                connection.exec_driver_sql('BEGIN')
+        else:
+            db.connection(execution_options={'isolation_level': 'REPEATABLE READ'})
+        return db
+    return read_snapshot
+
+
 TOTAL_FIELDS = (*KITCHEN_COUNTS[:2], 'sold_portions', *KITCHEN_COUNTS[2:])
 MAX_REPORT_DAYS = 93
 
@@ -190,7 +203,7 @@ def kitchen_loss_report(db, organization_id, branch_id, date_from, date_to, *, o
 def register_kitchen_loss_routes(app, *, current, get_db, roles, branch_access, fail):
     @app.get('/api/v1/kitchen-losses')
     def kitchen_losses(branch_id: str, date_from: date | None = Query(None), date_to: date | None = Query(None),
-                       user=Depends(current), db=Depends(get_db)):
+                       db=Depends(kitchen_report_snapshot(get_db)), user=Depends(current)):
         roles(user, 'admin', 'manager', 'analyst');branch_access(db, user, branch_id)
         try:
             policy = day_policy(db, user.organization_id)

@@ -1,0 +1,9 @@
+.kitchen-reason-costs { margin-block: 1.25rem; min-width: 0; }
+.kitchen-reason-costs h3 { margin-bottom: .5rem; }
+.kitchen-reason-costs .kitchen-table thead th { max-width: 12rem; white-space: normal; }
+.kitchen-reason-costs .kitchen-table tbody th { font-size: inherit; font-weight: 600; color: inherit; }
+.kitchen-reason-costs td { font-variant-numeric: tabular-nums; }
+.kitchen-reason-costs .muted { margin-top: .5rem; font-size: .8rem; }
+@media (max-width: 600px) {
+  .kitchen-reason-costs .kitchen-table th:first-child { position: sticky; left: 0; min-width: 7.25rem; }
+}

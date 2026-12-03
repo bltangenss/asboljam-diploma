@@ -38,7 +38,8 @@ test('two measured wasted portions use the activated recipe and actual receipt p
  const draft = await write('PUT', 'day-close', {branch_id:branch, business_date:day, expected_version:0, is_open:1,
   lines:[{meal_id:fixture.meal_id, state:'sold', units_sold:8, available_portions:10, stockout_flag:0, promo:0,
    price_kzt:'1500',kitchen:{opening_portions:0,prepared_portions:10,leftover_portions:0,waste_portions:2,
-    staff_portions:0,other_out_portions:0,waste_reason:'overproduction'}}]});
+    staff_portions:0,other_out_portions:0,waste_reason:null,
+    waste_breakdown:[{reason:'overproduction',portions:1},{reason:'quality',portions:1}]}}]});
  await write('POST', 'day-close/close', {branch_id:branch,business_date:day,expected_version:draft.version});
  await page.goto('/kitchen-losses?date_from='+day+'&date_to='+day);
  const panel = page.getByRole('region', {name:'Стоимость сырья', exact:true});
@@ -48,8 +49,19 @@ test('two measured wasted portions use the activated recipe and actual receipt p
  expect(response.status()).toBe(200);
  const result = await response.json();
  expect(result.summary).toMatchObject({observed_waste_portions:2,fully_valued_portions:2,estimated_total_kzt:'300.00'});
+ expect(result.by_reason).toHaveLength(2);
+ for(const reason of ['overproduction','quality']){
+  expect(result.by_reason.find((r:{reason:string})=>r.reason===reason)).toMatchObject({portions:1,
+   fully_valued_portions:1,partially_valued_portions:0,unvalued_portions:0,fully_valued_cost_kzt:'150.00',
+   partial_known_cost_kzt:null,estimated_total_kzt:'150.00'});
+ }
  expect(result.items[0].ingredients[0]).toMatchObject({receipt_id:receipt.movement_id,unit:'kg'});
  await expect(panel).toContainText('Стоимость сырья по зарегистрированным списаниям · 300.00 ₸');
+ const causes = panel.getByRole('region',{name:'Стоимость сырья по причинам'});
+ for(const name of ['Приготовили слишком много','Не устроило качество']){
+  const row=causes.getByRole('row').filter({has:page.getByRole('rowheader',{name,exact:true})});
+  await expect(row.getByRole('cell').first()).toContainText('150.00 ₸');
+ }
  await panel.getByText('Состав и цены',{exact:true}).click();
  await expect(panel).toContainText('1500.00 ₸/kg');
  const movements = await (await page.request.get('/api/v1/stock/movements?branch_id='+encodeURIComponent(branch))).json();

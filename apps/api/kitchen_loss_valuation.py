@@ -1,6 +1,7 @@
 """Value registered cooked-portion waste using historical recipe and receipt evidence."""
 from bisect import bisect_right
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
 from itertools import groupby
@@ -12,9 +13,9 @@ from sqlalchemy import select
 
 from .cost_insights import _rounded
 from .data_policy import DataPolicyError, ensure_rows, policy_context
-from .day_close import DayCloseError, PositivePortions, WasteReason
+from .day_close import DayCloseError, PositivePortions, WASTE_REASONS, WasteReason
 from .db import RecipeActivation
-from .kitchen_losses import kitchen_loss_report
+from .kitchen_losses import kitchen_loss_report, kitchen_report_snapshot
 from .purchase_prices import receipt_price_state
 from .stock import StockError, fingerprint, quantity
 
@@ -65,6 +66,17 @@ class WasteValueSummary(BaseModel):
     estimated_total_kzt: str | None
 
 
+class WasteReasonCost(BaseModel):
+    reason: WasteReason
+    portions: int
+    fully_valued_portions: int
+    partially_valued_portions: int
+    unvalued_portions: int
+    fully_valued_cost_kzt: str | None
+    partial_known_cost_kzt: str | None
+    estimated_total_kzt: str | None
+
+
 class KitchenLossValuation(BaseModel):
     branch_id: str
     date_from: str
@@ -75,6 +87,60 @@ class KitchenLossValuation(BaseModel):
     coverage: dict[str, int]
     summary: WasteValueSummary
     items: list[WasteValue]
+    by_reason: list[WasteReasonCost]
+
+
+@dataclass
+class ReasonSubtotal:
+    complete: int = 0
+    partial: int = 0
+    unvalued: int = 0
+    complete_cost: Fraction = Fraction(0)
+    partial_cost: Fraction = Fraction(0)
+
+
+def _record_reason_costs(subtotals, row, status, amount):
+    portions = row['waste_portions']
+    allocations = row.get('waste_breakdown') or [{'reason': row['waste_reason'], 'portions': portions}]
+    for allocation in allocations:
+        count = allocation['portions']
+        subtotal = subtotals[allocation['reason']]
+        if status == 'complete':
+            subtotal.complete += count
+            subtotal.complete_cost += amount * count / portions
+        elif status == 'partial':
+            subtotal.partial += count
+            subtotal.partial_cost += amount * count / portions
+        else:
+            subtotal.unvalued += count
+
+
+def _allocate_tiyin(costs):
+    """Round an exact bucket once, then distribute residual tiyin by largest remainder."""
+    scaled = {reason: cost * 100 for reason, cost in costs.items()}
+    ticks = {reason: int(value) for reason, value in scaled.items()}
+    rounded_total = int(sum(scaled.values(), Fraction(0)) + Fraction(1, 2))
+    # Canonical reason order breaks equal remainders independently of SQL/input row order.
+    order = sorted(costs, key=lambda reason: (ticks[reason] - scaled[reason], WASTE_REASONS.index(reason)))
+    for reason in order[:rounded_total - sum(ticks.values())]:
+        ticks[reason] += 1
+    return {reason: _rounded(Fraction(value, 100)) for reason, value in ticks.items()}
+
+
+def _reason_rows(subtotals):
+    complete = _allocate_tiyin({key: value.complete_cost for key, value in subtotals.items() if value.complete})
+    partial = _allocate_tiyin({key: value.partial_cost for key, value in subtotals.items() if value.partial})
+    rows = []
+    for reason in WASTE_REASONS:
+        if reason not in subtotals:
+            continue
+        value = subtotals[reason]
+        rows.append(dict(reason=reason, portions=value.complete + value.partial + value.unvalued,
+                         fully_valued_portions=value.complete, partially_valued_portions=value.partial,
+                         unvalued_portions=value.unvalued, fully_valued_cost_kzt=complete.get(reason),
+                         partial_known_cost_kzt=partial.get(reason),
+                         estimated_total_kzt=complete.get(reason) if not (value.partial or value.unvalued) else None))
+    return rows
 
 
 def _frozen_recipe(activation, context):
@@ -168,6 +234,7 @@ def kitchen_loss_valuation(db, organization, branch, start, end):
         for activation in db.scalars(statement):
             recipes[activation.meal_id].append(activation)
     items, recipe_cache = [], {}
+    reason_costs = defaultdict(ReasonSubtotal)
     complete = partial = unvalued = 0
     complete_cost = partial_cost = Fraction(0)
     for day, day_rows in groupby(observations, key=lambda row: row['business_date']):
@@ -183,6 +250,7 @@ def kitchen_loss_valuation(db, organization, branch, start, end):
                 prices = receipt_price_state(db, organization, branch, day, context)
             valued, amount = _value(row, active, recipe, prices)
             items.append(valued)
+            _record_reason_costs(reason_costs, row, valued['status'], amount)
             if valued['status'] == 'complete':
                 complete += row['waste_portions']
                 complete_cost += amount
@@ -195,7 +263,7 @@ def kitchen_loss_valuation(db, organization, branch, start, end):
     known_zero = portions == 0
     return dict(branch_id=branch, date_from=start.isoformat(), date_to=end.isoformat(),
                 data_origin=context['data_origin'], usage_mode=context['usage_mode'], currency='KZT',
-                coverage=coverage, items=items, summary=dict(
+                coverage=coverage, items=items, by_reason=_reason_rows(reason_costs), summary=dict(
                     measured_meal_days=coverage['measured_meal_days'], observed_waste_portions=portions,
                     fully_valued_portions=complete, partially_valued_portions=partial, unvalued_portions=unvalued,
                     fully_valued_cost_kzt=_rounded(complete_cost) if complete or known_zero else None,
@@ -205,7 +273,8 @@ def kitchen_loss_valuation(db, organization, branch, start, end):
 
 def register_kitchen_loss_valuation(app, *, current, get_db, roles, branch_access, fail):
     @app.get('/api/v1/kitchen-loss-valuation', response_model=KitchenLossValuation)
-    def valuation(branch_id: str, date_from: date, date_to: date, user=Depends(current), db=Depends(get_db)):
+    def valuation(branch_id: str, date_from: date, date_to: date,
+                  db=Depends(kitchen_report_snapshot(get_db)), user=Depends(current)):
         roles(user, 'admin', 'manager', 'analyst')
         branch_access(db, user, branch_id)
         try:

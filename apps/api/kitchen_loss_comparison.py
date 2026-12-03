@@ -16,6 +16,7 @@ from .day_close import DayCloseError, KitchenEntry, day_policy, kitchen_complete
 from .day_finalization import _closure_document, _digest, _instant, sales_digest
 from .db import DayClosure, DayFinalization, Record, User, now
 from .forecast_review import _fact_status
+from .kitchen_losses import kitchen_report_snapshot
 from .production import SourceId
 
 MAX_DAYS = 28
@@ -432,14 +433,7 @@ def compare(db, org, branch, baseline_from, baseline_to, comparison_from, compar
 
 
 def register_loss_comparison(app, *, current, get_db, roles, branch_access, fail):
-    def read_snapshot(db: Annotated[Session, Depends(get_db)]):
-        if db.get_bind().dialect.name == 'sqlite':
-            connection = db.connection()
-            if not connection.connection.driver_connection.in_transaction:
-                connection.exec_driver_sql('BEGIN')
-        else:
-            db.connection(execution_options={'isolation_level': 'REPEATABLE READ'})
-        return db
+    read_snapshot = kitchen_report_snapshot(get_db)
 
     @app.get('/api/v1/kitchen-losses/comparison', response_model=Comparison)
     def read(

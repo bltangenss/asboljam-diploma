@@ -1,10 +1,12 @@
 """Follow a measured closeout through the historical ingredient valuation endpoint."""
 import unittest
 import uuid
+from unittest.mock import patch
 
 from sqlalchemy import func, select, update
 
 from apps.api.db import Audit, OrganizationSource, RecipeActivation, Record, StockMovement
+from apps.api import kitchen_loss_valuation as valuation
 from apps.api.importing import insert_rows
 from apps.api.stock import fingerprint
 import test_day_finalization as real
@@ -124,6 +126,9 @@ class KitchenLossValuationTests(unittest.TestCase):
         self.assertEqual(report['summary'], dict(measured_meal_days=3, observed_waste_portions=9,
             fully_valued_portions=2, partially_valued_portions=3, unvalued_portions=4,
             fully_valued_cost_kzt='10.00', partial_known_cost_kzt='6.00', estimated_total_kzt=None))
+        self.assertEqual(report['by_reason'], [dict(reason='overproduction', portions=9, fully_valued_portions=2,
+            partially_valued_portions=3, unvalued_portions=4, fully_valued_cost_kzt='10.00',
+            partial_known_cost_kzt='6.00', estimated_total_kzt=None)])
 
     def test_ambiguous_and_reversed_invoices_do_not_fabricate_an_amount(self):
         self.activate()
@@ -143,6 +148,33 @@ class KitchenLossValuationTests(unittest.TestCase):
         self.assertEqual(report['items'][0]['ingredients'][0]['price_status'], 'missing_price')
         self.assertIsNone(report['summary']['estimated_total_kzt'])
         self.assertIsNone(report['summary']['fully_valued_cost_kzt'])
+
+    def test_reopen_and_receipt_reversal_cannot_mix_old_portions_and_new_prices(self):
+        self.activate()
+        self.open()
+        receipt = self.buy(cost='10')
+        self.close({'01': 2})
+        read_quantities = valuation.kitchen_loss_report
+
+        def reopen_after_quantities(*args, **kwargs):
+            observed = read_quantities(*args, **kwargs)
+            reopened = self.client().post('/api/v1/day-close/reopen',
+                json=dict(branch_id='001', business_date=DAY, expected_version=2,
+                          reason='Recount removed kitchen and invoice observations'),
+                headers={'Idempotency-Key': 'reopen-before-reversal'})
+            self.assertEqual(reopened.status_code, 200, reopened.text)
+            self.post_preview('/stock/movements', self.movement(kind='reversal', expected_version=2,
+                source_reference='concurrent-reversal', reverses_id=receipt, lines=None), 'reverse-after-reopening')
+            return observed
+
+        with patch.object(valuation, 'kitchen_loss_report', side_effect=reopen_after_quantities):
+            during = self.report()
+        self.assertEqual(during['summary']['estimated_total_kzt'], '10.00')
+        self.assertEqual(during['by_reason'][0]['estimated_total_kzt'], '10.00')
+        after = self.report()
+        self.assertEqual(after['coverage']['draft_days'], 1)
+        self.assertIsNone(after['summary']['observed_waste_portions'])
+        self.assertEqual(after['by_reason'], [])
 
     def test_filters_reopened_or_conflicting_closures_and_does_not_infer_waste(self):
         self.close({'01': 2})
@@ -164,8 +196,10 @@ class KitchenLossValuationTests(unittest.TestCase):
         self.close({'01': 0})
         zero = self.report()['summary']
         self.assertEqual((zero['observed_waste_portions'], zero['estimated_total_kzt']), (0, '0.00'))
+        self.assertEqual(self.report()['by_reason'], [])
         other = self.report('Bmanager')
         self.assertEqual(other['items'], [])
+        self.assertEqual(other['by_reason'], [])
         self.assertIsNone(other['summary']['observed_waste_portions'])
         self.report('Awarehouse', status=403)
         self.report(status=403, branch_id='other')

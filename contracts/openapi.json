@@ -10494,6 +10494,13 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "by_reason": {
+            "items": {
+              "$ref": "#/components/schemas/WasteReasonCost"
+            },
+            "type": "array",
+            "title": "By Reason"
           }
         },
         "type": "object",
@@ -10506,7 +10513,8 @@
           "currency",
           "coverage",
           "summary",
-          "items"
+          "items",
+          "by_reason"
         ],
         "title": "KitchenLossValuation"
       },
@@ -15233,6 +15241,82 @@
           "price_status"
         ],
         "title": "WasteIngredientCost"
+      },
+      "WasteReasonCost": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "overproduction",
+              "expired",
+              "quality",
+              "preparation_error",
+              "other"
+            ],
+            "title": "Reason"
+          },
+          "portions": {
+            "type": "integer",
+            "title": "Portions"
+          },
+          "fully_valued_portions": {
+            "type": "integer",
+            "title": "Fully Valued Portions"
+          },
+          "partially_valued_portions": {
+            "type": "integer",
+            "title": "Partially Valued Portions"
+          },
+          "unvalued_portions": {
+            "type": "integer",
+            "title": "Unvalued Portions"
+          },
+          "fully_valued_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fully Valued Cost Kzt"
+          },
+          "partial_known_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial Known Cost Kzt"
+          },
+          "estimated_total_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Total Kzt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "portions",
+          "fully_valued_portions",
+          "partially_valued_portions",
+          "unvalued_portions",
+          "fully_valued_cost_kzt",
+          "partial_known_cost_kzt",
+          "estimated_total_kzt"
+        ],
+        "title": "WasteReasonCost"
       },
       "WasteReasonPortions": {
         "properties": {

@@ -242,6 +242,8 @@ class ValueTests(unittest.TestCase):
             (report['summary']['measured_meal_days'], report['summary']['estimated_total_kzt']), (1, '13.88')
         )
         self.assertNotIn('internal note', str(report))
+        self.assertEqual([(row['reason'], row['portions'], row['estimated_total_kzt']) for row in report['by_reason']],
+                         [('overproduction', 3, '8.33'), ('other', 2, '5.55')])
 
 
 class SealTests(unittest.TestCase):
