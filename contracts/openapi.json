@@ -4455,6 +4455,75 @@
         }
       }
     },
+    "/api/v1/forecast-review/weekly-baseline": {
+      "get": {
+        "summary": "Read",
+        "operationId": "read_api_v1_forecast_review_weekly_baseline_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 28,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyBaseline"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "summary": "Health",
@@ -8441,7 +8510,7 @@
           },
           "date_pairs": {
             "items": {
-              "$ref": "#/components/schemas/Pair"
+              "$ref": "#/components/schemas/apps__api__kitchen_loss_comparison__Pair"
             },
             "type": "array",
             "title": "Date Pairs"
@@ -9018,6 +9087,87 @@
         ],
         "title": "CoverageFraction"
       },
+      "Day": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "baseline_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Baseline Date"
+          },
+          "forecast_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Id"
+          },
+          "issued_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "compared",
+              "excluded"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/apps__api__weekly_baseline__Pair"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/MissingMeal"
+            },
+            "type": "array",
+            "title": "Exclusions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "baseline_date",
+          "forecast_id",
+          "issued_at",
+          "status",
+          "reason",
+          "rows",
+          "exclusions"
+        ],
+        "title": "Day"
+      },
       "DebriefInput": {
         "properties": {
           "branch_id": {
@@ -9342,6 +9492,29 @@
         ],
         "title": "Exclusion"
       },
+      "Exclusions": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "meal_days": {
+            "type": "integer",
+            "title": "Meal Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "days",
+          "meal_days"
+        ],
+        "title": "Exclusions"
+      },
       "FactorFillInput": {
         "properties": {
           "branch_id": {
@@ -9426,6 +9599,18 @@
             "type": "boolean",
             "title": "Weekly Outlook",
             "default": false
+          },
+          "history_window": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "continuous_tail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Window"
           }
         },
         "additionalProperties": false,
@@ -10639,6 +10824,24 @@
         ],
         "title": "MenuChannelComparison"
       },
+      "MissingMeal": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "reason"
+        ],
+        "title": "MissingMeal"
+      },
       "Movements": {
         "properties": {
           "reference": {
@@ -10875,77 +11078,6 @@
           "approved_plans"
         ],
         "title": "OverlapRow"
-      },
-      "Pair": {
-        "properties": {
-          "baseline_date": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Baseline Date"
-          },
-          "comparison_date": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comparison Date"
-          },
-          "baseline_status": {
-            "type": "string",
-            "enum": [
-              "verified",
-              "unpaired",
-              "missing_closure",
-              "draft",
-              "no_service",
-              "source_mismatch",
-              "missing_seal",
-              "invalid_seal",
-              "inconsistent_closure"
-            ],
-            "title": "Baseline Status"
-          },
-          "comparison_status": {
-            "type": "string",
-            "enum": [
-              "verified",
-              "unpaired",
-              "missing_closure",
-              "draft",
-              "no_service",
-              "source_mismatch",
-              "missing_seal",
-              "invalid_seal",
-              "inconsistent_closure"
-            ],
-            "title": "Comparison Status"
-          },
-          "matched_meal_days": {
-            "type": "integer",
-            "title": "Matched Meal Days"
-          }
-        },
-        "type": "object",
-        "required": [
-          "baseline_date",
-          "comparison_date",
-          "baseline_status",
-          "comparison_status",
-          "matched_meal_days"
-        ],
-        "title": "Pair"
       },
       "PasswordChange": {
         "properties": {
@@ -13031,6 +13163,80 @@
         ],
         "title": "SuggestionBasis"
       },
+      "Summary": {
+        "properties": {
+          "pairs": {
+            "type": "integer",
+            "title": "Pairs"
+          },
+          "meal_count": {
+            "type": "integer",
+            "title": "Meal Count"
+          },
+          "day_count": {
+            "type": "integer",
+            "title": "Day Count"
+          },
+          "model_mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Mae"
+          },
+          "baseline_mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Mae"
+          },
+          "mae_difference": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae Difference"
+          },
+          "model_better_days": {
+            "type": "integer",
+            "title": "Model Better Days"
+          },
+          "baseline_better_days": {
+            "type": "integer",
+            "title": "Baseline Better Days"
+          },
+          "tied_days": {
+            "type": "integer",
+            "title": "Tied Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pairs",
+          "meal_count",
+          "day_count",
+          "model_mae",
+          "baseline_mae",
+          "mae_difference",
+          "model_better_days",
+          "baseline_better_days",
+          "tied_days"
+        ],
+        "title": "Summary"
+      },
       "TransferApplyInput": {
         "properties": {
           "branch_id": {
@@ -13729,6 +13935,101 @@
         ],
         "title": "WasteValueSummary"
       },
+      "WeeklyBaseline": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "const": "issued_vs_week_ago_v1",
+            "title": "Method"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "prospective",
+              "synthetic_replay"
+            ],
+            "title": "Mode"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "no_pairs"
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/Exclusions"
+            },
+            "type": "array",
+            "title": "Exclusions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "method",
+          "branch_id",
+          "data_origin",
+          "usage_mode",
+          "source",
+          "timezone",
+          "date_from",
+          "date_to",
+          "mode",
+          "status",
+          "summary",
+          "days",
+          "exclusions"
+        ],
+        "title": "WeeklyBaseline"
+      },
       "WorkingPlanInput": {
         "properties": {
           "branch_id": {
@@ -13936,6 +14237,77 @@
         ],
         "title": "Coverage"
       },
+      "apps__api__kitchen_loss_comparison__Pair": {
+        "properties": {
+          "baseline_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Date"
+          },
+          "comparison_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison Date"
+          },
+          "baseline_status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "unpaired",
+              "missing_closure",
+              "draft",
+              "no_service",
+              "source_mismatch",
+              "missing_seal",
+              "invalid_seal",
+              "inconsistent_closure"
+            ],
+            "title": "Baseline Status"
+          },
+          "comparison_status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "unpaired",
+              "missing_closure",
+              "draft",
+              "no_service",
+              "source_mismatch",
+              "missing_seal",
+              "invalid_seal",
+              "inconsistent_closure"
+            ],
+            "title": "Comparison Status"
+          },
+          "matched_meal_days": {
+            "type": "integer",
+            "title": "Matched Meal Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "baseline_date",
+          "comparison_date",
+          "baseline_status",
+          "comparison_status",
+          "matched_meal_days"
+        ],
+        "title": "Pair"
+      },
       "apps__api__procurement_overlap__Coverage": {
         "properties": {
           "checked_plans": {
@@ -13958,6 +14330,56 @@
           "limit_reached"
         ],
         "title": "Coverage"
+      },
+      "apps__api__weekly_baseline__Pair": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Name"
+          },
+          "actual_units": {
+            "type": "integer",
+            "title": "Actual Units"
+          },
+          "model_point": {
+            "type": "number",
+            "title": "Model Point"
+          },
+          "baseline_units": {
+            "type": "integer",
+            "title": "Baseline Units"
+          },
+          "model_absolute_error": {
+            "type": "number",
+            "title": "Model Absolute Error"
+          },
+          "baseline_absolute_error": {
+            "type": "integer",
+            "title": "Baseline Absolute Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "meal_name",
+          "actual_units",
+          "model_point",
+          "baseline_units",
+          "model_absolute_error",
+          "baseline_absolute_error"
+        ],
+        "title": "Pair"
       }
     }
   }

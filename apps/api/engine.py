@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
+from itertools import groupby
 import hashlib
 import importlib.metadata
 import json
@@ -203,6 +204,55 @@ def _normalize_sales(sales: list[dict], branch_id: str, origin: date) -> tuple:
     return tuple((meal, day, value) for (meal, day), value in sorted(observed.items()))
 
 
+def select_forecast_sales(sales, branch_id, origin, mode=None, execution_context=None):
+    """Select observed calendar suffixes only after validating the entire observed prefix."""
+    history = _normalize_sales(sales, branch_id, origin)
+    if mode is None:
+        return sales, history, None
+    if mode != 'continuous_tail' or not execution_context or execution_context.get('data_origin') != 'REAL':
+        raise ValueError('Continuous history windows require REAL data')
+    starts, details, selected = {}, [], []
+    for meal, observations in groupby(history, key=lambda row:row[0]):
+        rows = list(observations)
+        count = 0
+        for _, when, _ in reversed(rows):
+            if (origin-date.fromisoformat(when)).days != count:
+                break
+            count += 1
+        if count < MIN_HISTORY_DAYS:
+            raise ValueError(f'Meal {meal} has {count} uninterrupted days through origin; at least {MIN_HISTORY_DAYS} are required')
+        start = rows[-count][1]
+        starts[meal] = start
+        selected.extend(rows[-count:])
+        details.append(dict(meal_id=meal,start=start,end=origin.isoformat(),used_days=count,omitted_observations=len(rows)-count))
+    if len(details) > 255:
+        raise ValueError('This model supports at most 255 meal categories per branch')
+    end = origin.isoformat()
+    used = [r for r in sales if str(r['branch_id'])==branch_id and str(r['meal_id']) in starts and
+            starts[str(r['meal_id'])] <= _date(r['date'],'sales.date').isoformat() <= end]
+    info = dict(mode=mode,origin=end,meal_count=len(details),used_observations=len(selected),
+                omitted_observations=len(history)-len(selected),meals=details)
+    return used, tuple(selected), info
+
+
+def replay_forecast_sales(sales, branch_id, origin, payload, metadata, execution_context):
+    """Bind a stored selection to its immutable queued request and complete saved sales."""
+    mode = (payload or {}).get('history_window')
+    if mode is not None:
+        if payload.get('branch_id')!=branch_id or payload.get('origin')!=origin.isoformat():
+            raise ValueError('Saved history scope mismatch')
+        validate_calculation_context(execution_context,branch_id,origin=origin.isoformat())
+        _validate_context_rows(execution_context,sales,branch_id=branch_id)
+        if execution_context.get('version')=='execution-v2':
+            from .day_finalization import validate_finalization_snapshot
+            validate_finalization_snapshot(execution_context['finalization'],sales)
+    used, history, info = select_forecast_sales(sales,branch_id,origin,mode,execution_context)
+    if (info is None and 'history_window' in metadata) or (info is not None and
+            _hash(info)!=_hash(metadata.get('history_window'))):
+        raise ValueError('Saved history window mismatch')
+    return used, history
+
+
 def _series(history: tuple, origin: date) -> dict:
     grouped = defaultdict(dict)
     for meal, day, value in history:
@@ -223,7 +273,8 @@ def _series(history: tuple, origin: date) -> dict:
     return result
 
 
-def history_coverage(sales: list[dict], branch_id: str, origin: str, *, required_days: int = MIN_HISTORY_DAYS) -> dict:
+def history_coverage(sales: list[dict], branch_id: str, origin: str, *, required_days: int = MIN_HISTORY_DAYS,
+                     history_window=None) -> dict:
     """Per-meal diagnostics for an origin. It explains a refusal; it never decides one.
 
     validate_forecast_history remains the only eligibility rule. Missing days stay
@@ -244,24 +295,38 @@ def history_coverage(sales: list[dict], branch_id: str, origin: str, *, required
     for meal, days in sorted(days_by_meal.items()):
         first, last = min(days), max(days)
         span = (origin_day - first).days + 1
-        missing = [first + timedelta(days=index) for index in range(span) if first + timedelta(days=index) not in days]
+        missing = span-len(days)
+        first_missing = None
+        if missing:
+            dates = sorted(days)
+            for left,right in zip(dates,dates[1:]):
+                if (right-left).days>1:
+                    first_missing=left+timedelta(days=1)
+                    break
+            if first_missing is None:
+                first_missing=last+timedelta(days=1)
         continuous = 0
-        while origin_day - timedelta(days=continuous) in days:
+        while continuous<span and origin_day - timedelta(days=continuous) in days:
             continuous += 1
         status = ('ended' if last < origin_day else 'gap' if missing else
                   'too_short' if span < required_days else 'ready')
+        if history_window=='continuous_tail' and continuous>=required_days:
+            status='ready'
         meals.append({'meal_id': meal, 'status': status, 'first_date': first.isoformat(),
-                      'last_date': last.isoformat(), 'observed_days': len(days), 'missing_days': len(missing),
-                      'first_missing_date': missing[0].isoformat() if missing else None,
+                      'last_date': last.isoformat(), 'observed_days': len(days), 'missing_days': missing,
+                      'first_missing_date': first_missing.isoformat() if first_missing else None,
                       'continuous_days_through_origin': continuous})
-    return {'origin': origin_day.isoformat(), 'required_days': required_days,
+        if history_window=='continuous_tail':
+            meals[-1]['tail_start']=(origin_day-timedelta(days=continuous-1)).isoformat() if continuous else None
+            meals[-1]['tail_break_date']=(origin_day-timedelta(days=continuous)).isoformat() if continuous<span else None
+    return {**({'history_window':history_window} if history_window else {}),'origin': origin_day.isoformat(), 'required_days': required_days,
             'ready_meals': sum(item['status'] == 'ready' for item in meals), 'meals': meals}
 
 
-def validate_forecast_history(sales: list[dict], branch_id: str, origin: str) -> dict:
+def validate_forecast_history(sales: list[dict], branch_id: str, origin: str, *, history_window=None, execution_context=None) -> dict:
     """Check completeness without fitting any model or starting a worker job."""
     origin_day = _date(origin, 'origin')
-    history = _normalize_sales(sales, str(branch_id), origin_day)
+    _,history,_ = select_forecast_sales(sales,str(branch_id),origin_day,history_window,execution_context)
     series = _series(history, origin_day)
     return {'history_start': min(day for _, day, _ in history), 'history_end': origin,
             'meal_count': len(series), 'observations': len(history)}
@@ -470,6 +535,17 @@ def _sales_extras(sales: list[dict], branch_id: str, origin: date) -> tuple:
     return tuple(sorted(result))
 
 
+def forecast_factor_inputs(sales, branch_id, origin, target, factors, history_window):
+    factor_rows = _factor_rows(factors, branch_id, target)
+    extras = _sales_extras(sales,branch_id,origin) if factor_rows else ()
+    if history_window is not None:
+        starts = {row['meal_id']:row['start'] for row in history_window['meals']}
+        first = min(starts.values())
+        factor_rows = tuple(row for row in factor_rows if row[0]>=first)
+        extras = tuple(row for row in extras if row[1]>=starts[row[0]])
+    return factor_rows,extras
+
+
 def _factor_plan(table: dict, dates: list, target: date | None) -> tuple:
     """Which imported factors enter the model, and why the others do not."""
     used, skipped = [], []
@@ -624,7 +700,7 @@ def _factor_forecast(history: tuple, origin_text: str, factor_rows: tuple, extra
 
 def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
              model: str = "seasonal_naive_7", *, execution_context: dict | None = None,
-             factors: list[dict] | None = None) -> dict:
+             factors: list[dict] | None = None, history_window=None) -> dict:
     """Forecast origin+1; all three models share the same real temporal test.
 
     History models read only date, branch_id, meal_id and units_sold. Baselines deliberately
@@ -648,7 +724,7 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
         if factors is not None:
             _validate_context_rows(execution_context, factors, branch_id=branch_id)
     origin_day = _date(origin, "origin")
-    history = _normalize_sales(sales, branch_id, origin_day)
+    _,history,window = select_forecast_sales(sales,branch_id,origin_day,history_window,execution_context)
     series = _series(history, origin_day)
     selection = None
     if model == AUTO_HISTORY:
@@ -656,13 +732,14 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
         model = selection["selected_model"]
     metrics, metadata, held_out = _evaluate(history, origin)
     metrics, metadata = deepcopy(metrics), deepcopy(metadata)
+    if window is not None:
+        metadata['history_window'] = window
     if selection is not None:
         metadata["auto_selection"] = selection
     target = origin_day + timedelta(days=1)
     meals = sorted(series)
     intervals = None
-    factor_rows = _factor_rows(factors, branch_id, target)
-    extras = _sales_extras(sales, branch_id, origin_day) if factor_rows else ()
+    factor_rows, extras = forecast_factor_inputs(sales,branch_id,origin_day,target,factors,window)
     evaluated = _evaluate_factors(history, origin, factor_rows, extras) if factor_rows else None
     if evaluated is not None:
         metrics.append(deepcopy(evaluated[0]))

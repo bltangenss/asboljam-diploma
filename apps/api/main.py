@@ -46,6 +46,7 @@ from .working_plan import register_working_plan_routes
 from .workday_tasks import register_workday_task_routes
 from .forecast_review import register_forecast_review_routes
 from .forecast_debrief import register_forecast_debrief
+from .weekly_baseline import register_weekly_baseline
 from .factors import MIN_COVERAGE as FACTOR_MIN_COVERAGE, catalogue as factor_catalogue_items
 from .importing import OPERATIONAL_KINDS, SCHEMAS, insert_rows, parse_csv, rows_for, safe_csv, validate_rows
 from .import_service import ImportProblem, batch_view, commit_import, get_batch, list_batches, preview_import
@@ -103,6 +104,7 @@ class ForecastInput(StrictModel):
     model: Literal['seasonal_naive_7','rolling_mean_28','hist_gradient_boosting','hist_gradient_boosting_factors','auto_history'] = 'seasonal_naive_7'
     calibrate_upper: bool = Field(default=False, strict=True)
     weekly_outlook: bool = Field(default=False, strict=True)
+    history_window: Literal['continuous_tail'] | None = None
 class ProcurementInput(StrictModel):
     branch_id: str
     forecast_id: str
@@ -361,6 +363,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     register_workday_task_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail)
     register_forecast_review_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, fail=fail, audit=audit)
     register_forecast_debrief(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
+    register_weekly_baseline(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
     # Unknown emails still pay one scrypt check, so response time does not reveal registered addresses.
     unknown_user_hash = password_hash(secrets.token_urlsafe(24))
     def authenticate(data, request, db):
@@ -588,16 +591,18 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         context=execution_context(db,user.organization_id,data.branch_id,data.origin.isoformat() if data.origin else None,
             expected_finalization_id=data.expected_finalization_id)
         origin=context['origin']
+        if data.history_window is not None and context['data_origin']!='REAL':
+            fail('HISTORY_WINDOW_REAL_REQUIRED','Непрерывный отрезок истории доступен для реальных данных филиала.',422)
         sales=rows_for(db,user.organization_id,'daily_sales',data.branch_id)
         ensure_rows(context,sales)
         sales=[r for r in sales if r['date']<=origin]
         if not sales: fail('NO_SALES','Болжамға сатылым деректері қажет.',422)
         if context['data_origin']=='REAL':
             from .engine import history_coverage, validate_forecast_history
-            try: validate_forecast_history(sales,data.branch_id,origin)
+            try: validate_forecast_history(sales,data.branch_id,origin,history_window=data.history_window,execution_context=context)
             except ValueError:
                 # The rule is unchanged; the refusal now names each meal's first problem.
-                coverage=history_coverage(sales,data.branch_id,origin)
+                coverage=history_coverage(sales,data.branch_id,origin,history_window=data.history_window)
                 names={str(r.get('meal_id')):r.get('meal_name') for r in rows_for(db,user.organization_id,'meals')}
                 for item in coverage['meals']: item['meal_name']=names.get(item['meal_id'])
                 raise HTTPException(422,{'code':'DATA_HISTORY_INCOMPLETE','coverage':coverage,
@@ -618,7 +623,9 @@ def create_app(database_url=None, *, migrate_on_startup=False):
             snapshot['day_factors']=factors
             collections.append({'kind':'day_factors','rows':factors,'branch_id':data.branch_id,'date_lte':target})
         snapshot['input_lineage']=capture_lineage(db,user.organization_id,collections,day_finalization=context.get('finalization'))
-        payload=data.model_dump(mode='json',exclude=set() if data.weekly_outlook else {'weekly_outlook'})
+        skip=set() if data.weekly_outlook else {'weekly_outlook'}
+        if data.history_window is None: skip.add('history_window')
+        payload=data.model_dump(mode='json',exclude=skip)
         job=Job(id=uid(),organization_id=user.organization_id,branch_id=data.branch_id,actor_id=user.id,kind='forecast',payload={**payload,'origin':origin},snapshot=snapshot)
         db.add(job);audit(db,user,'forecast.queued',job.id,data.branch_id)
         job_id=job.id

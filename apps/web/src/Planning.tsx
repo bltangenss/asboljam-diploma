@@ -7,6 +7,7 @@ import ForecastExplanation from './ForecastExplanation';
 import AutoModelEvidence from './AutoModelEvidence';
 import ProductionPlanning,{ProductionBasisSelector,ProductionEvidence,productionQuery,useProductionPlan} from './ProductionPlanning';
 import HistoryCoverage from './HistoryCoverage';
+import ContinuousHistoryEvidence from './ContinuousHistoryEvidence';
 import InventoryCoverage from './InventoryCoverage';
 import StockPlanEvidence from './StockPlanEvidence';
 import ForecastChart from './ForecastChart';
@@ -50,6 +51,7 @@ export function Forecasts(c:Context & {id?:string}) {
  const productionId=new URLSearchParams(c.route.split('?')[1]||'').get('production_plan_id')||'';
  const production=useProductionPlan(c,id||'',productionId);
  const productionSuffix=productionQuery(productionId),flowBlocked=productionLocked||!!productionId&&!production.ready;
+ const [tailScope,setTailScope]=useState<string|null>(null),actions=useRef<HTMLDivElement>(null);
  const [reserveScope,setReserveScope]=useState<string|null>(null);
  const [outlookScope,setOutlookScope]=useState<string|null>(null);
  const[model,setModel]=useState('seasonal_naive_7'),[runId,setRunId]=useState(''),[err,setErr]=useState<any>(null),[busy,setBusy]=useState(false),[filter,setFilter]=useState(''),[historyOpen,setHistoryOpen]=useState(false),[runsOpen,setRunsOpen]=useState(false);
@@ -61,13 +63,20 @@ export function Forecasts(c:Context & {id?:string}) {
  const finalization=c.dataContext?.current_finalization;
  const todayAllowed=Boolean(finalization?.id&&finalization.business_date===c.forecastOrigin&&maxOrigin===c.forecastOrigin);
  const validOrigin=Boolean(c.forecastOrigin)&&(!maxOrigin||c.forecastOrigin<=maxOrigin)&&(!todayOrigin||todayAllowed)&&(!c.dataContext?.history_start||c.forecastOrigin>=c.dataContext.history_start);
- const requestScope=JSON.stringify([user?.organization_id,user?.id,branch,c.forecastOrigin,todayOrigin?finalization?.id:null]),liveScope=useRef(requestScope);liveScope.current=requestScope;
+ const requestScope=JSON.stringify([user?.organization_id,user?.id,user?.role,branch,c.dataContext?.data_origin,c.dataContext?.usage_mode,c.dataContext?.source,c.forecastOrigin,todayOrigin?finalization?.id:null]),liveScope=useRef(requestScope);liveScope.current=requestScope;
+ const tailAvailable=canPlan&&c.dataContext?.data_origin==='REAL'&&c.dataContext.branch_id===branch&&c.dataContext.source?.branch_id===branch;
+ const includeTail=tailAvailable&&tailScope===requestScope;
+ const forecastError=err?.scope===requestScope?err.error:null;
+ const refused=forecastError?.code==='DATA_HISTORY_INCOMPLETE'?forecastError.details?.coverage:null;
+ const insufficientTail=refused?.origin===c.forecastOrigin&&Array.isArray(refused.meals)&&
+  refused.meals.some((row:Row)=>row?.last_date!==c.forecastOrigin||row.continuous_days_through_origin<84);
+ function chooseTail(){if(tailAvailable&&!busy&&!runId&&validOrigin){setTailScope(requestScope);setErr(null);actions.current?.querySelector('button')?.focus()}}
  const reserveKey=JSON.stringify([requestScope,c.dataContext?.data_origin,c.dataContext?.usage_mode]);
  const includeReserve=model==='hist_gradient_boosting'&&reserveScope===reserveKey;
  const includeOutlook=model==='hist_gradient_boosting'&&outlookScope===reserveKey;
  useEffect(()=>{setReserveScope(null);setOutlookScope(null)},[reserveKey,id]);
- async function start(){if(!canPlan||!validOrigin||!online||busy||runId)return;const scope=requestScope,csrf=api.csrf,current=()=>liveScope.current===scope&&api.csrf===csrf;setBusy(true);setErr(null);try{const r=await api.post('/forecasts',{branch_id:branch,origin:c.forecastOrigin,model,...(includeReserve?{calibrate_upper:true}:{}),...(includeOutlook?{weekly_outlook:true}:{}),...(todayOrigin?{expected_finalization_id:finalization!.id}:{})});if(current())setRunId(r.run_id)}catch(e){if(current())setErr(e)}finally{if(current())setBusy(false)}}
- useEffect(()=>{setBusy(false);setErr(null);setRunId('')},[requestScope]);
+ async function start(){if(!canPlan||!validOrigin||!online||busy||runId)return;const scope=requestScope,csrf=api.csrf,current=()=>liveScope.current===scope&&api.csrf===csrf;setBusy(true);setErr(null);try{const r=await api.post('/forecasts',{branch_id:branch,origin:c.forecastOrigin,model,...(includeTail?{history_window:'continuous_tail'}:{}),...(includeReserve?{calibrate_upper:true}:{}),...(includeOutlook?{weekly_outlook:true}:{}),...(todayOrigin?{expected_finalization_id:finalization!.id}:{})});if(current())setRunId(r.run_id)}catch(e){if(current())setErr({scope,error:e})}finally{if(current())setBusy(false)}}
+ useEffect(()=>{setTailScope(null);setBusy(false);setErr(null);setRunId('')},[requestScope,id]);
  const d=state.data||{},result=d.result||d,predictions:Row[]=result.predictions||[];
  const nextStockMissing=Boolean(c.dataContext?.data_origin==='REAL'&&result.target_date&&c.dataContext.business_date&&result.target_date>c.dataContext.business_date&&!c.dataContext.inventory_dates?.includes(result.target_date));
  const total=predictions.length&&predictions.every(row=>finite(row.point_forecast))?predictions.reduce((sum,row)=>sum+Number(row.point_forecast),0):null;
@@ -96,16 +105,20 @@ export function Forecasts(c:Context & {id?:string}) {
        <label><input type="checkbox" data-testid="outlook-opt-in" checked={includeOutlook} disabled={!canPlan||busy||!!runId} onChange={e=>setOutlookScope(e.target.checked?reserveKey:null)}/>{wording(lang,'14 күндік сұранысты бағалау','Оценить спрос на 14 дней')}</label>
        <small>{wording(lang,'Әр тағамға қатарынан кемінде 140 күн сату тарихы керек. Екі аптаның сатылымын бағалап, оны өткен аптаны қайталаумен салыстырамыз.','Нужны продажи каждого блюда за 140 дней подряд. Модель оценит продажи на две недели и сравнит свою ошибку с повторением прошлой недели.')}</small>
       </div>}
+      {tailAvailable&&<div className="reserve-choice"><label><input type="checkbox" data-testid="continuous-history-opt-in" checked={includeTail} disabled={busy||!!runId||!validOrigin||(!includeTail&&insufficientTail)} onChange={e=>{setTailScope(e.target.checked?requestScope:null);setErr(null)}}/>{wording(lang,'Әр тағамның соңғы үздіксіз тарихын алу','Использовать последнюю непрерывную историю каждого блюда')}</label>
+       <small>{insufficientTail?wording(lang,'Кемінде бір тағам бойынша таңдалған күнге дейін 84 күн қатарынан жазылмаған. Сату жазбаларын тексеріңіз.','Хотя бы по одному блюду нет 84 дней подряд до выбранной даты. Проверьте исходные записи продаж.'):
+        wording(lang,'Әр тағамға таңдалған күнді қоса алғанда кемінде 84 күн қатарынан қажет. Соңғы үзілістен бұрынғы жазбалар есепке кірмейді.','Для каждого блюда нужны хотя бы 84 дня подряд, включая выбранную дату. Записи до последнего пропуска остаются вне расчёта.')}</small></div>}
      </div></details>
-     <div className="planning-form-actions"><Button disabled={busy||!!runId||!online||!canPlan||!validOrigin} onClick={start}><Sparkles size={17}/>{t('calculate')}<ArrowRight size={17}/></Button></div>
+     <div className="planning-form-actions" ref={actions}><Button disabled={busy||!!runId||!online||!canPlan||!validOrigin} onClick={start}><Sparkles size={17}/>{t('calculate')}<ArrowRight size={17}/></Button></div>
     </div>
+    {includeTail&&<p role="status" data-testid="continuous-history-selected">{wording(lang,'Үздіксіз тарих таңдалды. Әр тағам үшін соңғы үзілістен кейінгі сату жазбалары алынады. Болжамды бастау үшін «Есептеу» түймесін басыңыз.','Выбрана непрерывная история. Для каждого блюда будут взяты продажи после последнего пропуска. Чтобы запустить прогноз, нажмите «Рассчитать».')}</p>}
     <p className="planning-help">{wording(lang,'Болжам тарихтың соңғы күнінен кейінгі бір күнге жасалады. Әр тағамға кемінде 84 күндік үздіксіз сатылым тарихы қажет.','Прогноз строится на один день после конца истории. Для каждого блюда нужны минимум 84 непрерывных дня продаж.')} <button className="text-button" onClick={()=>go('/sales')}>{wording(lang,'Сатылым тарихын қарау','Посмотреть историю продаж')}</button></p>
     {todayOrigin&&todayAllowed&&<p className="planning-help">{wording(lang,'Бүгін қызмет көрсетудің аяқталғаны расталды. Болжам келесі күнге жасалады. Қайта ашу осы негізді ескіртеді. Ертеңгі сатып алуға дәл сол күннің саналған қор кесіндісі қажет.','Обслуживание сегодня подтверждено как завершённое. Прогноз строится на завтра. Повторное открытие сделает это основание устаревшим. Для закупки на завтра нужен пересчитанный срез остатков точно на эту дату.')}</p>}
     {!validOrigin&&<p className="planning-blocker" role="status">{wording(lang,'Тарих шегінде аяқталған күнді таңдаңыз.','Выберите завершённый день в пределах доступной истории.')}</p>}
     {!online&&<p className="planning-blocker">{wording(lang,'Байланыс жоқ. Есептеу үшін интернет байланысын қалпына келтіріңіз.','Нет соединения. Для расчёта восстановите связь.')}</p>}
    </div>
   </section>}
-  {err&&<ErrorBox error={err} t={t}/>}{err?.code==='DATA_HISTORY_INCOMPLETE'&&<HistoryCoverage details={err.details} t={t} lang={lang} go={go} importUrl={'/imports?kind=daily_sales&return=forecasts&return_branch='+encodeURIComponent(branch)}/>}
+  {forecastError&&<ErrorBox error={forecastError} t={t}/>}{forecastError?.code==='DATA_HISTORY_INCOMPLETE'&&<HistoryCoverage details={forecastError.details} origin={c.forecastOrigin} onUseTail={tailAvailable&&!includeTail&&!busy&&!runId&&validOrigin?chooseTail:undefined} t={t} lang={lang} go={go} importUrl={'/imports?kind=daily_sales&return=forecasts&return_branch='+encodeURIComponent(branch)}/>}
   {!!runId&&<JobPanel key={runId} runId={runId} t={t} onDismiss={()=>setRunId('')} onDone={(key:string)=>{setRunId('');refresh();go('/forecasts/'+key)}}/>}
   <DataState state={state} t={t} retry={refresh}>{id?<>
    <div className="page-tools" key={id}>
@@ -116,6 +129,7 @@ export function Forecasts(c:Context & {id?:string}) {
    </div>
    <InputProvenance data={d} context={c}/>
    <div className="forecast-result-hero"><div><span className="planning-eyebrow">{wording(lang,'Күтілетін сатылым','Ожидаемые продажи')}</span><strong className="forecast-result-number">{fmt(total,1)} <span>{wording(lang,'порция','порций')}</span></strong><p>{wording(lang,'Барлық тағамдардың нүктелік болжамдарының қосындысы.','Сумма точечных прогнозов по всем блюдам.')}</p></div><div className="forecast-result-context"><span>{modelName(result.model,lang)}</span><strong>{date(result.target_date)}</strong><Badge>{result.data_origin??d.data_origin??'—'}</Badge></div></div>
+   {id&&<ContinuousHistoryEvidence result={{...result,...d}} context={c} expectedId={id}/>}
    <AutoModelEvidence result={result} lang={lang} label={modelName}/>
    <div className="alert info"><Activity size={19}/><span>{t('observed')} · {interval?t('interval'):t('noInterval')}</span></div>
    <ForecastExplanation forecast={d} context={c} meals={items(meals.data)}/>

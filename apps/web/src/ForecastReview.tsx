@@ -5,6 +5,7 @@ import {api,type Context,type Row,date,fmt,name,Table} from './shared';
 import {useWorkdayData} from './workdayData';
 import ForecastDebrief from './ForecastDebrief';
 import StockoutHistory from './StockoutHistory';
+import WeeklyBaselineComparison from './WeeklyBaselineComparison';
 import type {RegisterNavigationBlocker} from './navigationGuard';
 import './forecast-review.css';
 
@@ -68,6 +69,7 @@ function ReviewWorkspace({context:c}:{context:Context}){
   <details className="review-details"><summary>{w('Тағамдар мен кезеңді салыстыру','Сравнить блюда и период')} · {date(review.date_from)} — {date(review.date_to)}</summary>
    <StockoutHistory context={c} report={review}/>
    <MetricSummary metrics={metrics} context={c}/>
+   {review.date_to&&<WeeklyBaselineComparison key={JSON.stringify([c.branch,c.dataContext?.source,review.date_to])} c={c} end={review.date_to}/>}
    <p className="muted">{w('Толық емес күндер','Неполных дней')}: {fmt(summary.incomplete_days)} · {w('Есептен шығарылған күндер','Исключено дней')}: {fmt(summary.excluded_days)} · {w('Тағам біткен бақылаулар','Наблюдений с окончанием блюда')}: {fmt(summary.stockout_observations)}.</p>
    {Number(demo.n)>0&&<details className="review-details review-demo"><summary>{w('Оқу / тестілік салыстыруды бөлек көру','Посмотреть учебное / тестовое сравнение отдельно')}</summary><MetricSummary metrics={demo} context={c}/><p className="muted">{w('Бұл нақты бизнестің болжам сапасы емес.','Это не показатели качества прогнозов реального бизнеса.')}</p></details>}
    <div className="review-day-controls"><label>{w('Салыстыру күні','День сравнения')}<select disabled={noteLocked} value={chosen?.date||''} onChange={event=>{setDay(event.target.value);setSnapshotId('')}}>{review.days.map((entry:Row)=><option key={entry.date} value={entry.date}>{date(entry.date)} · {entry.closure_status==='closed'?w('жабық','закрыт'):w('толық емес','неполный')}</option>)}</select></label><label>{w('Сверка нұсқасы','Версия сверки')}<select disabled={noteLocked} value={snapshotId} onChange={event=>setSnapshotId(event.target.value)}><option value="">{w('Ағымдағы деректер','Текущие данные')}</option>{(review.history||[]).filter((entry:Row)=>entry.target_date===chosen?.date).map((entry:Row)=><option key={entry.id} value={entry.id}>{w('Сақталған нұсқа','Сохранённая версия')} {entry.version} · {entry.created_at?new Date(entry.created_at).toLocaleString(kk?'kk-KZ':'ru-RU'):'—'}</option>)}</select></label></div>

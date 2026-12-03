@@ -65,14 +65,22 @@ def calculate_snapshot(payload, snapshot, kind, *, forecast_fn=None, procurement
         if type(weekly) is not bool or weekly and payload['model'] != 'hist_gradient_boosting':
             raise ValueError('The optional two-week outlook requires a history-only HGB forecast.')
         factor_argument = {'factors': snapshot['day_factors']} if 'day_factors' in snapshot else {}
+        window = payload.get('history_window')
+        window_argument = {'history_window':window} if window is not None else {}
         result = forecast_fn(snapshot['sales'], payload['branch_id'], payload['origin'], payload['model'],
-                             **context_argument, **factor_argument)
+                             **context_argument, **factor_argument, **window_argument)
+        supplement_sales = snapshot['sales']
+        if window is not None and (calibrated or weekly):
+            from datetime import date
+            from apps.api.engine import replay_forecast_sales
+            supplement_sales,_=replay_forecast_sales(supplement_sales,payload['branch_id'],date.fromisoformat(payload['origin']),
+                                                     payload,result['metadata'],context)
         if calibrated:
             from apps.api.prep_upper import guide
-            result['metadata']['prep_upper'] = guide(snapshot['sales'], payload['branch_id'], payload['origin'])
+            result['metadata']['prep_upper'] = guide(supplement_sales, payload['branch_id'], payload['origin'])
         if weekly:
             from apps.api.demand_outlook import outlook
-            result['metadata']['weekly_outlook'] = outlook(snapshot['sales'], payload['branch_id'], payload['origin'])
+            result['metadata']['weekly_outlook'] = outlook(supplement_sales, payload['branch_id'], payload['origin'])
         names = {r['meal_id']: r['meal_name'] for r in snapshot.get('meals', [])}
         for item in result['predictions']:
             item['meal_name'] = names.get(str(item['meal_id']), str(item['meal_id']))

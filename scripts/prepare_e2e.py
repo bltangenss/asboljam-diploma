@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from apps.api.db import make_engine,migrate,sessions,Record,User
 from apps.api.importing import insert_rows
 from scripts.seed_demo import seed
+from scripts.prepare_real_e2e import prepare_real_browser_fixture
 from apps.api.tenants import bootstrap_tenant
 from sqlalchemy import select
 engine=make_engine();migrate(engine);factory=sessions(engine)
@@ -43,3 +44,4 @@ p=Path('.cache');p.mkdir(exist_ok=True)
 (p/'e2e-login.json').write_text(json.dumps({'email':email,'password':password,'sale':payload,
                                         'onboarding':onboarding,'imports':imports}),encoding='utf-8')
 print('Isolated browser-test organization prepared; credentials stored in ignored .cache/e2e-login.json')
+prepare_real_browser_fixture(factory)

@@ -10,8 +10,8 @@ import numpy as np
 from sqlalchemy import select
 
 from .db import Job
-from .engine import (FEATURES, FACTOR_MODEL, SALES_FACTOR_FEATURES, _factor_rows, _features, _hash,
-                     _normalize_sales, _sales_extras, _series, prior_sale_factors, sale_factor_history)
+from .engine import (FEATURES, FACTOR_MODEL, SALES_FACTOR_FEATURES, _features, _hash, _series,
+                     forecast_factor_inputs, prior_sale_factors, replay_forecast_sales, sale_factor_history)
 from .sales_comparison import weekday_comparisons
 
 
@@ -28,7 +28,12 @@ def explain_forecast(db, forecast):
         target = date.fromisoformat(result['target_date'])
         if target != origin + timedelta(days=1):
             return unavailable
-        history = _normalize_sales(job.snapshot.get('sales', []), forecast.branch_id, origin)
+        sales = job.snapshot.get('sales', [])
+        context = job.snapshot.get('execution_context')
+        meta = result.get('metadata', {})
+        if (job.payload or {}).get('history_window') and context!=result.get('execution_context'):
+            return {**unavailable, 'reason':'SAVED_INPUT_MISMATCH'}
+        selected,history = replay_forecast_sales(sales,forecast.branch_id,origin,job.payload,meta,context)
         if _hash(history) != result.get('metadata', {}).get('data_hash'):
             return {**unavailable, 'reason': 'SAVED_INPUT_MISMATCH'}
         series = _series(history, origin)
@@ -40,8 +45,8 @@ def explain_forecast(db, forecast):
     extra_history = {}
     if model == FACTOR_MODEL:
         try:
-            extras = _sales_extras(job.snapshot.get('sales', []), forecast.branch_id, origin)
-            factor_rows = _factor_rows(job.snapshot.get('day_factors'), forecast.branch_id, target)
+            factor_rows,extras = forecast_factor_inputs(sales,forecast.branch_id,origin,target,
+                job.snapshot.get('day_factors'),meta.get('history_window'))
         except (ValueError, KeyError, TypeError):
             return unavailable
         for field, data in (('sales_extras_hash', extras), ('factors_hash', factor_rows)):
@@ -49,7 +54,7 @@ def explain_forecast(db, forecast):
                 return {**unavailable, 'reason': 'SAVED_INPUT_MISMATCH'}
         extra_history = sale_factor_history(extras)
     rows = []
-    comparable = weekday_comparisons(job.snapshot.get('sales', []), result.get('input_lineage'),
+    comparable = weekday_comparisons(selected, result.get('input_lineage'),
                                      forecast.organization_id, forecast.branch_id, target, series)
     for category, meal in enumerate(sorted(series)):
         days, values = series[meal]
