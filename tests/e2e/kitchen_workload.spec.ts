@@ -87,3 +87,45 @@ for(const mode of ['foreign-preview','invalid-total'] as const)test('unusable wo
   await expect(page.locator('button:not(:disabled)').filter({hasText:'Сохранить лист смены'})).toHaveCount(0);
   expect(saves).toEqual([]);
 });
+
+test('archived partial work shows only guaranteed staffing and shortage bounds',async({page})=>{
+  const saves=await install(page,'missing-response');
+  let archived:unknown=sheet;
+  await page.route(/\/api\/v1\/workload-sheets\/sheet-one(?:\?|$)/,route=>route.fulfill({json:archived}));
+  const untreated={meal_id:'soup',meal_name:'Суп',portions:8,norm:null,norm_source:null,batches:null,person_minutes:null};
+  const result=page.getByRole('region',{name:'Расчёт загрузки',exact:true});
+  const metric=(label:string)=>result.locator('dl > div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
+  for(const example of [
+    {common:'10.00',known:'37.50',staff:'не менее 2',shortage:'не менее 7,50'},
+    {common:'2.51',known:'30.01',staff:'не менее 2',shortage:'не менее 0,01'},
+    {common:'2.50',known:'30.00',staff:'не менее 1',shortage:null},
+    {common:'0.00',known:'0.00',staff:'—',shortage:null}
+  ]){
+    const rice=example.known==='0.00'?{...report.rows[0],person_minutes:'0.00',
+      norm:{batch_size:10,minutes_per_batch:'0.00',setup_minutes:'0.00'}}:report.rows[0];
+    archived={...sheet,status:'incomplete',settings:{...sheet.settings,common_minutes:example.common},
+      rows:[rice,untreated],missing_meal_ids:[untreated.meal_id],known_person_minutes:example.known,
+      total_person_minutes:null,minimum_cooks:null,shortage_minutes:null,spare_minutes:null};
+    await page.goto('/workload?sheet='+sheet.id);
+    await expect(metric('Минимум поваров')).toHaveText(example.staff);
+    await expect(metric('Свободно, чел.-мин')).toHaveCount(0);
+    if(example.shortage){
+      await expect(metric('Дефицит по известным работам, чел.-мин')).toHaveText(example.shortage);
+      await expect(result.getByRole('status')).toContainText('превышают доступное время смены');
+      if(example.known==='37.50'){
+        await page.getByTitle('Переключить язык',{exact:true}).click();
+        const kkResult=page.getByRole('region',{name:'Жүктеме есебі',exact:true});
+        await expect(kkResult.getByText('кемінде 7,50',{exact:true})).toBeVisible();
+        await expect(kkResult.getByText('кемінде 2',{exact:true})).toBeVisible();
+      }
+    }else{
+      await expect(metric('Дефицит по известным работам, чел.-мин')).toHaveCount(0);
+      await expect(result.getByRole('status')).toContainText('Пока нельзя подтвердить');
+    }
+  }
+  archived=sheet;
+  await page.goto('/workload?sheet='+sheet.id);
+  await expect(metric('Минимум поваров')).toHaveText('2');
+  await expect(metric('Не хватает, чел.-мин')).toHaveText('7,50');
+  expect(saves).toEqual([]);
+});

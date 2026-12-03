@@ -85,7 +85,15 @@ test('a kitchen manager sizes the shift, preserves the production plan and expli
   const unknown=await preview(first.id);
   expect(unknown).toMatchObject({status:'incomplete',missing_meal_ids:[fixture.meal_id],total_person_minutes:null,minimum_cooks:null,shortage_minutes:null});
   await expect(result.getByRole('status')).toContainText('Для части блюд ещё нет норм');
-  await expect(metric('Минимум поваров')).toHaveText('—');
+  await expect(metric('Минимум поваров')).toHaveText('не менее 1');
+  await expect(result.getByRole('status')).toContainText('Пока нельзя подтвердить');
+  await expect(result.getByText('Свободно, чел.-мин',{exact:true})).toHaveCount(0);
+  await common.fill('37.50');
+  const alreadyOver=await preview(first.id);
+  expect(alreadyOver).toMatchObject({status:'incomplete',known_person_minutes:'37.50',available_person_minutes:'30.00',shortage_minutes:null});
+  await expect(metric('Дефицит по известным работам, чел.-мин')).toHaveText('не менее 7,50');
+  await expect(metric('Минимум поваров')).toHaveText('не менее 2');
+  await common.fill('10');
   expect((await read(page,list)).total).toBe(0);
   await batch.fill('10');await perBatch.fill('8.50');await setup.fill('2');
   const complete=await preview(first.id);
