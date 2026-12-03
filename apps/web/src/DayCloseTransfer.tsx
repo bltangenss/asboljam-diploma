@@ -1,4 +1,4 @@
-import {readPosFile,posFileAccept,posFileError,posFileHint,posEncodingLabel,matchesPosFile,type PosFile} from './posFile';
+import {readPosFile,posFileAccept,posFileError,posFileHint,posEncodingLabel,matchesPosFile,matchesPosText,pastedPosDigest,type PosFile} from './posFile';
 import {useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
 import {api,date,type Context,type Row} from './shared';
@@ -28,7 +28,7 @@ export default function DayCloseTransfer(props:TransferProps){
  return <section className="day-close-transfer" aria-label={copy('Касса сатылымын жобаға қосу','Продажи кассы в черновик')}>
   <h2>{copy('Кассадан сатылымды толтыру','Заполнить продажи из кассы')}</h2>
   {disabledReason&&<p role="status">{disabledReason}</p>}
-  {enabled&&source==='none'&&<p>{copy('Таңдаған күндегі порция санын Poster есебінен немесе CSV файлынан алыңыз. Жобаға қоспас бұрын нәтижені тексересіз.','Получите количество проданных порций за день из отчёта Poster или загрузите CSV. Перед переносом в черновик вы увидите результат.')}</p>}
+  {enabled&&source==='none'&&<p>{copy('Сатылған порцияларды Poster есебінен, файлдан немесе кестеден алыңыз. Жобаға қосар алдында нәтижені тексересіз.','Возьмите продажи из Poster, файла или таблицы. Перед переносом в черновик вы проверите результат.')}</p>}
   <PosterDraftTransfer {...props} active={source==='poster'} available={enabled&&source==='none'} choose={open=>setSource(open?'poster':'none')}/>
   <div hidden={source==='poster'}><CsvTransfer {...props} posterAvailable={enabled} choose={open=>setSource(open?'csv':'none')}/></div>
   {status.error&&source==='none'&&<p role="status">{copy('Poster қосылымын тексеру мүмкін болмады.','Не удалось проверить подключение Poster.')} <button className="text-button" onClick={()=>retry(n=>n+1)}>{c.t('retry')}</button></p>}
@@ -38,13 +38,14 @@ export default function DayCloseTransfer(props:TransferProps){
 function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,posterAvailable}:TransferProps&{choose:(open:boolean)=>void;posterAvailable:boolean}){
  const copy=(kk:string,ru:string)=>c.lang==='kk'?kk:ru,label=(field:string)=>labels[field]?.[c.lang==='kk'?0:1]||field;
  const [open,setOpen]=useState(false),[selectedFile,setSelectedFile]=useState<PosFile|null>(null),[filename,setFilename]=useState(''),[delimiter,setDelimiter]=useState(',');
+ const [entryMode,setEntryMode]=useState<'file'|'paste'>('file'),[pastedText,setPastedText]=useState(''),[pastedSha,setPastedSha]=useState('');
  const [headers,setHeaders]=useState<string[]>([]),[mapping,setMapping]=useState<Mapping>(blankMapping),[scopeAck,setScopeAck]=useState(false),[draftAck,setDraftAck]=useState(false);
  const [hints,setHints]=useState<ReturnType<typeof readPosColumnHints>|null>(null);
  const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(''),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
  const callbacks=useRef({onControl,onApplied,onReload});callbacks.current={onControl,onApplied,onReload};
  const mounted=useRef(true),generation=useRef(0),busyRef=useRef(false),uncertainRef=useRef(false),command=useRef<{body:string;key:string}|null>(null);
  const setPhase=(phase:NavigationPhase)=>callbacks.current.onControl({phase,discard:()=>{if(busyRef.current||uncertainRef.current)return false;reset();return true}});
- function reset(){++generation.current;command.current=null;uncertainRef.current=false;setUncertain(false);setSelectedFile(null);setFilename('');setHeaders([]);setMapping(blankMapping());setScopeAck(false);setDraftAck(false);setPreview(null);setError('');setOpen(false);choose(false);setPhase('clean')}
+ function reset(){++generation.current;command.current=null;uncertainRef.current=false;setUncertain(false);setSelectedFile(null);setFilename('');setPastedText('');setPastedSha('');setHeaders([]);setMapping(blankMapping());setScopeAck(false);setDraftAck(false);setPreview(null);setError('');setOpen(false);choose(false);setPhase('clean')}
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;++generation.current;callbacks.current.onControl({phase:'clean',discard:()=>true})}},[]);
  const blocked=Boolean(disabledReason)||Boolean(busy)||uncertain||!c.online;
  const mapped=Object.values(mapping.columns),unused=headers.filter(header=>!mapped.includes(header));
@@ -52,9 +53,18 @@ function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,
  const optional=unused.filter(header=>!hints?.scope.has(header));
  const ready=headers.length>0&&Boolean(hints&&mapping.columns.meal_id&&mapping.columns.units_sold)&&!hints?.duplicates.size&&!missingScope.length&&new Set(mapped).size===mapped.length&&unused.every(header=>mapping.ignored_columns.includes(header));
  const source=c.dataContext?.data_origin==='REAL'?c.dataContext.source:{source_id:'manual_day_close_csv',mapping_version:'day-close-transfer-v1'};
- const common=()=>({branch_id:c.branch,business_date:data.business_date,expected_version:data.version,file_base64:selectedFile?.base64,delimiter,mapping,declared_data_origin:c.dataContext?.data_origin,declared_sales_unit:'portion',declared_currency:'KZT',source:source?{source_id:source.source_id,mapping_version:source.mapping_version}:null,acknowledge_file_scope:true});
+ const isPaste=entryMode==='paste';
+ const inputBody=()=>isPaste?{csv_text:pastedText}:{file_base64:selectedFile?.base64};
+ const matchesTransfer=(result:Preview|Row)=>isPaste?matchesPosText(pastedSha,result,'transfer'):matchesPosFile(selectedFile,result);
+ const common=()=>({branch_id:c.branch,business_date:data.business_date,expected_version:data.version,...inputBody(),delimiter,mapping,declared_data_origin:c.dataContext?.data_origin,declared_sales_unit:'portion',declared_currency:'KZT',source:source?{source_id:source.source_id,mapping_version:source.mapping_version}:null,acknowledge_file_scope:true});
  function invalidate(){++generation.current;setPreview(null);setDraftAck(false);setError('');command.current=null}
  function changeMapping(next:Mapping){invalidate();setScopeAck(false);setMapping(next)}
+ function openInput(mode:'file'|'paste'){
+  setEntryMode(mode);setDelimiter(mode==='paste'?'\t':',');choose(true);setOpen(true);
+ }
+ function changeText(text:string){
+  invalidate();setPastedText(text);setPastedSha('');setHeaders([]);setHints(null);setMapping(blankMapping());setScopeAck(false);setPhase(text?'dirty':'clean');
+ }
  function explain(problem:unknown){
   const code=problem instanceof ApiError?problem.code:'';
   if(code==='POS_SCOPE_AMBIGUOUS'&&problem instanceof ApiError)return repeatedScopeMessage(problem.details,label,copy);
@@ -88,16 +98,20 @@ function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,
   finally{if(mounted.current&&generation.current===request){busyRef.current=false;setBusy('');setPhase('dirty')}}
  }
  async function inspect(){
-  if(blocked||!selectedFile)return;invalidate();setHeaders([]);const request=generation.current,session=api.csrf;busyRef.current=true;setBusy('inspect');setPhase('pending');
+  if(blocked||(isPaste?!pastedText.trim():!selectedFile))return;invalidate();setHeaders([]);const request=generation.current,session=api.csrf;busyRef.current=true;setBusy('inspect');setPhase('pending');
   const current=()=>mounted.current&&generation.current===request&&api.csrf===session;
-  try{const result=await api.request<Row>('/imports/pos/inspect',{method:'POST',body:JSON.stringify({branch_id:c.branch,file_base64:selectedFile?.base64,delimiter})});
+  try{
+   const sha=isPaste?await pastedPosDigest(pastedText):'';
    if(!current())return;
-   if(!matchesPosFile(selectedFile,result)||result.validation!=='header_only'||result.branch_id!==c.branch||result.data_origin!==c.dataContext?.data_origin||!Array.isArray(result.headers)||result.headers.some((header:unknown)=>typeof header!=='string'))throw new Error('Unconfirmed headers');
+   const result=await api.request<Row>('/imports/pos/inspect',{method:'POST',body:JSON.stringify({branch_id:c.branch,...inputBody(),delimiter})});
+   if(!current())return;
+   const verified=isPaste?matchesPosText(sha,result,'inspect'):matchesPosFile(selectedFile,result);
+   if(!verified||result.validation!=='header_only'||result.branch_id!==c.branch||result.data_origin!==c.dataContext?.data_origin||!Array.isArray(result.headers)||result.headers.some((header:unknown)=>typeof header!=='string'))throw new Error('Unconfirmed headers');
    const next=readPosColumnHints(result,fields);
-   setHints(next);setHeaders(result.headers);setScopeAck(false);setMapping({...blankMapping(),columns:next.suggested});
-  }catch(problem){if(current())setError(explain(problem))}finally{if(current()){busyRef.current=false;setBusy('');setPhase('dirty')}}
+   setPastedSha(sha);setHints(next);setHeaders(result.headers);setScopeAck(false);setMapping({...blankMapping(),columns:next.suggested});
+  }catch(problem){if(current())setError(isPaste&&problem instanceof Error&&['size','text'].includes(problem.message)?copy('Тақырыптар мен ұяшықтарды жай мәтін ретінде көшіріңіз. Шегі — 20 MiB.','Скопируйте заголовки и ячейки обычным текстом объёмом до 20 MiB.'):explain(problem))}finally{if(current()){busyRef.current=false;setBusy('');setPhase('dirty')}}
  }
- function validPreview(result:Preview){return matchesPosFile(selectedFile,result)&&result?.kind==='day_close_sales_transfer'&&result.branch_id===c.branch&&result.business_date===data.business_date&&result.expected_version===data.version&&result.data_origin===c.dataContext?.data_origin&&typeof result.valid==='boolean'&&typeof result.can_apply==='boolean'&&result.draft_only===true&&result.operational_writes===false&&typeof result.scan_complete==='boolean'&&Boolean(result.counts)&&Object.values(result.counts).every(value=>Number.isSafeInteger(value)&&value>=0)&&Array.isArray(result.errors)&&result.errors.every(item=>Number.isSafeInteger(item.row_number)&&typeof item.field==='string'&&typeof item.code==='string')&&Array.isArray(result.conflicts)&&result.conflicts.every(item=>typeof item.meal_id==='string'&&typeof item.field==='string'&&typeof item.code==='string')&&Array.isArray(result.preview)&&result.preview.every(row=>typeof row.meal_id==='string'&&typeof row.meal_name==='string'&&Number.isSafeInteger(row.units_sold)&&row.units_sold>=0&&(row.price_kzt===null||typeof row.price_kzt==='string')&&Array.isArray(row.filled_fields))&&(!result.can_apply||result.valid&&result.scan_complete&&digest(result.proposal_sha256)&&digest(result.received_text_sha256)&&digest(result.mapping_sha256)&&!result.errors.length&&!result.conflicts.length&&result.counts.filled_fields>0)}
+ function validPreview(result:Preview){return matchesTransfer(result)&&result?.kind==='day_close_sales_transfer'&&result.branch_id===c.branch&&result.business_date===data.business_date&&result.expected_version===data.version&&result.data_origin===c.dataContext?.data_origin&&typeof result.valid==='boolean'&&typeof result.can_apply==='boolean'&&result.draft_only===true&&result.operational_writes===false&&typeof result.scan_complete==='boolean'&&Boolean(result.counts)&&Object.values(result.counts).every(value=>Number.isSafeInteger(value)&&value>=0)&&Array.isArray(result.errors)&&result.errors.every(item=>Number.isSafeInteger(item.row_number)&&typeof item.field==='string'&&typeof item.code==='string')&&Array.isArray(result.conflicts)&&result.conflicts.every(item=>typeof item.meal_id==='string'&&typeof item.field==='string'&&typeof item.code==='string')&&Array.isArray(result.preview)&&result.preview.every(row=>typeof row.meal_id==='string'&&typeof row.meal_name==='string'&&Number.isSafeInteger(row.units_sold)&&row.units_sold>=0&&(row.price_kzt===null||typeof row.price_kzt==='string')&&Array.isArray(row.filled_fields))&&(!result.can_apply||result.valid&&result.scan_complete&&digest(result.proposal_sha256)&&digest(result.received_text_sha256)&&digest(result.mapping_sha256)&&!result.errors.length&&!result.conflicts.length&&result.counts.filled_fields>0)}
  async function check(){
   if(blocked||!ready||!scopeAck||!source)return;invalidate();const request=generation.current,session=api.csrf;busyRef.current=true;setBusy('preview');setPhase('pending');
   const current=()=>mounted.current&&generation.current===request&&api.csrf===session;
@@ -114,7 +128,7 @@ function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,
   const current=()=>mounted.current&&generation.current===request&&api.csrf===session;
   try{const result=await api.request<Row>('/day-close/transfer/apply',{method:'POST',body:sent.body,headers:{'Idempotency-Key':sent.key}});if(!current())return;
    const payload=JSON.parse(sent.body);
-   if(result?.branch_id!==payload.branch_id||result.business_date!==payload.business_date||result.data_origin!==payload.declared_data_origin||result.version!==payload.expected_version+1||result.status!=='draft'||!Array.isArray(result.meals)||result.meals.some((meal:Row)=>typeof meal?.meal_id!=='string'||meal.entry!=null&&(typeof meal.entry!=='object'||Array.isArray(meal.entry)||meal.entry.meal_id!==meal.meal_id))||result.transfer?.proposal_sha256!==payload.proposal_sha256||result.transfer?.draft_only!==true||result.transfer?.received_text_sha256!==preview?.received_text_sha256||result.transfer?.mapping_sha256!==preview?.mapping_sha256||!matchesPosFile(selectedFile,result.transfer))throw new Error('Unconfirmed draft transfer receipt');
+   if(result?.branch_id!==payload.branch_id||result.business_date!==payload.business_date||result.data_origin!==payload.declared_data_origin||result.version!==payload.expected_version+1||result.status!=='draft'||!Array.isArray(result.meals)||result.meals.some((meal:Row)=>typeof meal?.meal_id!=='string'||meal.entry!=null&&(typeof meal.entry!=='object'||Array.isArray(meal.entry)||meal.entry.meal_id!==meal.meal_id))||result.transfer?.proposal_sha256!==payload.proposal_sha256||result.transfer?.draft_only!==true||result.transfer?.received_text_sha256!==preview?.received_text_sha256||result.transfer?.mapping_sha256!==preview?.mapping_sha256||!matchesTransfer(result.transfer))throw new Error('Unconfirmed draft transfer receipt');
    const confirmedRows=preview!.preview;busyRef.current=false;setBusy('');reset();await callbacks.current.onApplied(result,confirmedRows);
   }catch(problem){if(!current())return;
    const unknown=!(problem instanceof ApiError)||problem.status===0||problem.status>=500||problem.code==='CONCURRENT_CLOSE';
@@ -126,14 +140,20 @@ function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,
  }
  const mappingField=(field:string)=><label key={field}>{label(field)}<small>{fields.indexOf(field)<2||[...(hints?.scope.values()||[])].includes(field)?copy('Міндетті','Обязательно'):copy('Міндетті емес','Необязательно')}</small><select aria-label={label(field)} disabled={blocked} value={mapping.columns[field]||''} onChange={event=>{const columns={...mapping.columns};if(event.target.value)columns[field]=event.target.value;else delete columns[field];changeMapping({...mapping,columns,ignored_columns:mapping.ignored_columns.filter(header=>!Object.values(columns).includes(header))})}}><option value="">{copy('Бағанды таңдаңыз','Выберите колонку')}</option>{headers.map(header=><option key={header} value={header} disabled={hints?.units.has(header)||(hints?.scope.has(header)&&hints.scope.get(header)!==field)}>{header}</option>)}</select></label>;
  return <>
-  {(open||!posterAvailable)&&<p>{copy('CSV-ден тағам коды мен сатылған порцияны алыңыз. Бағасы міндетті емес. Қалған фактілерді күнді жабу алдында өзіңіз тексересіз.','Перенесите из CSV код блюда и проданные порции. Цена необязательна. Остальные факты вы проверите перед закрытием дня.')}</p>}
-  {!open?<button className="button secondary" disabled={Boolean(disabledReason)||!c.online} onClick={()=>{choose(true);setOpen(true)}}>{copy('CSV таңдау және тексеру','Выбрать и проверить CSV')}</button>:<>
+  {(open||!posterAvailable)&&<p>{copy('Файлдан немесе кестеден тағам кодтары мен сатылған порция санын алыңыз. Бағасы міндетті емес. Қалған фактілерді күнді жабу алдында өзіңіз тексересіз.','Перенесите коды блюд и проданные порции из файла или таблицы. Цена необязательна. Остальные факты вы проверите перед закрытием дня.')}</p>}
+  {!open?<div className="day-transfer-actions">
+   <button className="button secondary" disabled={Boolean(disabledReason)||!c.online} onClick={()=>openInput('file')}>{copy('CSV таңдау және тексеру','Выбрать и проверить CSV')}</button>
+   <button className="button secondary" disabled={Boolean(disabledReason)||!c.online} onClick={()=>openInput('paste')}>{copy('Кестеден қою','Вставить из таблицы')}</button>
+  </div>:<>
    <p className="day-transfer-context"><strong>{c.branchName||c.branch} · {date(data.business_date)}</strong> · {c.dataContext?.data_origin==='SYNTHETIC'?copy('Оқу деректері','Учебные данные'):c.dataContext?.usage_mode==='TEST'?copy('Жасанды тексеру деректері','Искусственные тестовые данные'):copy('Мекеме деректері','Данные заведения')}</p>
-   <p>{posFileHint(c.lang)}</p>
+   {isPaste?<label>{copy('Сатылым кестесінің ұяшықтары','Ячейки таблицы продаж')}
+    <small>{copy('Excel немесе Google Sheets кестесінен тақырыптарды және әр тағамның қорытынды жолын көшіріп, осында қойыңыз. Тағам коды мен порция саны қажет.','Скопируйте из Excel или Google Таблиц заголовки и по одной итоговой строке на блюдо. Вставьте сюда код блюда и количество порций.')}</small>
+    <textarea className="day-transfer-paste" rows={5} value={pastedText} disabled={blocked} spellCheck={false} autoComplete="off" aria-label={copy('Сатылым кестесінің ұяшықтары','Ячейки таблицы продаж')} onChange={event=>changeText(event.target.value)}/>
+   </label>:<><p>{posFileHint(c.lang)}</p>
    <label>{copy('Сатылым CSV файлы','CSV файл продаж')}<input type="file" accept={posFileAccept} disabled={blocked} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void selectFile(file)}}/></label>
-   {filename&&<p className="day-transfer-filename">{filename}{selectedFile&&' · '+posEncodingLabel(selectedFile.encoding)}</p>}
+   {filename&&<p className="day-transfer-filename">{filename}{selectedFile&&' · '+posEncodingLabel(selectedFile.encoding)}</p>}</>}
    <div className="day-transfer-grid"><label>{copy('Бөлгіш','Разделитель')}<select disabled={blocked} value={delimiter} onChange={event=>{invalidate();setDelimiter(event.target.value);setHeaders([]);setMapping(blankMapping());setScopeAck(false)}}><option value=",">{copy('Үтір (,)','Запятая (,)')}</option><option value=";">{copy('Нүктелі үтір (;)','Точка с запятой (;)')}</option><option value={'\t'}>{copy('Табуляция','Табуляция')}</option></select></label></div>
-   <button className="button secondary" disabled={blocked||!selectedFile} onClick={inspect}>{copy('Бағандарды оқу','Прочитать колонки')}</button>
+   <button className="button secondary" disabled={blocked||(isPaste?!pastedText.trim():!selectedFile)} onClick={inspect}>{copy('Бағандарды оқу','Прочитать колонки')}</button>
    {headers.length>0&&<>
     <p>{copy('Тек баған атаулары оқылды. Ең көбі 1000 қорытынды жол: әр тағамға бір жол. Тағам кодындағы бастапқы нөлдер сақталады.','Прочитаны только заголовки. До 1000 итоговых строк: одна на блюдо. Начальные нули в кодах блюд сохраняются.')}</p>
     <div className="day-transfer-grid">{fields.slice(0,3).map(mappingField)}</div>
@@ -146,7 +166,7 @@ function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,
     {Boolean(hints?.units.size)&&<p>{copy('Касса файлындағы валюта мен сату бірлігі әр жолда тексеріледі. Тек теңгемен және порциямен берілген деректер жарайды.','Валюта и единица продаж из файла проверяются в каждой строке. Для переноса нужны тенге и порции.')}</p>}
     <div className="day-transfer-grid"><label>{copy('Ондық белгі','Десятичный разделитель')}<select disabled={blocked} value={mapping.decimal_separator} onChange={event=>changeMapping({...mapping,decimal_separator:event.target.value})}><option value=".">{copy('Нүкте (.)','Точка (.)')}</option><option value=",">{copy('Үтір (,)','Запятая (,)')}</option></select></label></div>
     {!ready&&<p role="status">{copy('Тағам коды мен сатылған порция бағандарын таңдаңыз. Әр баған бір өріске сәйкес болсын; қалғанын өткізіп жіберуді ашық растаңыз.','Выберите колонки кода блюда и проданных порций. Сопоставьте каждую колонку одному полю, остальные явно отметьте для пропуска.')}</p>}
-    <label className="day-transfer-confirm"><input type="checkbox" disabled={blocked} checked={scopeAck} onChange={event=>{invalidate();setScopeAck(event.target.checked)}}/><span>{copy('Растаймын: файл тек осы бөлімше мен күнге тиесілі; саны — бүтін порциялар, бағасы — бір порцияға теңге.','Подтверждаю: файл относится только к указанным филиалу и дате; количество — целые порции, цена — тенге за порцию.')}</span></label>
+    <label className="day-transfer-confirm"><input type="checkbox" disabled={blocked} checked={scopeAck} onChange={event=>{invalidate();setScopeAck(event.target.checked)}}/><span>{isPaste?copy('Растаймын: кесте осы бөлімше мен күнге тиесілі, саны — бүтін порциялар, бағасы — бір порцияға теңге.','Подтверждаю: строки относятся к выбранным филиалу и дате, количество указано в целых порциях, цена — в тенге за порцию.'):copy('Растаймын: файл тек осы бөлімше мен күнге тиесілі; саны — бүтін порциялар, бағасы — бір порцияға теңге.','Подтверждаю: файл относится только к указанным филиалу и дате; количество — целые порции, цена — тенге за порцию.')}</span></label>
     <button className="button secondary" disabled={blocked||!ready||!scopeAck||!source} onClick={check}>{copy('Жобаға қосуды алдын ала тексеру','Проверить перенос в черновик')}</button>
    </>}
    {busy&&<p role="status">{busy==='apply'?copy('Жоба сақталып жатыр…','Сохраняем черновик…'):copy('Файл тексеріліп жатыр…','Проверяем файл…')}</p>}
@@ -162,8 +182,8 @@ function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,
     {preview.can_apply&&<><label className="day-transfer-confirm"><input type="checkbox" disabled={blocked} checked={draftAck} onChange={event=>setDraftAck(event.target.checked)}/><span>{copy('Тек бос мәндерді жобаға қосып, қалған фактілерді қолмен тексеремін.','Добавлю только пустые значения в черновик и проверю остальные факты вручную.')}</span></label><button className="button primary" disabled={blocked||!draftAck} onClick={apply}>{copy('Жобаға бос мәндерді қосу','Заполнить пустые значения в черновике')}</button></>}
    </div>}
    {uncertain&&<div className="alert warning day-transfer-uncertain" role="alert"><p>{copy('Жауап алынбады. Файл мен сұрау сақталды; сол әрекетті қайта тексеріңіз.','Ответ не получен. Файл и запрос сохранены в памяти; проверьте результат той же операции.')}</p><button className="button secondary" disabled={Boolean(busy)||!c.online} onClick={apply}>{copy('Сол қосуды қайта тексеру','Повторить и проверить перенос')}</button></div>}
-   <div className="day-transfer-actions"><button className="text-button" disabled={Boolean(busy)||uncertain} onClick={reset}>{copy('CSV қосуды тоқтату','Отменить перенос CSV')}</button></div>
-   <p className="muted">{copy('Файл осы бет ашық тұрғанда ғана жадта сақталады. Баға түсімнен есептелмейді; қайталанған тағамдар біріктірілмейді.','Файл хранится только в памяти открытой страницы. Цена не вычисляется из выручки; повторяющиеся блюда не объединяются.')}</p>
+   <div className="day-transfer-actions"><button className="text-button" disabled={Boolean(busy)||uncertain} onClick={reset}>{isPaste?copy('Кестеден қосуды тоқтату','Отменить перенос из таблицы'):copy('CSV қосуды тоқтату','Отменить перенос CSV')}</button></div>
+   <p className="muted">{isPaste?copy('Қойылған мәтін осы бетте ғана сақталады. Журналда оның бақылау сомасы жазылады.','Вставленный текст хранится в памяти этой страницы. В журнал попадает его контрольная сумма.'):copy('Файл осы бет ашық тұрғанда ғана жадта сақталады. Баға түсімнен есептелмейді; қайталанған тағамдар біріктірілмейді.','Файл хранится только в памяти открытой страницы. Цена не вычисляется из выручки; повторяющиеся блюда не объединяются.')}</p>
   </>}
  </>;
 }

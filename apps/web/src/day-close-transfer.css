@@ -1,3 +1,15 @@
 .day-close-transfer{margin:18px 0;padding:20px;border:1px solid var(--line,#dedbd6);border-radius:12px;background:var(--surface,#fff);min-width:0}.day-close-transfer h2,.day-close-transfer h3{margin:0 0 10px}.day-close-transfer p{line-height:1.55}.day-close-transfer label{display:flex;flex-direction:column;gap:6px;min-width:0}.day-close-transfer input,.day-close-transfer select{width:100%;max-width:100%;min-width:0}.day-close-transfer input[type=file]{padding:12px;border:1px dashed var(--line,#dedbd6);border-radius:8px}.day-close-transfer small{color:var(--muted,#67615b);font-weight:400}.day-transfer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}.day-transfer-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}.day-close-transfer button{white-space:normal;max-width:100%}.day-close-transfer .day-transfer-confirm{flex-direction:row;align-items:flex-start;gap:10px;margin:16px 0}.day-transfer-confirm input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;margin-top:3px}.day-transfer-preview{overflow:auto;max-width:100%;margin:16px 0}.day-transfer-preview table{width:100%;border-collapse:collapse}.day-transfer-preview th,.day-transfer-preview td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line,#dedbd6);vertical-align:top}.day-transfer-preview td{overflow-wrap:anywhere}.day-transfer-context,.day-transfer-filename,.day-close-transfer .alert{overflow-wrap:anywhere}.day-close-transfer .alert{display:block}.day-close-transfer li{margin:7px 0}.day-transfer-incomplete{border-left:3px solid var(--accent,#c2410c);padding-left:12px}.day-close-transfer details{margin:12px 0}.day-close-transfer summary{cursor:pointer}
 @media(max-width:600px){.day-close-transfer{padding:16px}.day-transfer-grid{grid-template-columns:minmax(0,1fr)}.day-transfer-actions{align-items:stretch;flex-direction:column}.day-transfer-actions button{width:100%}.day-transfer-preview th,.day-transfer-preview td{padding:8px}}
 .poster-start{margin-bottom:10px}
+.day-transfer-paste {
+ width: 100%;
+ max-width: 100%;
+ box-sizing: border-box;
+ padding: 12px;
+ border: 1px solid var(--line);
+ border-radius: 8px;
+ background: var(--surface);
+ color: inherit;
+ font: inherit;
+ resize: vertical;
+}

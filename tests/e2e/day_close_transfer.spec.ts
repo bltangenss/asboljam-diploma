@@ -2,12 +2,13 @@ import {test,expect,type Page} from '@playwright/test';
 import fs from 'node:fs';
 import {fixtureFile} from './posFileFixture';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 
 // Artificial REAL/TEST browser contracts. API semantics are independently tested on isolated databases.
 const day='2026-09-30',source={source_id:'artificial-csv',mapping_version:'1',branch_id:'001',purpose:'test_fixture',version:1};
 const csv='\ufeffproduct;sold;unit_price;revenue\n0009;7;1250,10;8750,70\n';
 const blank={meal_id:'0009',state:null,units_sold:null,available_portions:null,stockout_flag:null,stockout_time:null,replenished_time:null,promo:null,price_kzt:null};
-type Options={concurrentAfterApply?:boolean;holdRefresh?:boolean;failRefresh?:boolean;lang?:'kk'|'ru';closed?:boolean;lose?:boolean;stale?:boolean;foreignReceipt?:boolean;foreignPreview?:boolean;duplicate?:boolean;conflict?:boolean;noPrice?:boolean};
+type Options={badPasteEvidence?:'inspect'|'preview';concurrentAfterApply?:boolean;holdRefresh?:boolean;failRefresh?:boolean;lang?:'kk'|'ru';closed?:boolean;lose?:boolean;stale?:boolean;foreignReceipt?:boolean;foreignPreview?:boolean;duplicate?:boolean;conflict?:boolean;noPrice?:boolean};
 async function install(page:Page,options:Options={}){
  await page.addInitScript(lang=>localStorage.setItem('asboljam-language',lang),options.lang||'ru');
  let releaseRefresh!:()=>void;const refreshGate=new Promise<void>(resolve=>{releaseRefresh=resolve});
@@ -28,10 +29,15 @@ async function install(page:Page,options:Options={}){
    json=view();
   }
   if(path==='/imports/pos/inspect'){
-   const file=fixtureFile(body.file_base64,body.delimiter);
-   json={...file.columns,...file.evidence,validation:'header_only',branch_id:body.branch_id,data_origin:'REAL'};
+   const file=fixtureFile(body.file_base64??Buffer.from(body.csv_text,'utf8').toString('base64'),body.delimiter);
+   const evidence=body.csv_text===undefined?file.evidence:{received_pos_text_sha256:options.badPasteEvidence==='inspect'?'f'.repeat(64):createHash('sha256').update(body.csv_text).digest('hex')};
+   json={...file.columns,...evidence,validation:'header_only',branch_id:body.branch_id,data_origin:'REAL'};
   }
-  if(path==='/day-close/transfer/preview')json={...fixtureFile(body.file_base64,body.delimiter).evidence,kind:'day_close_sales_transfer',branch_id:options.foreignPreview?'foreign':'001',business_date:day,expected_version:body.expected_version,data_origin:'REAL',usage_mode:'TEST',valid:!options.duplicate,can_apply:!options.duplicate&&!options.conflict,proposal_sha256:'a'.repeat(64),received_text_sha256:'b'.repeat(64),mapping_sha256:'c'.repeat(64),counts:{rows_seen:options.duplicate?2:1,rows_checked:options.duplicate?2:1,matched_meals:options.duplicate?0:1,filled_fields:options.noPrice?1:2,unchanged_fields:0},scan_complete:true,errors:options.duplicate?[{row_number:3,field:'meal_id',code:'DUPLICATE_KEY'}]:[],conflicts:options.conflict?[{meal_id:'0009',field:'units_sold',code:'KNOWN_VALUE_CONFLICT',current:8,incoming:7}]:[],preview:options.duplicate?[]:[{meal_id:'0009',meal_name:'Тест тағамы',units_sold:7,price_kzt:options.noPrice?null:'1250.10',filled_fields:options.noPrice?['units_sold']:['units_sold','price_kzt']}],draft_only:true,operational_writes:false};
+  if(path==='/day-close/transfer/preview'){
+   const evidence=body.csv_text===undefined?fixtureFile(body.file_base64,body.delimiter).evidence:{};
+   const textHash=body.csv_text===undefined||options.badPasteEvidence==='preview'?'b'.repeat(64):createHash('sha256').update(body.csv_text).digest('hex');
+   json={...evidence,kind:'day_close_sales_transfer',branch_id:options.foreignPreview?'foreign':'001',business_date:day,expected_version:body.expected_version,data_origin:'REAL',usage_mode:'TEST',valid:!options.duplicate,can_apply:!options.duplicate&&!options.conflict,proposal_sha256:'a'.repeat(64),received_text_sha256:textHash,mapping_sha256:'c'.repeat(64),counts:{rows_seen:options.duplicate?2:1,rows_checked:options.duplicate?2:1,matched_meals:options.duplicate?0:1,filled_fields:options.noPrice?1:2,unchanged_fields:0},scan_complete:true,errors:options.duplicate?[{row_number:3,field:'meal_id',code:'DUPLICATE_KEY'}]:[],conflicts:options.conflict?[{meal_id:'0009',field:'units_sold',code:'KNOWN_VALUE_CONFLICT',current:8,incoming:7}]:[],preview:options.duplicate?[]:[{meal_id:'0009',meal_name:'Тест тағамы',units_sold:7,price_kzt:options.noPrice?null:'1250.10',filled_fields:options.noPrice?['units_sold']:['units_sold','price_kzt']}],draft_only:true,operational_writes:false};
+  }
   if(path==='/day-close/transfer/apply'){
    ++state.applies;
    if(options.stale){state.version=3;state.entry={...blank,units_sold:11};return route.fulfill({status:409,json:{detail:{code:'STALE_VERSION'}}})}
@@ -47,6 +53,33 @@ async function read(page:Page,text=csv){const region=panel(page);await region.ge
 async function map(page:Page,noPrice=false){const region=panel(page);await region.getByRole('combobox',{name:'Код блюда',exact:true}).selectOption('product');await region.getByRole('combobox',{name:'Продано порций',exact:true}).selectOption('sold');if(!noPrice){await region.getByRole('combobox',{name:'Цена порции, ₸',exact:true}).selectOption('unit_price');await region.getByRole('checkbox',{name:'Пропустить: revenue',exact:true}).check()}await region.getByRole('combobox',{name:'Десятичный разделитель',exact:true}).selectOption(',');await region.getByRole('checkbox',{name:/Подтверждаю: файл относится/}).check()}
 async function preview(page:Page,options:{noPrice?:boolean;text?:string}={}){await open(page);await read(page,options.text);await map(page,options.noPrice);await panel(page).getByRole('button',{name:'Проверить перенос в черновик',exact:true}).click()}
 async function apply(page:Page){await panel(page).getByRole('checkbox',{name:/Добавлю только пустые значения/}).check();await panel(page).getByRole('button',{name:'Заполнить пустые значения в черновике',exact:true}).click()}
+
+for(const stage of ['inspect','preview'] as const){
+ test('copied cells reject a mismatched '+stage+' digest before saving a draft',async({page})=>{
+  const state=await install(page,{badPasteEvidence:stage});await page.goto('/day-close');
+  await page.getByRole('button',{name:'Вставить из таблицы'}).click();
+  const region=panel(page),value='meal_id\tunits_sold\n0009\t0';
+  await region.getByRole('textbox',{name:'Ячейки таблицы продаж'}).fill(value);
+  await region.getByRole('button',{name:'Прочитать колонки'}).click();
+  if(stage==='preview'){
+   await region.getByRole('checkbox',{name:/Подтверждаю: строки относятся/}).check();
+   await region.getByRole('button',{name:'Проверить перенос в черновик'}).click();
+  }
+  await expect(region.getByRole('alert')).toBeVisible();
+  await expect(region.getByRole('button',{name:'Заполнить пустые значения в черновике'})).toHaveCount(0);
+  expect(state.requests.filter(r=>r.body?.csv_text===value).map(r=>r.path)).toEqual(stage==='inspect'?['/imports/pos/inspect']:['/imports/pos/inspect','/day-close/transfer/preview']);
+  expect(state.applies).toBe(0);
+ });
+}
+
+test('Kazakh table entry discards copied cells and their confirmations on cancel',async({page})=>{
+ await install(page,{lang:'kk'});await page.setViewportSize({width:390,height:844});await page.goto('/day-close');
+ const openPaste=page.getByRole('button',{name:'Кестеден қою',exact:true});await openPaste.click();
+ const cells=page.getByRole('textbox',{name:'Сатылым кестесінің ұяшықтары'});
+ await cells.fill('meal_id\tunits_sold\n0009\t0');await page.getByRole('button',{name:'Кестеден қосуды тоқтату'}).click();
+ await openPaste.click();await expect(cells).toHaveValue('');
+ await expect(page.getByRole('button',{name:'Бағандарды оқу'})).toBeDisabled();
+});
 
 test('explicit sparse CSV preview and apply preserve IDs and decimal price while unknown facts remain empty',async({page})=>{
  const state=await install(page);await open(page);await read(page);await map(page);

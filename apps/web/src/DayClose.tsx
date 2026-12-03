@@ -153,7 +153,9 @@ function DayCloseWorkspace({context:c}:{context:Context}){
  }
  const names=Object.fromEntries(meals.map(meal=>[meal.meal_id,name(meal.meal_name||meal.meal_id)]));
  const closedStockouts=closed&&data?.is_open===1 ? meals.filter(meal=>meal.entry?.state==='sold'&&meal.entry.stockout_flag===1) : [];
- const transferTitle=receipt.current?.transfer?.provider==='poster'?copy('Poster сатылымы жобада','Продажи Poster в черновике'):copy('Файл деректері жобада','Данные файла в черновике');
+ const transferEvidence=receipt.current?.transfer;
+ const transferTitle=transferEvidence?.provider==='poster'?copy('Poster сатылымы жобада','Продажи Poster в черновике'):
+  transferEvidence?.received_text_sha256&&!transferEvidence.received_file_sha256?copy('Кестедегі деректер жобада','Строки таблицы в черновике'):copy('Файл деректері жобада','Данные файла в черновике');
  return <div className="day-close-page">
   <button className="text-button day-close-back" onClick={()=>c.go('/dashboard')}><ArrowLeft size={15}/>{copy('Бүгін','Сегодня')}</button>
   <DataState state={state} t={c.t} retry={c.refresh}>{data&&<>

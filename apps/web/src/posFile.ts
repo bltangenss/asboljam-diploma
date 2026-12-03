@@ -11,6 +11,25 @@ export function matchesPosFile(file:PosFile|null,result:{received_file_sha256?:s
  return file!=null&&result?.received_file_sha256===file.sha256&&result.received_file_encoding===file.encoding;
 }
 
+type TextEvidence={received_pos_text_sha256?:string;received_text_sha256?:string;received_file_sha256?:string;received_file_encoding?:string};
+export function matchesPosText(sha256:string,result:TextEvidence|null|undefined,stage:'inspect'|'transfer'){
+ if(!sha256||!result||result.received_file_sha256!==undefined||result.received_file_encoding!==undefined)return false;
+ return (stage==='inspect'?result.received_pos_text_sha256:result.received_text_sha256)===sha256;
+}
+
+export async function pastedPosDigest(text:string){
+ if(text.length>limit)throw new Error('size');
+ const bytes=new TextEncoder().encode(text);
+ if(bytes.length>limit)throw new Error('size');
+ if(!text.trim()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text))throw new Error('text');
+ return sha256Of(bytes);
+}
+
+async function sha256Of(bytes:Uint8Array<ArrayBuffer>){
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
 function sampleDelimiter(text:string):Delimiter|null{
  const options:Delimiter[]=[',',';','\t'];
  const records:number[][]=[];
@@ -58,8 +77,7 @@ export async function readPosFile(file:File):Promise<PosFile>{
  const decoder=encoding==='utf-16-le'?'utf-16le':encoding==='utf-16-be'?'utf-16be':'utf-8';
  const text=new TextDecoder(decoder,{fatal:true}).decode(bytes);
  if(!text.trim()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text)||text.startsWith('%PDF-')||/^[\ufeff\ufffe]/.test(text))throw new Error('encoding');
- const digest=await crypto.subtle.digest('SHA-256',bytes);
- const sha256=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+ const sha256=await sha256Of(bytes);
  return {base64:encodeBase64(bytes),encoding,sha256,delimiter:/\.tsv$/i.test(file.name)?'\t':sampleDelimiter(text)};
 }
 
