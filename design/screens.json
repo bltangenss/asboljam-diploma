@@ -329,6 +329,8 @@
       ],
       "controls_and_data": [
         "CSV_file",
+        "manual_first_branch",
+        "confirm_branch_access_before_menu",
         "manual_menu_entries",
         "manual_stock_counts",
         "manual_ingredients_with_percent_yield",

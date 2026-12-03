@@ -348,7 +348,7 @@ def screen_map() -> dict:
          ["GET /sales", "GET /meals", "GET /exports/daily_sales"], ["date_range", "meal", "pagination", "CSV_export"], common),
         ("imports", "/imports", "Imports.tsx", "Дерек импорттау", operations + ["warehouse"],
          ["POST /imports/preview", "POST /imports/{id}/commit", "GET /imports", "GET /imports/{id}"],
-         ["CSV_file", "manual_menu_entries", "manual_stock_counts", "manual_ingredients_with_percent_yield", "kind", "source", "received_text_hash", "counts", "preview_sample", "history", "correction_reason", "before_after", "correction_acknowledgement", "commit"],
+         ["CSV_file", "manual_first_branch", "confirm_branch_access_before_menu", "manual_menu_entries", "manual_stock_counts", "manual_ingredients_with_percent_yield", "kind", "source", "received_text_hash", "counts", "preview_sample", "history", "correction_reason", "before_after", "correction_acknowledgement", "commit"],
          common + ["validation_errors", "partial_scan", "preview_ready", "committed", "identical_replay", "duplicate_conflict", "stale_correction", "recover_commit_status", "batch_deep_link"]),
         ("forecasts", "/forecasts", "Planning.tsx:Forecasts", "Күн жоспары", operations,
          ["GET /forecasts", "POST /forecasts", "GET /runs/{id}", "GET /runs"], ["model", "one_day_target", "calculate", "run_history", "resume_run", "history_pagination"],

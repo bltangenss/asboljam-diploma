@@ -1,0 +1,63 @@
+import {expect, test} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+
+test.skip(!process.env.PREDAS_FIRST_BRANCH_FIXTURE, 'Requires a new empty REAL/TEST organization');
+
+test('one administrator opens a first branch and records a menu without files or invented sales', async ({page}) => {
+  const file = process.env.PREDAS_FIRST_BRANCH_FIXTURE!;
+  expect(path.resolve(file).startsWith(path.resolve('.cache') + path.sep)).toBe(true);
+  const fixture = JSON.parse(readFileSync(file, 'utf8'));
+  expect([fixture.data_origin, fixture.usage_mode]).toEqual(['REAL', 'TEST']);
+  await page.setViewportSize({width: 390, height: 844});
+  await page.addInitScript(() => localStorage.setItem('asboljam-language', 'ru'));
+  await page.goto('/');
+  await page.locator('input[type=email]').fill(fixture.email);
+  await page.locator('input[type=password]').fill(fixture.password);
+  await page.getByRole('button', {name: 'Войти в систему', exact: true}).click();
+  const onboarding = page.getByTestId('workspace-onboarding');
+  await expect(onboarding).toBeVisible();
+  async function get(route: string) {
+    const response = await page.request.get('/api/v1' + route);
+    expect(response.status(), route).toBe(200);
+    return response.json();
+  }
+  const before = await get('/session/me');
+  expect(before.user).toMatchObject({organization_id: fixture.organization_id, branch_ids: []});
+  const settings = await get('/settings');
+  expect(settings.onboarding).toMatchObject({branch_count: 0, can_import_branches: true});
+  await onboarding.getByRole('button', {name: 'Ввести первый филиал', exact: true}).click();
+  const code = page.getByLabel('Код филиала', {exact: true});
+  await expect(code).toHaveValue(fixture.branch_id);
+  await expect(code).not.toBeEditable();
+  await page.getByLabel('Название филиала', {exact: true}).fill('Бауырдақ, "Орталық"');
+  const preview = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/imports/preview' && r.request().method() === 'POST');
+  await page.getByRole('button', {name: 'Проверить филиал', exact: true}).click();
+  const response = await preview;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON().source).toMatchObject(fixture.source);
+  expect(await response.json()).toMatchObject({kind: 'branches', counts: {new: 1}, can_commit: true});
+  expect((await get('/session/me')).user.branch_ids).toEqual([]);
+  const review = page.locator('.import-review');
+  await review.getByRole('button', {name: 'Импортировать', exact: true}).click();
+  await expect(review.getByRole('heading', {name: 'Данные сохранены'})).toBeVisible();
+  expect((await get('/session/me')).user.branch_ids).toEqual([fixture.branch_id]);
+  const branches = await get('/branches');
+  expect(branches.items).toEqual([expect.objectContaining({branch_id: fixture.branch_id, branch_name: 'Бауырдақ, "Орталық"'})]);
+  await review.getByRole('button', {name: 'Ввести меню', exact: true}).click();
+  const form = page.getByRole('region', {name: 'Ручной ввод меню'});
+  await form.getByLabel('Код блюда в кассе').fill('001');
+  await form.getByLabel('Название в меню').fill('Манты');
+  await form.getByLabel('Цена в меню, ₸').fill('1750');
+  await form.getByRole('button', {name: 'Проверить меню'}).click();
+  await review.getByRole('button', {name: 'Импортировать', exact: true}).click();
+  await expect(review.getByRole('heading', {name: 'Данные сохранены'})).toBeVisible();
+  const meals = await get('/meals');
+  expect(meals.items).toEqual([expect.objectContaining({meal_id: '001', meal_name: 'Манты'})]);
+  expect((await get('/sales?branch_id=' + fixture.branch_id)).total).toBe(0);
+  await review.getByRole('button', {name: 'Перейти к заполнению смены'}).click();
+  await expect(page).toHaveURL(/\/day-close$/);
+  const day = await get('/day-close?branch_id=' + fixture.branch_id);
+  expect(day.status).toBe('none');
+  expect(day.meals).toEqual([expect.objectContaining({meal_id: '001', entry: null})]);
+});

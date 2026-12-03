@@ -24,6 +24,7 @@ class Case:
     fixture_variable: str
     flags: tuple[str, ...] = ()
     worker: bool = False
+    empty_organization: bool = False
 
 
 CASES = {
@@ -36,6 +37,7 @@ CASES = {
     'procurement_lead_times': Case('PREDAS_LEAD_TIME_FIXTURE', ('--lead-time-options',), True),
     'manual_menu_entry': Case('PREDAS_MENU_ENTRY_FIXTURE'),
     'manual_ingredient_entry': Case('PREDAS_INGREDIENT_ENTRY_FIXTURE'),
+    'first_branch_entry': Case('PREDAS_FIRST_BRANCH_FIXTURE', empty_organization=True),
 }
 
 # Vite middleware serves the actual project config and API proxy. The OS assigns the port
@@ -190,8 +192,11 @@ def run_case(name, node, channel, folder):
     database, fixture = folder/'pilot.sqlite', folder/'fixture.json'
     env = environment(folder, database)
     env[case.fixture_variable] = str(fixture)
-    prepare = [sys.executable, str(ROOT/'scripts/prepare_stock_e2e.py'), '--database', str(database),
-               '--credentials-file', str(fixture), '--real-test', *case.flags]
+    setup = 'prepare_onboarding_e2e.py' if case.empty_organization else 'prepare_stock_e2e.py'
+    prepare = [sys.executable, str(ROOT/'scripts'/setup), '--database', str(database),
+               '--credentials-file', str(fixture)]
+    if not case.empty_organization:
+        prepare.extend(['--real-test', *case.flags])
     with process(prepare, env) as child:
         if child.wait(timeout=120) or not fixture.is_file():
             raise CaseFailure('fixture_preparation_failed')

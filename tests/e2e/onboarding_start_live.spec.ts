@@ -63,7 +63,7 @@ test('partly imported synthetic cabinet continues setup without offering a rejec
 test('operator-configured empty REAL/TEST venue imports its first branch and reaches a first shift with zero sales',async({page})=>{
  const f=fixture();await page.goto('/');await page.locator('input[type=email]').fill(f.email);await page.locator('input[type=password]').fill(f.password);await page.getByRole('button',{name:'Войти в систему'}).click();
  const onboarding=page.getByTestId('workspace-onboarding');await expect(onboarding).toBeVisible();
- await onboarding.getByRole('button',{name:/филиал/i}).first().click();await expect(page).toHaveURL(/\/imports/);
+ await onboarding.getByRole('button',{name:'Импортировать CSV филиалов',exact:true}).click();await expect(page).toHaveURL(/\/imports/);
  const csv='branch_id,branch_name,data_origin\n'+f.branch_id+',Учебная точка REAL TEST,REAL\n';
  await page.locator('input[type=file]').setInputFiles({name:'branches.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
  await page.getByRole('button',{name:'Предпросмотр',exact:true}).click();await page.getByRole('button',{name:'Импортировать',exact:true}).click();
