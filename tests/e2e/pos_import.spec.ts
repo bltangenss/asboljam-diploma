@@ -1,4 +1,5 @@
 import {test,expect,type Page,type Route} from '@playwright/test';
+import {fixtureFile} from './posFileFixture';
 
 // Synthetic mocked browser contracts; no claim of compatibility with a real POS vendor.
 const fields=['date','branch_id','meal_id','units_sold','available_portions','stockout_flag','is_open','promo','price_kzt'];
@@ -21,10 +22,10 @@ async function install(page:Page,options:{lang?:'kk'|'ru';intercept?:(route:Rout
   if(path==='/settings')json={organization:{id:'fixture-pos',name:'Synthetic POS',timezone:'Asia/Qyzylorda',currency:'KZT',status:'active',data_policy:'synthetic_only'},onboarding:{branch_count:2,data_policy:'synthetic_only'},data_context:{...context,branch_id:url.searchParams.get('branch_id')||'001'}};
   if(path==='/branches')json={items:[{branch_id:'001',branch_name:'First fixture'},{branch_id:'002',branch_name:'Second fixture'}],total:2,next_cursor:null};
   if(path==='/imports/pos/inspect'){
-   const actual=body.csv_text.replace(/^\ufeff/,'').split('\n')[0].split(body.delimiter);
-   json={headers:actual,required_fields:fields,optional_fields:['data_origin'],suggested_columns:Object.fromEntries(fields.filter(field=>actual.includes(field)).map(field=>[field,field])),header_sha256:actual.join('|'),received_pos_text_sha256:'a'.repeat(64),validation:'header_only',rows_validated:false,import_performed:false,kind:'daily_sales',branch_id:body.branch_id,data_origin:'SYNTHETIC'};
+   const file=fixtureFile(body.file_base64,body.delimiter);
+   json={...file.columns,...file.evidence,required_fields:fields,optional_fields:['data_origin'],header_sha256:file.columns.headers.join('|'),received_pos_text_sha256:'a'.repeat(64),validation:'header_only',rows_validated:false,import_performed:false,kind:'daily_sales',branch_id:body.branch_id,data_origin:'SYNTHETIC'};
   }
-  if(path==='/imports/pos/preview')json={adapter:{valid:true,errors:[],quality:{rows_checked:1,scan_complete:true}},batch};
+  if(path==='/imports/pos/preview')json={adapter:{valid:true,errors:[],quality:{rows_checked:1,scan_complete:true}},batch:{...batch,source:{...batch.source,pos_adapter:fixtureFile(body.file_base64,body.delimiter).evidence}}};
   if(path==='/imports/pos-batch')json=batch;
   if(path==='/imports/pos-batch/commit')json={id:'pos-batch',status:'committed',row_count:1,inserted_rows:1,updated_rows:0,unchanged_rows:0};
   await route.fulfill({json});
@@ -40,7 +41,8 @@ test('explicit POS mapping preserves the file, uses canonical review and require
  await expect(page.getByRole('button',{name:'Проверить строки',exact:true})).toBeDisabled();
  expect(calls.filter(call=>call.path.endsWith('/preview'))).toHaveLength(0);await check(page);
  const preview=calls.find(call=>call.path==='/imports/pos/preview')!.body;
- expect(preview.csv_text).toBe(csv);expect(preview.mapping.columns).toEqual(Object.fromEntries(fields.map((field,index)=>[field,headers[index]])));
+ expect(preview.file_base64).toBe(Buffer.from(csv).toString('base64'));expect(preview).not.toHaveProperty('csv_text');
+ expect(preview.mapping.columns).toEqual(Object.fromEntries(fields.map((field,index)=>[field,headers[index]])));
  expect(preview).toMatchObject({branch_id:'001',declared_data_origin:'SYNTHETIC',declared_sales_unit:'portion',declared_currency:'KZT',source:{source_id:'manual_csv',mapping_version:'canonical-v1'}});
  await expect(page.getByRole('cell',{name:'0009',exact:true})).toBeVisible();await expect(page.getByRole('cell',{name:'1250.10',exact:true})).toBeVisible();
  await page.locator('.pos-wizard').screenshot({path:'.cache/night-pos-desktop-ru.png'});
@@ -80,7 +82,7 @@ test('editing a mapping removes stale preview and rejects duplicate column assig
 
 test('invalid UTF8 and adapter row failures never become a review or import',async({page})=>{
  const calls=await install(page,{intercept:async(route,path)=>{if(path!=='/imports/pos/preview')return false;await route.fulfill({json:{adapter:{valid:false,errors:[{row_number:2,field:'units_sold',code:'SALES_EXCEED_AVAILABLE'}],quality:{rows_checked:1,scan_complete:true}},batch:null}});return true}});
- await open(page);await page.getByLabel('CSV файл кассы',{exact:true}).setInputFiles({name:'bad.csv',mimeType:'text/csv',buffer:Buffer.from([0xff,0xfe])});await expect(page.getByRole('alert')).toContainText('Не удалось прочитать файл в формате UTF-8');await expect(page.getByRole('button',{name:'Прочитать колонки',exact:true})).toBeDisabled();
+ await open(page);await page.getByLabel('CSV файл кассы',{exact:true}).setInputFiles({name:'bad.csv',mimeType:'text/csv',buffer:Buffer.from([0xff,0xfe])});await expect(page.getByRole('alert')).toContainText('Не удалось прочитать текст');await expect(page.getByRole('button',{name:'Прочитать колонки',exact:true})).toBeDisabled();
  await read(page);await map(page);await check(page);await expect(page.getByRole('alert')).toContainText('Продано больше доступных порций');await expect(page.getByRole('button',{name:'Импортировать',exact:true})).toHaveCount(0);expect(calls.filter(call=>call.path.endsWith('/commit'))).toHaveLength(0);
 });
 

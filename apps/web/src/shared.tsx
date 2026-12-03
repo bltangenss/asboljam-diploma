@@ -14,7 +14,7 @@ export type ImportBatchView={
  scan_complete?:boolean|null;stop_reason?:string|null;errors_truncated?:boolean|null;preview_limit?:number;
  validation_complete?:boolean|null;validation_rows_checked?:number|null;validation_stop_reason?:string|null;
  errors?:Row[];preview?:Row[];changes?:{key:string;operation:'insert'|'unchanged'|'update'|'conflict';before:Row|null;after:Row}[];
- source?:{source_id?:string;mapping_version?:string;declared_original_sha256?:string|null;timezone?:string|null;currency?:string;data_origin?:string;provenance?:string};
+ source?:{source_id?:string;mapping_version?:string;declared_original_sha256?:string|null;timezone?:string|null;currency?:string;data_origin?:string;provenance?:string;pos_adapter?:{received_file_sha256?:string;received_file_encoding?:string}};
  received_text_sha256?:string|null;canonical_rows_sha256?:string|null;receipt?:ImportReceipt|null;
 };
 export type Lang='kk'|'ru';

@@ -17,6 +17,11 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+if __package__:
+    from . import pos_headers
+else:  # Direct CLI invocation: python scripts/adapt_pos_csv.py
+    import pos_headers
+
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE_OUTPUT = ROOT / ".cache" / "enterprise-adapter"
 MAX_BYTES = 20 * 1024 * 1024
@@ -121,9 +126,14 @@ def _value(field: str, value: str, mapping: dict) -> str:
     return value
 
 
-def adapt(source: bytes, mapping: dict) -> tuple[list[dict], dict]:
+def adapt(source: bytes | str, mapping: dict) -> tuple[list[dict], dict]:
     """Return canonical rows and a non-sensitive report. Invalid input returns no rows."""
     kind, columns, origin = _configuration(mapping)
+    # The web transport already checked the original file's encoding and size.
+    # Both entry points hash the same UTF-8 representation used by the legacy adapter.
+    decoded = source if isinstance(source, str) else None
+    if decoded is not None:
+        source = decoded.encode('utf-8')
     quality = {
         "rows_seen": 0,
         "rows_checked": 0,
@@ -170,7 +180,7 @@ def adapt(source: bytes, mapping: dict) -> tuple[list[dict], dict]:
     if len(source) > MAX_BYTES:
         return reject("FILE_TOO_LARGE")
     try:
-        source_text = source.decode("utf-8-sig")
+        source_text = source.decode("utf-8-sig") if decoded is None else decoded.removeprefix('\ufeff')
     except UnicodeDecodeError:
         return reject("UTF8_REQUIRED")
     reader = csv.DictReader(io.StringIO(source_text, newline=""), delimiter=mapping.get("delimiter", ","), strict=True)
@@ -182,6 +192,10 @@ def adapt(source: bytes, mapping: dict) -> tuple[list[dict], dict]:
             return reject("PERSONAL_OR_ORACLE_COLUMN", field="header")
         if len(fields) != len(set(fields)) or set(fields) != set(columns.values()):
             return reject("UNMAPPED_MISSING_OR_DUPLICATE_COLUMNS", field="header")
+        if kind == "daily_sales":
+            issue = pos_headers.mapping_issue(pos_headers.classify(fields), columns)
+            if issue:
+                return reject(issue, field="header")
         for row_number, raw in enumerate(reader, 2):
             report["source_rows"] += 1
             quality["rows_seen"] += 1

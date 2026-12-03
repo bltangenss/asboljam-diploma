@@ -7,12 +7,13 @@ An explicit --real-test creates generated REAL/TEST contract records in a new
 organization only. It is never a real enterprise dataset or pilot attestation.
 """
 import argparse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 import secrets
 import sys
 import uuid
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -27,12 +28,15 @@ def main():
     parser.add_argument('--credentials-file', type=Path, help='New fixture login JSON under .cache (isolated parallel runs)')
     parser.add_argument('--menu-launch', action='store_true', help='Include a new dish and two comparable recipes with sales history')
     parser.add_argument('--real-test', action='store_true', help='Generated REAL contract with visible TEST purpose; no enterprise records')
+    parser.add_argument('--day-close-transfer', action='store_true', help='End generated REAL/TEST history yesterday so today can be closed through the UI')
     parser.add_argument('--count-bridge', action='store_true', help='Add a third physical count and a newly discovered liquid lot')
     parser.add_argument('--portion-history', action='store_true', help='Include a known zero, not-offered day and stockout among the last eight comparable weekdays')
     parser.add_argument('--auto-history', action='store_true', help='Include 112 days repeating a fixed weekly sales pattern')
     parser.add_argument('--demand-outlook', action='store_true', help='Include 154 days for the two-week HGB outlook and four historical tests')
     parser.add_argument('--supplier-order', action='store_true', help='Require a small rice order and include unplanned cooking oil for receiving tests')
     args = parser.parse_args()
+    if args.day_close_transfer and not args.real_test:
+        parser.error('--day-close-transfer requires --real-test')
     path = Path(args.database).resolve()
     output = ROOT / '.cache' / 'stock-e2e-login.json'
     if args.credentials_file:
@@ -51,6 +55,8 @@ def main():
     email, password = organization_id + '@fixture.invalid', secrets.token_urlsafe(24)
     branch, meal, ingredient, lot = 'stock-test-branch', 'stock-test-meal', 'stock-test-ingredient', 'stock-test-lot'
     cutoff = date(2026, 9, 1) if args.real_test else date(2025, 12, 31)
+    if args.day_close_transfer:
+        cutoff = datetime.now(ZoneInfo('Asia/Qyzylorda')).date() - timedelta(days=1)
     # Two consecutive REAL test origins both need the API's 84-day history.
     history_days = 154 if args.demand_outlook else 112 if args.auto_history else (85 if args.real_test else 84)
     baseline = cutoff if args.real_test else cutoff + timedelta(days=1)
@@ -128,6 +134,7 @@ def main():
         branch_id=branch, meal_id=meal, ingredient_id=ingredient, lot_id=lot, data_origin=data_origin,
         usage_mode='TEST' if args.real_test else 'DEMO', source=source, baseline_date=baseline.isoformat(),
         next_count_date=next_count.isoformat(), forecast_origin=cutoff.isoformat(), expiry_date=expiry.isoformat(),
+        **({'business_date': next_count.isoformat(), 'meal_name': data['meals'][0]['meal_name']} if args.day_close_transfer else {}),
         **supplier_fixture), handle, ensure_ascii=False)
     print('New isolated ' + ('REAL/TEST artificial contract' if args.real_test else 'SYNTHETIC') + ' stock fixture prepared. Credentials: ' + str(output.relative_to(ROOT)))
 

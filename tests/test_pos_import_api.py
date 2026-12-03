@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from apps.api.db import ImportBatch, ImportReceipt, Organization, OrganizationSource, Record, User
 from apps.api.importing import insert_rows
 from api_fixture import create_app
+from database_fixture import isolated_database_url
 from apps.api.security import password_hash
 
 PASSWORD = 'Synthetic-POS-test-2026!'
@@ -34,7 +35,7 @@ class PosImportApiTests(unittest.TestCase):
         Path('.cache').mkdir(exist_ok=True)
         temporary = tempfile.TemporaryDirectory(prefix='night-pos-api-', dir='.cache')
         self.addCleanup(temporary.cleanup)
-        self.app = create_app('sqlite:///' + (Path(temporary.name).resolve() / 'test.sqlite').as_posix())
+        self.app = create_app(isolated_database_url('sqlite:///' + (Path(temporary.name).resolve() / 'test.sqlite').as_posix()))
         self.addCleanup(self.app.state.engine.dispose)
         self.factory = self.app.state.sessions
         with self.factory() as db:

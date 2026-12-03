@@ -15,9 +15,11 @@ from fastapi import Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from scripts import adapt_pos_csv as adapter
+from scripts import pos_headers
 from .data_policy import policy_context
 from .db import ImportBatch, ImportEvidence
 from .import_service import batch_view, preview_import
+from .pos_file_transport import FileInput, receive
 
 
 SourceId = Annotated[str, Field(min_length=1, max_length=64, pattern=r'^[A-Za-z0-9_-]+$')]
@@ -30,9 +32,8 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
 
-class InspectInput(Strict):
+class InspectInput(FileInput):
     branch_id: SourceId
-    csv_text: str = Field(max_length=adapter.MAX_BYTES)
     delimiter: Literal[',', ';', '\t'] = ','
 
 
@@ -57,33 +58,45 @@ class PreviewInput(InspectInput):
     source: PosSource
 
 
-def inspect_text(text, delimiter, fail):
-    try:
-        raw = text.encode('utf-8')
-    except UnicodeEncodeError:
-        fail('POS_HEADER_INVALID', 'CSV UTF-8 файлын таңдаңыз.', 422)
-    if len(raw) > adapter.MAX_BYTES:
-        fail('POS_FILE_TOO_LARGE', 'CSV файлы 20 MiB шегінен асады.', 422)
-    reader = csv.reader(io.StringIO(text.removeprefix('\ufeff'), newline=''), delimiter=delimiter, strict=True)
+def inspect_text(document, delimiter, fail):
+    reader = csv.reader(io.StringIO(document.text.removeprefix('\ufeff'), newline=''), delimiter=delimiter, strict=True)
     try:
         headers = next(reader, [])
     except csv.Error:
         fail('POS_HEADER_INVALID', 'CSV бағандарын және бөлгішті тексеріңіз.', 422)
-    if (not headers or len(headers) > 64 or len(headers) != len(set(headers))
-            or any(not value or len(value) > 128 or value != value.strip() for value in headers)):
+    if (not headers or len(headers) > 64
+            or any(not pos_headers.normalized(value) or len(value) > 128
+                   or any(ord(char) < 32 for char in value) for value in headers)):
         fail('POS_HEADER_INVALID', 'CSV бағандарын және бөлгішті тексеріңіз.', 422)
     if any(adapter.FORBIDDEN_HEADERS.search(value) for value in headers):
         fail('POS_HEADER_FORBIDDEN', 'Жеке немесе зерттеуге арналған бағандар қабылданбайды.', 422)
-    return raw, {
+    meanings = pos_headers.classify(headers)
+    if len(headers) != len(set(headers)):
+        duplicated = sorted(field for field, names in meanings['ambiguous_columns'].items()
+                            if field in pos_headers.SCOPE_FIELDS and len(names) != len(set(names)))
+        if duplicated:
+            fail('POS_SCOPE_AMBIGUOUS', pos_headers.MAPPING_MESSAGES['POS_SCOPE_AMBIGUOUS'], 422,
+                 {'duplicate_scope_fields': duplicated})
+        fail('POS_HEADER_INVALID', 'CSV баған атаулары қайталанбауы керек.', 422)
+    return {
         'headers': headers,
         'required_fields': [field for field in FIELDS if field != 'data_origin'],
         'optional_fields': ['data_origin'],
-        'suggested_columns': {field: field for field in FIELDS if field in headers},
+        **meanings,
         'header_sha256': hashlib.sha256(
             json.dumps(headers, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest(),
-        'received_pos_text_sha256': hashlib.sha256(raw).hexdigest(),
+        'received_pos_text_sha256': document.text_sha256, **document.file_evidence(),
         'validation': 'header_only', 'rows_validated': False, 'import_performed': False,
     }
+
+
+def check_mapping(header, columns, fail):
+    issue = pos_headers.mapping_issue(header, columns)
+    if issue == 'POS_SCOPE_AMBIGUOUS':
+        fields = sorted(pos_headers.SCOPE_FIELDS.intersection(header['ambiguous_columns']))
+        fail(issue, pos_headers.MAPPING_MESSAGES[issue], 422, {'duplicate_scope_fields':fields})
+    if issue:
+        fail(issue, pos_headers.MAPPING_MESSAGES[issue], 422)
 
 
 def register_pos_import_routes(app, *, current, get_db, roles, branch_access, fail):
@@ -100,7 +113,7 @@ def register_pos_import_routes(app, *, current, get_db, roles, branch_access, fa
     @app.post('/api/v1/imports/pos/inspect')
     def inspect(data: InspectInput, user=Depends(current), db=Depends(get_db)):
         context = authorize(db, user, data.branch_id)
-        _, result = inspect_text(data.csv_text, data.delimiter, fail)
+        result = inspect_text(receive(data, fail), data.delimiter, fail)
         return {**result, 'kind': KIND, 'branch_id': data.branch_id,
                 'data_origin': context['data_origin'], 'usage_mode': context['usage_mode']}
 
@@ -114,17 +127,18 @@ def register_pos_import_routes(app, *, current, get_db, roles, branch_access, fa
         if context['source'] and any(source[key] != context['source'][key]
                                      for key in ('source_id', 'mapping_version')):
             fail('SOURCE_PROFILE_MISMATCH', 'Тіркелген дерек көзін таңдаңыз.', 422)
-        raw, header = inspect_text(data.csv_text, data.delimiter, fail)
         declared_hash = data.source.declared_original_sha256
-        if declared_hash and declared_hash.lower() != header['received_pos_text_sha256']:
-            fail('POS_FILE_HASH_MISMATCH', 'Файл өзгерген. Оны қайта таңдаңыз.', 422)
+        document = receive(data, fail, declared_hash)
+        header = inspect_text(document, data.delimiter, fail)
+        check_mapping(header, data.mapping.columns, fail)
         mapping = {**data.mapping.model_dump(), 'kind': KIND, 'delimiter': data.delimiter,
                    'declared_data_origin': data.declared_data_origin,
                    'declared_sales_unit': data.declared_sales_unit, 'declared_currency': data.declared_currency}
         try:
-            rows, report = adapter.adapt(raw, mapping)
+            rows, report = adapter.adapt(document.text, mapping)
         except adapter.AdapterError:
             fail('POS_MAPPING_INVALID', 'Әр міндетті өрісті файл бағанымен сәйкестендіріңіз.', 422)
+        report.update(document.file_evidence())
         if not report['valid']:
             return {'adapter': report, 'batch': None}
         if any(row['branch_id'] != data.branch_id for row in rows):
@@ -135,11 +149,10 @@ def register_pos_import_routes(app, *, current, get_db, roles, branch_access, fa
         writer.writerows(rows)
         prepared = preview_import(db, user, kind=KIND, csv_text=output.getvalue(), source=source)
         evidence = db.get(ImportEvidence, prepared['id'])
-        # Keep canonical received-text hashes and unverified original-hash semantics.
-        # This server-built subdocument describes only the received transformation.
-        evidence.source = {**evidence.source, 'provenance': 'mapped_pos_csv_text', 'pos_adapter': {
+        evidence.source = {**evidence.source, 'provenance': 'mapped_pos_csv_text',
+            'original_hash_verified': document.file_sha256 is not None and declared_hash is not None, 'pos_adapter': {
             'version': '1', 'header_sha256': header['header_sha256'],
-            'received_pos_text_sha256': header['received_pos_text_sha256'],
+            'received_pos_text_sha256': header['received_pos_text_sha256'], **document.file_evidence(),
             'mapping_sha256': report['mapping_sha256'], 'mapping': mapping,
             'origin_evidence': report['origin_evidence'],
             'rows_checked': report['quality']['rows_checked'],

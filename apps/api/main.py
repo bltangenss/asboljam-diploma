@@ -41,6 +41,7 @@ from .kitchen_loss_comparison import register_loss_comparison
 from .stock_count_bridge import register_stock_count_bridge
 from .cost_insights import register_cost_insight_routes
 from .pos_import import register_pos_import_routes
+from .pos_file_transport import FILE_ROUTES, MAX_FILE_REQUEST_BYTES
 from .expiry_actions import register_expiry_action_routes
 from .working_plan import register_working_plan_routes
 from .workday_tasks import register_workday_task_routes
@@ -73,8 +74,11 @@ IDENTITY_AUDIT_PREFIXES = ('session.', 'native.', 'user.', 'account.', 'tenant.'
 def uid():
     return uuid.uuid4().hex
 
-def fail(code, message, status=400):
-    raise HTTPException(status, {'code': code, 'message': message})
+def fail(code, message, status=400, details=None):
+    detail = {'code': code, 'message': message}
+    if details is not None:
+        detail['details'] = details
+    raise HTTPException(status, detail)
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -258,7 +262,8 @@ def create_app(database_url=None, *, migrate_on_startup=False):
             if length is not None:
                 if not length.isascii() or not length.isdecimal() or len(length)>20:
                     response = JSONResponse({'detail':{'code':'INVALID_CONTENT_LENGTH','message':'Сұрау өлшемі жарамсыз.'}},400)
-                elif int(length) > 22 * 1024 * 1024:
+                elif int(length) > (MAX_FILE_REQUEST_BYTES if request.method == 'POST' and request.url.path in FILE_ROUTES
+                                    else 22 * 1024 * 1024):
                     response = JSONResponse({'detail':{'code':'FILE_TOO_LARGE','message':'Сұрау өлшемі шектен асты.'}},413)
         if response is None:
             response = await call_next(request)

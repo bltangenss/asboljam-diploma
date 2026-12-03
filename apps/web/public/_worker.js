@@ -40,7 +40,7 @@ export default {
     headers.delete('host');
     headers.set('X-Forwarded-Host', url.host);
     headers.set('X-Forwarded-Proto', url.protocol.replace(':', ''));
-    // Buffer the body (uploads are capped at 22 MB by the API) so the upstream request carries
+    // Buffer the body so the upstream request carries
     // an exact Content-Length, which the API checks before reading.
     const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
     const upstream = await fetch(origin + url.pathname + url.search, {

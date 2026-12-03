@@ -21,19 +21,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from scripts import adapt_pos_csv as adapter
+from scripts import pos_headers
 from .data_policy import ensure_rows, policy_context
 from .day_close import (DayCloseError, DraftInput, _menu, day_close_view_document,
                         day_policy, save_draft_record)
 from .db import Audit, DayClosure, Idempotency
-from .pos_import import inspect_text
+from .pos_import import check_mapping, inspect_text
+from .pos_file_transport import FileInput, receive
 
 
 VERSION = 'day-close-transfer-v1'
 FIELDS = {'meal_id', 'units_sold', 'price_kzt', 'date', 'branch_id', 'data_origin'}
 MAX_ROWS = 1000
 MAX_ERRORS = 100
-UNIT_HEADERS = {'unit', 'sales_unit'}
-CURRENCY_HEADERS = {'currency', 'currency_code'}
 Column = Annotated[str, Field(min_length=1, max_length=128)]
 
 
@@ -51,13 +51,13 @@ class TransferMapping(Strict):
 class TransferSource(Strict):
     source_id: str = Field(pattern=r'^[A-Za-z0-9_.:-]{1,64}$')
     mapping_version: str = Field(pattern=r'^[A-Za-z0-9_.:-]{1,64}$')
+    declared_original_sha256: str | None = Field(default=None, pattern=r'^[a-fA-F0-9]{64}$')
 
 
-class TransferPreviewInput(Strict):
+class TransferPreviewInput(FileInput):
     branch_id: str = Field(min_length=1, max_length=64)
     business_date: date
     expected_version: int = Field(strict=True, ge=0)
-    csv_text: str = Field(max_length=adapter.MAX_BYTES)
     delimiter: Literal[',', ';', '\t'] = ','
     mapping: TransferMapping
     declared_data_origin: Literal['REAL', 'SYNTHETIC']
@@ -85,16 +85,11 @@ def _hash(value):
                                     separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
 
 
-def _parse(data, menu):
-    raw, header = inspect_text(data.csv_text, data.delimiter, _reject)
+def _parse(data, menu, document):
+    header = inspect_text(document, data.delimiter, _reject)
     columns = data.mapping.columns
     ignored = data.mapping.ignored_columns
-    semantic_headers = {name: name.strip().lstrip('\ufeff').strip().casefold() for name in header['headers']}
-    # A source's explicit scope/origin cannot be discarded in favor of the
-    # operator declaration. This also protects supplied SYNTHETIC provenance.
-    for name, scope in semantic_headers.items():
-        if scope in {'data_origin', 'date', 'branch_id'} and columns.get(scope) != name:
-            _reject('POS_SCOPE_MAPPING_REQUIRED', 'Файлдағы күн, бөлімше және шығу тегі бағандарын өз өрістеріне сәйкестендіріңіз.')
+    check_mapping(header, columns, _reject)
     if (not {'meal_id', 'units_sold'} <= set(columns) or set(columns) - FIELDS
             or len(set(columns.values())) != len(columns) or len(set(ignored)) != len(ignored)
             or set(ignored) & set(columns.values())
@@ -104,7 +99,7 @@ def _parse(data, menu):
     report = {'kind': 'day_close_sales_transfer', 'branch_id': data.branch_id,
               'business_date': data.business_date.isoformat(), 'expected_version': data.expected_version,
               'valid': False, 'can_apply': False, 'proposal_sha256': None,
-              'received_text_sha256': hashlib.sha256(raw).hexdigest(),
+              'received_text_sha256': document.text_sha256, **document.file_evidence(),
               'mapping_sha256': _hash({'version': VERSION, 'delimiter': data.delimiter, 'mapping': mapping}),
               'counts': {'rows_seen': 0, 'rows_checked': 0, 'matched_meals': 0,
                          'filled_fields': 0, 'unchanged_fields': 0},
@@ -114,7 +109,7 @@ def _parse(data, menu):
     def error(number, field, code):
         if len(report['errors']) < MAX_ERRORS:
             report['errors'].append({'row_number': number, 'field': field, 'code': code})
-    reader = csv.DictReader(io.StringIO(data.csv_text.removeprefix('\ufeff'), newline=''),
+    reader = csv.DictReader(io.StringIO(document.text.removeprefix('\ufeff'), newline=''),
                             delimiter=data.delimiter, strict=True)
     try:
         for number, values in enumerate(reader, 2):
@@ -134,15 +129,13 @@ def _parse(data, menu):
                     break
                 continue
             row = {'price_kzt': None}
-            # Ignoring a column does not erase an explicit contradictory unit
-            # or currency. Blank metadata remains unknown; no conversion or
-            # interpretation of locale-specific labels is attempted here.
-            for column, meaning in semantic_headers.items():
-                value = values[column].strip()
-                if value and meaning in UNIT_HEADERS and value != data.declared_sales_unit:
-                    error(number, 'sales_unit', 'SALES_UNIT_MISMATCH')
-                elif value and meaning in CURRENCY_HEADERS and value != data.declared_currency:
-                    error(number, 'currency', 'CURRENCY_MISMATCH')
+            # Units supplied in an export remain binding, even if the column was
+            # explicitly left out of the draft mapping. Never convert quantities.
+            for column, meaning in header['unit_columns'].items():
+                value = pos_headers.normalized(values[column])
+                if value and value not in pos_headers.UNIT_VALUES[meaning]:
+                    code = 'SALES_UNIT_MISMATCH' if meaning == 'sales_unit' else 'CURRENCY_MISMATCH'
+                    error(number, meaning, code)
             for field, column in columns.items():
                 value = values[column].strip()
                 if field == 'price_kzt' and not value:
@@ -200,9 +193,13 @@ def draft_state(db, user, data, context):
     return closure, version, menu
 
 
-def proposal(db, user, data, context):
+def proposal(db, user, data, context, document=None):
     closure, version, menu = draft_state(db, user, data, context)
-    rows, report = _parse(data, menu)
+    if document is None:
+        document = receive(data, _reject, data.source.declared_original_sha256)
+    rows, report = _parse(data, menu, document)
+    if document.file_sha256 is not None:
+        report['original_hash_verified'] = data.source.declared_original_sha256 is not None
     report.update(data_origin=context['data_origin'], usage_mode=context['usage_mode'])
     merged = {line['meal_id']: deepcopy(line) for line in closure.lines} if closure else {}
     for row in rows:
@@ -236,9 +233,10 @@ def proposal(db, user, data, context):
     if report['valid']:
         report['proposal_sha256'] = _hash({'version': VERSION, 'organization_id': user.organization_id,
             'actor_id': user.id, 'branch_id': data.branch_id, 'business_date': data.business_date.isoformat(),
-            'expected_version': version, 'source_context': context, 'source': data.source.model_dump(),
+            'expected_version': version, 'source_context': context, 'source': data.source.model_dump(exclude_none=True),
             'received_text_sha256': report['received_text_sha256'], 'mapping_sha256': report['mapping_sha256'],
-            'draft': draft.model_dump(mode='json'), 'preview': report['preview'], 'conflicts': report['conflicts']})
+            'draft': draft.model_dump(mode='json'), 'preview': report['preview'], 'conflicts': report['conflicts'],
+            **document.file_evidence()})
     return report, draft
 
 
@@ -252,6 +250,9 @@ def transfer_receipt(db, user, key, digest):
 def commit_prefill(db, user, data, context, report, draft, idempotency_key, digest, *, action, extra=None):
     policy = save_draft_record(db, user, draft)
     transfer = {key: report[key] for key in ('proposal_sha256', 'received_text_sha256', 'mapping_sha256')}
+    if 'received_file_sha256' in report:
+        transfer.update(received_file_sha256=report['received_file_sha256'], received_file_encoding=report['received_file_encoding'],
+                        original_hash_verified=report['original_hash_verified'])
     transfer.update(extra or {})
     transfer.update(matched_meals=report['counts']['matched_meals'], filled_fields=report['counts']['filled_fields'], draft_only=True)
     db.add(Audit(id=uuid.uuid4().hex, organization_id=user.organization_id, actor_id=user.id, branch_id=data.branch_id,
@@ -305,16 +306,15 @@ def register_day_close_transfer_routes(app, *, current, get_db, roles, branch_ac
                 _reject('IDEMPOTENCY_REQUIRED', 'Idempotency-Key тақырыбы қажет.')
             if data.acknowledge_draft_only is not True:
                 _reject('TRANSFER_CONFIRM_REQUIRED', 'Бұл тек толықтырылатын жоба екенін растаңыз.')
-            try:
-                received_hash = hashlib.sha256(data.csv_text.encode('utf-8')).hexdigest()
-            except UnicodeEncodeError:
-                _reject('POS_HEADER_INVALID', 'CSV UTF-8 файлын таңдаңыз.')
-            digest = _hash({'action': VERSION, 'request': data.model_dump(mode='json', exclude={'csv_text'}),
-                            'received_text_sha256': received_hash})
+            document = receive(data, _reject, data.source.declared_original_sha256)
+            request = data.model_dump(mode='json', exclude={'csv_text','file_base64'})
+            request['source'] = data.source.model_dump(exclude_none=True)
+            digest = _hash({'action': VERSION, 'request': request, 'received_text_sha256': document.text_sha256,
+                            **document.file_evidence()})
             old = transfer_receipt(db, user, idempotency_key, digest)
             if old is not None:
                 return old
-            report, draft = proposal(db, user, data, context)
+            report, draft = proposal(db, user, data, context, document)
             if not report['valid']:
                 _reject('TRANSFER_INVALID', 'Файл қателерін түзетіңіз. Ешбір жол көшірілген жоқ.', details=report)
             if report['conflicts']:

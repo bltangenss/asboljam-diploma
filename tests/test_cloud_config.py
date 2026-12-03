@@ -68,8 +68,9 @@ class CloudConfigTests(unittest.TestCase):
     def test_api_image_ships_runtime_pos_adapter(self):
         dockerfile = (ROOT / 'infra/Dockerfile.api').read_text(encoding='utf-8')
         copies = [line.split() for line in dockerfile.splitlines() if line.startswith('COPY ')]
-        self.assertTrue(any('scripts/adapt_pos_csv.py' in parts and parts[-1] == './scripts/' for parts in copies))
-        self.assertTrue((ROOT / 'scripts/adapt_pos_csv.py').is_file())
+        for source in ('scripts/adapt_pos_csv.py', 'scripts/pos_headers.py'):
+            self.assertTrue(any(source in parts and parts[-1] == './scripts/' for parts in copies), source)
+            self.assertTrue((ROOT / source).is_file())
 
     @unittest.skipUnless(shutil.which('node'), 'node is not installed')
     def test_pages_worker_proxies_only_api_paths(self):

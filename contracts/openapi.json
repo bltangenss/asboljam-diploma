@@ -9903,17 +9903,36 @@
       },
       "InspectInput": {
         "properties": {
+          "csv_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20971520
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csv Text"
+          },
+          "file_base64": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 27962028
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Base64"
+          },
           "branch_id": {
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[A-Za-z0-9_-]+$",
             "title": "Branch Id"
-          },
-          "csv_text": {
-            "type": "string",
-            "maxLength": 20971520,
-            "title": "Csv Text"
           },
           "delimiter": {
             "type": "string",
@@ -9929,8 +9948,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "branch_id",
-          "csv_text"
+          "branch_id"
         ],
         "title": "InspectInput"
       },
@@ -11557,17 +11575,36 @@
       },
       "PreviewInput": {
         "properties": {
+          "csv_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20971520
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csv Text"
+          },
+          "file_base64": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 27962028
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Base64"
+          },
           "branch_id": {
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[A-Za-z0-9_-]+$",
             "title": "Branch Id"
-          },
-          "csv_text": {
-            "type": "string",
-            "maxLength": 20971520,
-            "title": "Csv Text"
           },
           "delimiter": {
             "type": "string",
@@ -11608,7 +11645,6 @@
         "type": "object",
         "required": [
           "branch_id",
-          "csv_text",
           "mapping",
           "declared_data_origin",
           "declared_sales_unit",
@@ -13586,6 +13622,30 @@
       },
       "TransferApplyInput": {
         "properties": {
+          "csv_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20971520
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csv Text"
+          },
+          "file_base64": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 27962028
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Base64"
+          },
           "branch_id": {
             "type": "string",
             "maxLength": 64,
@@ -13601,11 +13661,6 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Expected Version"
-          },
-          "csv_text": {
-            "type": "string",
-            "maxLength": 20971520,
-            "title": "Csv Text"
           },
           "delimiter": {
             "type": "string",
@@ -13661,7 +13716,6 @@
           "branch_id",
           "business_date",
           "expected_version",
-          "csv_text",
           "mapping",
           "declared_data_origin",
           "declared_sales_unit",
@@ -13724,6 +13778,30 @@
       },
       "TransferPreviewInput": {
         "properties": {
+          "csv_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20971520
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csv Text"
+          },
+          "file_base64": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 27962028
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Base64"
+          },
           "branch_id": {
             "type": "string",
             "maxLength": 64,
@@ -13739,11 +13817,6 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Expected Version"
-          },
-          "csv_text": {
-            "type": "string",
-            "maxLength": 20971520,
-            "title": "Csv Text"
           },
           "delimiter": {
             "type": "string",
@@ -13790,7 +13863,6 @@
           "branch_id",
           "business_date",
           "expected_version",
-          "csv_text",
           "mapping",
           "declared_data_origin",
           "declared_sales_unit",
@@ -13811,6 +13883,18 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
             "title": "Mapping Version"
+          },
+          "declared_original_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-fA-F0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Original Sha256"
           }
         },
         "additionalProperties": false,

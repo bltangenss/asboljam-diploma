@@ -1,5 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import fs from 'node:fs';
+import {fixtureFile} from './posFileFixture';
 import path from 'node:path';
 
 // Artificial REAL/TEST browser contracts. API semantics are independently tested on isolated databases.
@@ -26,12 +27,15 @@ async function install(page:Page,options:Options={}){
    else ++state.gets;
    json=view();
   }
-  if(path==='/imports/pos/inspect')json={headers:body.csv_text.replace(/^\ufeff/,'').split('\n')[0].split(body.delimiter),validation:'header_only',branch_id:body.branch_id,data_origin:'REAL'};
-  if(path==='/day-close/transfer/preview')json={kind:'day_close_sales_transfer',branch_id:options.foreignPreview?'foreign':'001',business_date:day,expected_version:body.expected_version,data_origin:'REAL',usage_mode:'TEST',valid:!options.duplicate,can_apply:!options.duplicate&&!options.conflict,proposal_sha256:'a'.repeat(64),received_text_sha256:'b'.repeat(64),mapping_sha256:'c'.repeat(64),counts:{rows_seen:options.duplicate?2:1,rows_checked:options.duplicate?2:1,matched_meals:options.duplicate?0:1,filled_fields:options.noPrice?1:2,unchanged_fields:0},scan_complete:true,errors:options.duplicate?[{row_number:3,field:'meal_id',code:'DUPLICATE_KEY'}]:[],conflicts:options.conflict?[{meal_id:'0009',field:'units_sold',code:'KNOWN_VALUE_CONFLICT',current:8,incoming:7}]:[],preview:options.duplicate?[]:[{meal_id:'0009',meal_name:'Тест тағамы',units_sold:7,price_kzt:options.noPrice?null:'1250.10',filled_fields:options.noPrice?['units_sold']:['units_sold','price_kzt']}],draft_only:true,operational_writes:false};
+  if(path==='/imports/pos/inspect'){
+   const file=fixtureFile(body.file_base64,body.delimiter);
+   json={...file.columns,...file.evidence,validation:'header_only',branch_id:body.branch_id,data_origin:'REAL'};
+  }
+  if(path==='/day-close/transfer/preview')json={...fixtureFile(body.file_base64,body.delimiter).evidence,kind:'day_close_sales_transfer',branch_id:options.foreignPreview?'foreign':'001',business_date:day,expected_version:body.expected_version,data_origin:'REAL',usage_mode:'TEST',valid:!options.duplicate,can_apply:!options.duplicate&&!options.conflict,proposal_sha256:'a'.repeat(64),received_text_sha256:'b'.repeat(64),mapping_sha256:'c'.repeat(64),counts:{rows_seen:options.duplicate?2:1,rows_checked:options.duplicate?2:1,matched_meals:options.duplicate?0:1,filled_fields:options.noPrice?1:2,unchanged_fields:0},scan_complete:true,errors:options.duplicate?[{row_number:3,field:'meal_id',code:'DUPLICATE_KEY'}]:[],conflicts:options.conflict?[{meal_id:'0009',field:'units_sold',code:'KNOWN_VALUE_CONFLICT',current:8,incoming:7}]:[],preview:options.duplicate?[]:[{meal_id:'0009',meal_name:'Тест тағамы',units_sold:7,price_kzt:options.noPrice?null:'1250.10',filled_fields:options.noPrice?['units_sold']:['units_sold','price_kzt']}],draft_only:true,operational_writes:false};
   if(path==='/day-close/transfer/apply'){
    ++state.applies;
    if(options.stale){state.version=3;state.entry={...blank,units_sold:11};return route.fulfill({status:409,json:{detail:{code:'STALE_VERSION'}}})}
-   if(!state.receipt){++state.version;state.entry={...blank,units_sold:7,price_kzt:options.noPrice?null:'1250.10'};state.receipt={...view(),transfer:{proposal_sha256:'a'.repeat(64),received_text_sha256:'b'.repeat(64),mapping_sha256:'c'.repeat(64),matched_meals:1,filled_fields:options.noPrice?1:2,draft_only:true}};if(options.concurrentAfterApply){++state.version;state.entry={...state.entry,units_sold:11}}if(options.lose)return route.abort('failed')}
+   if(!state.receipt){++state.version;state.entry={...blank,units_sold:7,price_kzt:options.noPrice?null:'1250.10'};state.receipt={...view(),transfer:{...fixtureFile(body.file_base64,body.delimiter).evidence,proposal_sha256:'a'.repeat(64),received_text_sha256:'b'.repeat(64),mapping_sha256:'c'.repeat(64),matched_meals:1,filled_fields:options.noPrice?1:2,draft_only:true}};if(options.concurrentAfterApply){++state.version;state.entry={...state.entry,units_sold:11}}if(options.lose)return route.abort('failed')}
    json=options.foreignReceipt?{...state.receipt,branch_id:'foreign'}:state.receipt;
   }
   await route.fulfill({json});
@@ -49,7 +53,7 @@ test('explicit sparse CSV preview and apply preserve IDs and decimal price while
  expect(state.applies).toBe(0);await panel(page).getByRole('button',{name:'Проверить перенос в черновик',exact:true}).click();
  await expect(panel(page).getByRole('cell',{name:'1250.10',exact:true})).toBeVisible();await expect(panel(page).getByText('0009',{exact:true})).toBeVisible();
  await expect(panel(page).getByRole('button',{name:'Заполнить пустые значения в черновике',exact:true})).toBeDisabled();expect(state.applies).toBe(0);
- const checked=state.requests.find(item=>item.path.endsWith('/preview'))!.body;expect(checked).toMatchObject({branch_id:'001',business_date:day,expected_version:1,csv_text:csv,acknowledge_file_scope:true,source:{source_id:'artificial-csv',mapping_version:'1'},mapping:{columns:{meal_id:'product',units_sold:'sold',price_kzt:'unit_price'},ignored_columns:['revenue']}});
+ const checked=state.requests.find(item=>item.path.endsWith('/preview'))!.body;expect(checked).toMatchObject({branch_id:'001',business_date:day,expected_version:1,file_base64:Buffer.from(csv).toString('base64'),acknowledge_file_scope:true,source:{source_id:'artificial-csv',mapping_version:'1'},mapping:{columns:{meal_id:'product',units_sold:'sold',price_kzt:'unit_price'},ignored_columns:['revenue']}});
  await apply(page);await expect(page.getByText('Продажи кассы добавлены в черновик.',{exact:false})).toBeVisible();expect(state.applies).toBe(1);expect(state.version).toBe(2);
  await expect(page.getByRole('region',{name:'Данные файла в черновике',exact:true})).toContainText('0009: продано 7 · цена 1250.10 ₸');await expect(page.getByRole('region',{name:'Данные файла в черновике',exact:true})).toContainText('отметьте, работало ли заведение');
  expect(state.entry).toEqual({...blank,units_sold:7,price_kzt:'1250.10'});expect(state.isOpen).toBeNull();
