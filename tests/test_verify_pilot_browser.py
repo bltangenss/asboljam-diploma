@@ -1,9 +1,12 @@
 """Selected browser acceptances must run, and their reports may contain only safe outcomes."""
 from contextlib import redirect_stdout
+import base64
+import http.client
 import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,6 +17,30 @@ from scripts import verify_pilot_browser as runner
 
 
 class PilotBrowserHarnessTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node') and (runner.ROOT/'node_modules/vite/package.json').is_file(),
+                         'Requires the installed web dependencies')
+    def test_vite_websocket_is_served_on_the_same_private_port(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            env = runner.environment(folder, folder/'unused.sqlite')
+            command = [shutil.which('node'), '--input-type=module', '-e', runner.SERVE_WEB, str(folder),
+                       'http://127.0.0.1:1']
+            with runner.process(command, env) as web:
+                port = runner.wait_until(lambda: int((folder/'web.port').read_text()),
+                                         lambda: web.poll() is None, 'vite_startup_failed')
+                client = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                try:
+                    client.request('GET', '/', headers={
+                        'Connection': 'Upgrade', 'Upgrade': 'websocket', 'Sec-WebSocket-Version': '13',
+                        'Sec-WebSocket-Protocol': 'vite-ping', 'Origin': f'http://127.0.0.1:{port}',
+                        'Sec-WebSocket-Key': base64.b64encode(os.urandom(16)).decode('ascii'),
+                    })
+                    response = client.getresponse()
+                    self.assertEqual(response.status, 101)
+                    self.assertEqual(response.getheader('Sec-WebSocket-Protocol'), 'vite-ping')
+                finally:
+                    client.close()
+
     def test_stopping_an_owned_process_leaves_an_unrelated_process_alive(self):
         sleeper = [sys.executable, '-c', 'import time; time.sleep(45)']
         options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name=='nt' else {}

@@ -26,19 +26,22 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVE_WEB = """
 import { createServer as createVite } from 'vite';
 import { createServer as createHttp } from 'node:http';
+import { once } from 'node:events';
 import { writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 const [folder, target] = process.argv.slice(1);
+const server = createHttp();
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const port = server.address().port;
 const vite = await createVite({
   envDir: false, cacheDir: join(folder, 'vite-cache'), logLevel: 'error',
-  server: { middlewareMode: true, hmr: false, proxy: { '/api': target } }
+  server: { middlewareMode: true, hmr: { server, clientPort: port }, proxy: { '/api': target } }
 });
-const server = createHttp(vite.middlewares);
-server.listen(0, '127.0.0.1', () => {
-  const file = join(folder, 'web.port');
-  writeFileSync(file + '.tmp', String(server.address().port));
-  renameSync(file + '.tmp', file);
-});
+server.on('request', vite.middlewares);
+const file = join(folder, 'web.port');
+writeFileSync(file + '.tmp', String(port));
+renameSync(file + '.tmp', file);
 """
 
 
