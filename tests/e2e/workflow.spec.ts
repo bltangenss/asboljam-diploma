@@ -1,5 +1,5 @@
 import {navigateTo,logout,openProfile} from './navigation';
-import {test,expect,type Page} from '@playwright/test';
+import {test,expect,type APIRequestContext,type Page} from '@playwright/test';
 import fs from 'node:fs';
 const login=JSON.parse(fs.readFileSync('.cache/e2e-login.json','utf8'));
 const artifactDirectory='.cache/e2e-live';
@@ -115,18 +115,103 @@ test('branch context, Russian labels, empty result and recoverable network failu
  for(const width of [1280,768,390,360]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();}
 });
 
-test('stale plan approval forces review and audit records the winning decision',async({page})=>{
- await page.goto('/');await page.getByLabel('Электрондық пошта').fill(login.email);await page.getByLabel('Құпиясөз').fill(login.password);await page.getByRole('button',{name:'Жүйеге кіру',exact:true}).click();await expect(page.getByRole('heading',{name:'Бүгін'})).toBeVisible();
- const session=await (await page.request.get('/api/v1/session/me')).json();const headers={'Origin':'http://127.0.0.1:3000','X-CSRF-Token':session.csrf_token};
+async function prepareConcurrentApproval(page:Page,colleague:APIRequestContext) {
+ await page.goto('/');
+ await page.getByLabel('Электрондық пошта').fill(login.email);
+ await page.getByLabel('Құпиясөз').fill(login.password);
+ await page.getByRole('button',{name:'Жүйеге кіру',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Бүгін'})).toBeVisible();
+ const origin=new URL(page.url()).origin;
+ const session=await (await page.request.get('/api/v1/session/me')).json();
+ const headers={Origin:origin,'X-CSRF-Token':session.csrf_token};
  const forecast=await ensureForecast(page,headers);
- const queued=await page.request.post('/api/v1/procurement',{headers,data:{branch_id:'1',forecast_id:forecast.id,budget:'0',strategy:'point'}});expect(queued.status()).toBe(202);const run=await queued.json();let planId='';
- await expect.poll(async()=>{const r=await (await page.request.get('/api/v1/runs/'+run.run_id)).json();planId=r.result_id;return r.status},{timeout:90000}).toBe('succeeded');
- await page.goto('/procurement/'+planId);await expect(page.getByRole('button',{name:'Жоспарды бекіту',exact:true})).toBeVisible();const plan=await (await page.request.get('/api/v1/plans/'+planId)).json();
- const approved=await page.request.post('/api/v1/plans/'+planId+'/approve',{headers:{...headers,'Idempotency-Key':'e2e-winning-'+planId},data:{expected_version:plan.version,reason:'E2E concurrent reviewer confirmed shortage',acknowledge_shortage:true}});expect(approved.status()).toBe(200);
- await page.getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();await page.getByLabel('Шешімнің себебі').fill('E2E stale reviewer');await page.getByLabel('Тапшылықты қарап, растаймын').check();await page.getByRole('dialog').getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();await expect(page.getByRole('alert').first()).toContainText('Жоспар жаңартылған');
- await page.getByRole('button',{name:'Қайта жүктеу',exact:true}).click();await expect(page.locator('.context-line')).toContainText('Бекітілді');
- await navigateTo(page,'audit');await expect(page.getByRole('heading',{name:'Аудит журналы',exact:true})).toBeVisible();
- await expect(page.getByRole('row').filter({hasText:'E2E concurrent reviewer confirmed shortage'})).toBeVisible();
+ const queued=await page.request.post('/api/v1/procurement',{
+  headers,data:{branch_id:'1',forecast_id:forecast.id,budget:'0',strategy:'point'}
+ });
+ expect(queued.status()).toBe(202);
+ const run=await queued.json();
+ let planId='';
+ await expect.poll(async()=>{
+  const job=await (await page.request.get('/api/v1/runs/'+run.run_id)).json();
+  planId=job.result_id;
+  return job.status;
+ },{timeout:90000}).toBe('succeeded');
+ const planPath='/api/v1/plans/'+planId;
+ const plan=await (await page.request.get(planPath)).json();
+ const email='e2e-reviewer-'+planId+'@asboljam.local',password='Test-only-'+crypto.randomUUID();
+ const created=await page.request.post('/api/v1/users',{headers,data:{email,password,role:'manager',branch_ids:['1']}});
+ expect(created.status()).toBe(201);
+ const loginResult=await colleague.post('/api/v1/session/login',{headers:{Origin:origin},data:{email,password}});
+ expect(loginResult.status()).toBe(200);
+ const otherSession=await (await colleague.get('/api/v1/session/me')).json();
+ expect(otherSession.user.id).not.toBe(session.user.id);
+ const winningReason='E2E reviewed shortage '+planId;
+ const approveAsColleague=async()=>{
+  const response=await colleague.post(planPath+'/approve',{
+   headers:{Origin:origin,'X-CSRF-Token':otherSession.csrf_token,'Idempotency-Key':'winning-'+planId},
+   data:{expected_version:plan.version,reason:winningReason,acknowledge_shortage:true}
+  });
+  expect(response.status()).toBe(200);
+ };
+ await page.goto('/procurement/'+planId);
+ await page.getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ // Finish the initial, live version check before either reviewer attempts to write.
+ await expect(dialog.getByRole('button',{name:'Қайта салыстыру',exact:true})).toBeVisible();
+ await dialog.getByLabel('Шешімнің себебі').fill('E2E other decision '+planId);
+ await dialog.getByLabel('Тапшылықты қарап, растаймын').check();
+ const verifyWinner=async()=>{
+  await expect(page.locator('.context-line')).toContainText('Бекітілді');
+  await expect(page.getByRole('region',{name:'Жоспар бойынша шешім'})).toContainText(winningReason);
+  const audit=await page.request.get('/api/v1/audit?branch_id=1&limit=200');
+  expect(audit.status()).toBe(200);
+  const decisions=(await audit.json()).items.filter((row:{entity_id:string;action:string})=>
+   row.entity_id===planId&&['plan.approved','plan.rejected'].includes(row.action));
+  expect(decisions).toHaveLength(1);
+  expect(decisions[0]).toMatchObject({actor_id:otherSession.user.id,action:'plan.approved',
+   details:{version:plan.version+1,reason:winningReason,acknowledge_shortage:true}});
+  await navigateTo(page,'audit');
+  await expect(page.getByRole('row').filter({hasText:winningReason})).toBeVisible();
+ };
+ return {planPath,dialog,approveAsColleague,verifyWinner,version:plan.version};
+}
+
+test('stale plan approval detected during review closes the form and shows the saved decision',async({page,request})=>{
+ const {planPath,dialog,approveAsColleague,verifyWinner}=await prepareConcurrentApproval(page,request);
+ let browserWrites=0;
+ page.on('request',req=>{if(req.method()==='POST'&&new URL(req.url()).pathname===planPath+'/approve')browserWrites++});
+ await approveAsColleague();
+ const checked=page.waitForResponse(res=>new URL(res.url()).pathname===planPath+'/approval-overlap');
+ await dialog.getByRole('button',{name:'Қайта салыстыру',exact:true}).click();
+ expect((await checked).status()).toBe(409);
+ await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole('status').filter({hasText:'Бұл жоспар бойынша шешім қабылданды.'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Жоспарды бекіту',exact:true})).toHaveCount(0);
+ await verifyWinner();
+ expect(browserWrites).toBe(0);
+});
+
+test('stale plan approval already submitted gets HTTP 409 and only the winning decision is audited',async({page,request})=>{
+ const {planPath,dialog,version,approveAsColleague,verifyWinner}=await prepareConcurrentApproval(page,request);
+ const endpoint=planPath+'/approve';
+ const sent=page.waitForRequest(req=>req.method()==='POST'&&new URL(req.url()).pathname===endpoint);
+ const denied=page.waitForResponse(res=>new URL(res.url()).pathname===endpoint);
+ let resume!:()=>void;
+ const waitForWinner=new Promise<void>(resolve=>{resume=resolve});
+ // Hold only the outbound request. The API performs the real version comparison and returns its own response.
+ await page.route('**'+endpoint,async route=>{await waitForWinner;await route.continue()},{times:1});
+ try {
+  await dialog.getByRole('button',{name:'Жоспарды бекіту',exact:true}).click();
+  expect((await sent).postDataJSON()).toMatchObject({expected_version:version,acknowledge_shortage:true});
+  await approveAsColleague();
+ } finally {resume()}
+ const conflict=await denied;
+ expect(conflict.status()).toBe(409);
+ expect((await conflict.json()).detail.code).toBe('STALE_VERSION');
+ await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole('alert').filter({hasText:'Жоспар жаңартылған'})).toBeVisible();
+ await page.getByRole('button',{name:'Қайта жүктеу',exact:true}).click();
+ await verifyWinner();
 });
 
 test('quantile chart uses observed history and exposes the measured model card',async({page})=>{
