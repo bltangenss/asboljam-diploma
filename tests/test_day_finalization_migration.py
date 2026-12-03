@@ -10,6 +10,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.schema import CreateTable
 
+from migration_snapshot import snapshot_rows
 from apps.api import migrations
 from apps.api.db import Base, DayClosure, DayFinalization, Idempotency, Job, Record, make_engine, migrate
 
@@ -44,9 +45,7 @@ class DayFinalizationMigrationTests(unittest.TestCase):
                 key='historical-close', payload_hash='a' * 64, response={'status': 'closed', 'version': 5}))
 
     def snapshot(self):
-        with self.engine.connect() as db:
-            return {name: list(db.execute(select(table).order_by(*table.primary_key.columns)).mappings())
-                    for name, table in Base.metadata.tables.items() if name not in migrations.FINALIZATION_TABLE_NAMES + migrations.RECEIPT_PRICE_TABLE_NAMES + migrations.RESERVATION_TABLE_NAMES + migrations.CASH_DAY_TABLE_NAMES + migrations.STOCK_ORDER_TABLE_NAMES + migrations.SETTLEMENT_TABLE_NAMES + migrations.WORKLOAD_TABLE_NAMES + migrations.DEBRIEF_TABLE_NAMES + migrations.CASH_DRAWER_TABLE_NAMES}
+        return snapshot_rows(self.engine, 12)
 
     def test_upgrade_preserves_closed_facts_receipts_and_results_without_backfill(self):
         self.prepare(); before = self.snapshot()

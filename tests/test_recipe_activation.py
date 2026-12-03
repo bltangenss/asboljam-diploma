@@ -10,6 +10,7 @@ from unittest.mock import patch
 from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from migration_snapshot import snapshot_rows
 from apps.api import migrations
 from apps.api.db import (Audit, Base, Organization, OrganizationSource, RecipeActivation, RecipeCommandReceipt,
                          Record, StockLedger, StockMovement, User, make_engine, migrate, sessions)
@@ -262,10 +263,7 @@ class RecipeMigrationTests(unittest.TestCase):
             db.execute(StockMovement.__table__.insert(), prior_fixture.StockMigrationTests.movement_values(self))
 
     def snapshot(self):
-        with self.engine.connect() as db:
-            return {name: [dict(row) for row in db.execute(select(table).order_by(*table.primary_key.columns)).mappings()]
-                    for name, table in Base.metadata.tables.items()
-                    if name not in migrations.RECIPE_TABLE_NAMES + migrations.COUNT_ANCHOR_TABLE_NAMES + migrations.PRODUCTION_TABLE_NAMES + migrations.PROFILE_TABLE_NAMES + migrations.CLOSURE_TABLE_NAMES + migrations.WORKDAY_TABLE_NAMES + migrations.FINALIZATION_TABLE_NAMES + migrations.RECEIPT_PRICE_TABLE_NAMES + migrations.RESERVATION_TABLE_NAMES + migrations.CASH_DAY_TABLE_NAMES + migrations.STOCK_ORDER_TABLE_NAMES + migrations.SETTLEMENT_TABLE_NAMES + migrations.WORKLOAD_TABLE_NAMES + migrations.DEBRIEF_TABLE_NAMES + migrations.CASH_DRAWER_TABLE_NAMES}
+        return snapshot_rows(self.engine, 6)
 
     def test_upgrade_preserves_prior_rows_and_creates_no_implicit_recipe_versions(self):
         self.prepare()
