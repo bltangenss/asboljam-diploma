@@ -30,6 +30,7 @@ class CountMovement(BaseModel):
     business_date: str
     source_reference: str
     supplier_invoice_number: str | None = None
+    supplier_name: str | None = None
     delta_qty: str
     reverses_id: str | None
 
@@ -114,7 +115,8 @@ def _bridge_rows(db, ledger, start, end, start_rows, anchors, ingredients):
                     intermediate_deltas[key] += quantity(change)
 
     fields = (StockMovement.id, StockMovement.sequence, StockMovement.kind, StockMovement.business_date,
-              StockMovement.source_reference, StockReceiptPrice.supplier_invoice_number, StockMovement.reverses_id, StockMovement.entries)
+              StockMovement.source_reference, StockReceiptPrice.supplier_invoice_number, StockReceiptPrice.supplier_name,
+              StockMovement.reverses_id, StockMovement.entries)
     statement = select(*fields).outerjoin(StockReceiptPrice, StockReceiptPrice.movement_id == StockMovement.id).where(
         StockMovement.organization_id == ledger.organization_id,
         StockMovement.branch_id == ledger.branch_id, StockMovement.ledger_id == ledger.id,
@@ -129,7 +131,7 @@ def _bridge_rows(db, ledger, start, end, start_rows, anchors, ingredients):
             key = observe(entry)
             moves[key].append(dict(id=movement.id, sequence=movement.sequence, kind=movement.kind,
                 business_date=movement.business_date, source_reference=movement.source_reference,
-                supplier_invoice_number=movement.supplier_invoice_number,
+                supplier_invoice_number=movement.supplier_invoice_number, supplier_name=movement.supplier_name,
                 delta_qty=entry['quantity_delta'], reverses_id=movement.reverses_id))
     if last != end['through_sequence']:
         reject('STOCK_HISTORY_INVALID', 'The journal is missing a movement between counts.', 409)

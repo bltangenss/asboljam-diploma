@@ -9270,6 +9270,17 @@
             ],
             "title": "Supplier Invoice Number"
           },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
+          },
           "delta_qty": {
             "type": "string",
             "title": "Delta Qty"

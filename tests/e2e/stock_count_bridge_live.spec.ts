@@ -28,17 +28,22 @@ test('compare accepted counts and inspect movements for one lot without changing
   return receipt.json();
  }
  const opened=await command('open',{branch_id:f.branch_id,baseline_date:f.baseline_date,reason:'Fixture opening count'});
- function movement(kind:string,day:string,version:number,reference:string,quantity:string){
+ function movement(kind:string,day:string,version:number,reference:string,quantity:string,supplier?:string){
   return command('movements',{branch_id:f.branch_id,kind,business_date:day,expected_version:version,
-   source_reference:reference,reason:'Fixture journal record',lines:[{ingredient_id:f.ingredient_id,lot_id:f.lot_id,
+   ...(supplier?{receipt_basis:'external_invoice',supplier_invoice_number:reference,supplier_name:supplier}:{source_reference:reference}),
+   reason:'Fixture journal record',lines:[{ingredient_id:f.ingredient_id,lot_id:f.lot_id,
     unit:'kg',expiry_date:f.expiry_date,quantity}]});
  }
  function accept(day:string,version:number){
   return command('count-anchors',{branch_id:f.branch_id,count_date:day,expected_version:version,
    reason:'Fixture physical recount'},{acknowledge_differences:true});
  }
- const receipt=await movement('receipt',f.baseline_date,opened.version,'BRIDGE-IN-001','1.25');
- const first=await accept(f.next_count_date,receipt.version);
+ const invoiceNumber='00017/А';
+ const firstReceipt=await movement('receipt',f.baseline_date,opened.version,invoiceNumber,'0.75','Поставщик Алма');
+ const secondReceipt=await movement('receipt',f.baseline_date,firstReceipt.version,invoiceNumber,'0.5','Поставщик Дән');
+ expect(firstReceipt.source_reference).toBeTruthy();
+ expect(firstReceipt.source_reference).not.toEqual(secondReceipt.source_reference);
+ const first=await accept(f.next_count_date,secondReceipt.version);
  const waste=await movement('waste',f.next_count_date,first.version,'BRIDGE-WASTE-002','0.125');
  const finalDay=new Date(Date.parse(f.next_count_date+'T00:00:00Z')+86400000).toISOString().slice(0,10);
  await accept(finalDay,waste.version);
@@ -63,7 +68,12 @@ test('compare accepted counts and inspect movements for one lot without changing
  await expect(row.getByRole('cell',{name:'9.625 kg',exact:true})).toBeVisible();
  await expect(row.getByRole('cell',{name:'-1.5 kg',exact:true})).toBeVisible();
  await row.getByRole('button').click();
- await expect(bridge.getByText('BRIDGE-IN-001',{exact:true})).toBeVisible();
+ const sameNumber=bridge.getByRole('listitem').filter({hasText:invoiceNumber});
+ await expect(sameNumber).toHaveCount(2);
+ await expect(sameNumber.filter({hasText:'Поставщик Алма'})).toContainText('0.75 kg');
+ await expect(sameNumber.filter({hasText:'Поставщик Дән'})).toContainText('0.5 kg');
+ await expect(bridge).not.toContainText(firstReceipt.source_reference);
+ await expect(bridge).not.toContainText(secondReceipt.source_reference);
  await expect(bridge.getByText('BRIDGE-WASTE-002',{exact:true})).toBeVisible();
  await expect(bridge.getByText(/Промежуточных пересчётов 1/)).toContainText('0.75 kg');
  await expect(bridge.getByText(/Промежуточных пересчётов 1/)).toContainText('-2.25 kg');
@@ -76,5 +86,5 @@ test('compare accepted counts and inspect movements for one lot without changing
  expect(requests).toEqual(['GET','GET']);
  const movementList=await page.request.get('/api/v1/stock/movements',{params:{branch_id:f.branch_id}});
  const anchorList=await page.request.get('/api/v1/stock/count-anchors',{params:{branch_id:f.branch_id}});
- expect((await movementList.json()).total).toBe(2);expect((await anchorList.json()).total).toBe(2);
+ expect((await movementList.json()).total).toBe(3);expect((await anchorList.json()).total).toBe(2);
 });
