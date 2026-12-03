@@ -1,0 +1,29 @@
+.public-retail-prices {margin:28px 0 12px; border-top:1px solid var(--p-line); color:var(--p-ink);}
+.public-retail-prices > summary {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 0; cursor:pointer; list-style:none;}
+.public-retail-prices > summary::-webkit-details-marker {display:none;}
+.public-retail-prices > summary strong {display:block; font-size:16px;}
+.public-retail-prices > summary small {display:block; margin-top:4px; color:var(--p-muted); font-size:12px;}
+.public-retail-prices > summary svg {flex:none; color:var(--p-muted);}
+.public-retail-prices[open] > summary svg {transform:rotate(180deg);}
+.public-retail-body {max-width:700px; font-size:14px; line-height:1.55;}
+.public-retail-body > p {margin:0 0 16px; color:var(--p-ink-2);}
+.public-retail-date {display:grid; gap:5px; justify-items:start; font-weight:600;}
+.public-retail-date input {width:175px; max-width:100%;}
+.public-retail-result {margin:18px 0 10px; border-inline-start:3px solid var(--p-action); padding:2px 12px;}
+.public-retail-result p {margin:4px 0; color:var(--p-ink-2); font-size:13px;}
+.public-retail-total {display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;}
+.public-retail-total strong {font-variant-numeric:tabular-nums; font-size:23px;}
+.public-retail-body table {width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; margin:16px 0;}
+.public-retail-body table th,.public-retail-body table td {white-space:normal; padding:8px; overflow-wrap:anywhere; font-size:13px; text-align:right; vertical-align:top;}
+.public-retail-body table th:first-child {width:48%; text-align:left;}
+.public-retail-body tbody th {font-weight:500; background:none; color:var(--p-ink); border-bottom:1px solid var(--p-line);}
+.public-retail-body tbody td {font-variant-numeric:tabular-nums;}
+.public-retail-body tbody small {display:block; color:var(--p-muted); font-weight:normal;}
+.public-retail-body a {display:inline-flex; align-items:center; gap:5px; color:var(--p-action); text-decoration:underline; text-underline-offset:2px;}
+.public-retail-body a svg {flex:none;}
+.public-retail-source {display:flex; gap:4px 18px; align-items:baseline; flex-wrap:wrap;}
+.public-retail-source span {color:var(--p-muted); font-size:12px;}
+@media (max-width:600px) {
+  .public-retail-body table th,.public-retail-body table td {padding:7px 4px;}
+  .public-retail-body table th:first-child {width:45%;}
+}

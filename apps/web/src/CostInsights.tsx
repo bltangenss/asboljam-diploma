@@ -5,6 +5,7 @@ import {type Context,type Row,date,fmt,Heading,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
 import FoodCostTarget from './FoodCostTarget';
 import MenuChannelComparison from './MenuChannelComparison';
+import PublicRetailPrices from './PublicRetailPrices';
 import './cost-insights.css';
 
 const known=(value:any)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));
@@ -78,6 +79,7 @@ function CostWorkspace({context:c}:{context:Context}){
     </>}
     <div className="cost-next-actions"><button className="text-button" onClick={()=>c.go('/recipes')}>{w('Рецепттерді тексеру','Проверить рецепты')}<ArrowRight size={16}/></button><button className="text-button" onClick={()=>c.go(paid?'/inventory':'/suppliers')}>{paid?w('Қойманы ашу','Открыть склад'):w('Жеткізуші бағаларын тексеру','Проверить цены поставщиков')}<ArrowRight size={16}/></button></div>
    </>}
+  <PublicRetailPrices lang={c.lang}/>
  </div>;
 }
 
