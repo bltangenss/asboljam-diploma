@@ -245,6 +245,8 @@
         "incomplete_draft",
         "complete_menu",
         "closed",
+        "archived_menu_from_closure",
+        "unavailable_historical_menu",
         "analyst_read_only",
         "uncertain_save_retry_same_key"
       ]

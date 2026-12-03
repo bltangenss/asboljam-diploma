@@ -17,16 +17,16 @@ from typing import Annotated, Literal, get_args
 
 from fastapi import Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import String, cast, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .data_policy import DEMO_TARGET, DataPolicyError, business_clock, policy_context
-from .db import DayClosure, Idempotency, ProductionPlan, Record, User, now
+from .db import DayClosure, DayFinalization, Idempotency, ProductionPlan, Record, User, now
 from .import_service import ImportProblem, commit_import, preview_import
 from .importing import SCHEMAS, parse_csv, rows_for
 from .lineage import row_digest
 from .day_finalization import (FinalizationError, current_finalization, finish_finalization,
-                               make_day_close_import_permit, prepare_finalization, revoke_finalization)
+                               make_day_close_import_permit, prepare_finalization, revoke_finalization, sales_digest)
 
 TIME = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 SALE_FIELDS = ('units_sold', 'available_portions', 'stockout_flag', 'promo', 'price_kzt')
@@ -342,12 +342,91 @@ def save_draft_record(db, user, data):
     return policy
 
 
-def day_close_view_document(db, user, branch_id, day, policy):
+def _receipt_zero_sales(db, closure):
+    """Pre-seal and demo days keep the exact close response, including unchanged sales."""
+    doc = Idempotency.response
+    receipts = db.execute(select(doc['meals'], doc['recorded_counts']).where(
+        Idempotency.organization_id == closure.organization_id, Idempotency.actor_id == closure.closed_by,
+        doc['branch_id'].as_string() == closure.branch_id, doc['business_date'].as_string() == closure.business_date,
+        cast(doc['version'], String) == str(closure.version), doc['status'].as_string() == 'closed',
+        cast(doc['is_open'], String) == '0', doc['data_origin'].as_string() == closure.data_origin,
+        doc['recorded_counts']['inserted'].as_string().is_not(None)).limit(2)).all()
+    if len(receipts) != 1:
+        return None
+    meals, counts = receipts[0]
+    if not isinstance(meals, list) or not isinstance(counts, dict):
+        return None
+    quantities = [counts.get(field) for field in ('inserted', 'updated', 'unchanged')]
+    if any(type(n) is not int or n < 0 for n in quantities) or sum(quantities) != len(meals):
+        return None
+    rows = []
+    for item in meals:
+        row = item.get('recorded') if isinstance(item, dict) else None
+        if not isinstance(row, dict) or row.get('meal_id') != item.get('meal_id'):
+            return None
+        rows.append(row)
+    return rows
+
+
+def _closed_zero_sales(db, closure, finalization, closing_sales):
+    # At the instant of closing, parsed facts are locked in the same transaction;
+    # later reads use precisely that version's seal or transaction receipt.
+    if closing_sales is not None:
+        rows = closing_sales
+    elif finalization:
+        if finalization['closure_version'] != closure.version:
+            return None
+        rows = db.scalar(select(DayFinalization.sealed_sales).where(
+            DayFinalization.id == finalization['id'], DayFinalization.organization_id == closure.organization_id,
+            DayFinalization.branch_id == closure.branch_id, DayFinalization.business_date == closure.business_date))
+        try:
+            if not isinstance(rows, list) or sales_digest(rows) != finalization['sales_sha256']:
+                return None
+        except (TypeError, KeyError, ValueError):
+            return None
+    else:
+        rows = _receipt_zero_sales(db, closure)
+    if rows is None:
+        return None
+    confirmed = {}
+    for row in rows:
+        meal_id = row.get('meal_id')
+        if (not isinstance(meal_id, str) or not meal_id or meal_id in confirmed
+                or row.get('branch_id') != closure.branch_id or row.get('date') != closure.business_date
+                or row.get('data_origin') != closure.data_origin
+                or any(type(row.get(key)) is not int or row[key] != 0
+                       for key in ('is_open', 'units_sold', 'available_portions', 'stockout_flag', 'promo'))):
+            return None
+        confirmed[meal_id] = row
+    return confirmed
+
+
+def day_close_view_document(db, user, branch_id, day, policy, *, closing_sales=None):
     text = day.isoformat()
     closure = db.get(DayClosure, (user.organization_id, branch_id, text))
     menu = _menu(db, user.organization_id)
     lines = {line['meal_id']: line for line in closure.lines} if closure else {}
-    recorded = _sales_on(db, user.organization_id, branch_id, text)
+    finalization = current_finalization(db, user.organization_id, branch_id, text) if policy['data_origin'] == 'REAL' else None
+    menu_basis = 'current_catalog'
+    if closure and closure.status == 'closed' and closure.is_open == 0:
+        signed = _closed_zero_sales(db, closure, finalization, closing_sales)
+        recorded = signed or {}
+        menu_basis = 'closure_zero_sales' if signed is not None else 'unavailable'
+        meal_ids = recorded
+    else:
+        recorded = {mid: item.data for mid, item in _sales_on(db, user.organization_id, branch_id, text).items()}
+        if closure and closure.status == 'closed':
+            menu_basis = 'closure_lines' if lines and closure.is_open == 1 else 'unavailable'
+            meal_ids = lines if menu_basis == 'closure_lines' else {}
+    if menu_basis != 'current_catalog':
+        current_catalog = {str(row['meal_id']): row for row in menu}
+        menu = [current_catalog.get(mid, {'meal_id': mid}) for mid in sorted(meal_ids)]
+    state = completeness(closure, menu)
+    if menu_basis == 'unavailable':
+        state['complete'] = False
+        state['counts']['meals'] = None
+        if closure.is_open != 0:
+            state['counts'] = {key: None for key in state['counts']}
     previous = (_sales_on(db, user.organization_id, branch_id, (day - timedelta(days=1)).isoformat())
                 if day > date.min else {})
     plan = db.scalars(select(ProductionPlan).where(ProductionPlan.organization_id == user.organization_id,
@@ -358,13 +437,11 @@ def day_close_view_document(db, user, branch_id, day, policy):
     meals = []
     for row in menu:
         meal_id = str(row['meal_id'])
-        stored = recorded.get(meal_id)
         meals.append({'meal_id': meal_id, 'meal_name': row.get('meal_name'), 'base_price_kzt': row.get('base_price_kzt'),
-                      'entry': lines.get(meal_id), 'recorded': stored.data if stored else None,
+                      'entry': lines.get(meal_id), 'recorded': recorded.get(meal_id),
                       # Reference only: never copied into today's facts.
                       'reference': {'previous_day_units_sold': previous[meal_id].data.get('units_sold') if meal_id in previous else None,
                                     'planned_portions': planned.get(meal_id)}})
-    finalization = current_finalization(db, user.organization_id, branch_id, text) if policy['data_origin'] == 'REAL' else None
     if finalization:
         # Keep the operator's source authorization reference internal.
         finalization['source_context']['source'].pop('authorization_reference', None)
@@ -374,8 +451,8 @@ def day_close_view_document(db, user, branch_id, day, policy):
             'service_end_required': policy['data_origin'] == 'REAL' and day > policy['closable_until'],
             'finalization': finalization,
             'status': closure.status if closure else 'none', 'version': closure.version if closure else 0,
-            'is_open': closure.is_open if closure else None, 'meals': meals,
-            'completeness': completeness(closure, menu), 'production_plan_id': plan.id if plan else None,
+            'is_open': closure.is_open if closure else None, 'meals': meals, 'menu_basis': menu_basis,
+            'completeness': state, 'production_plan_id': plan.id if plan else None,
             'updated_by': people.get(closure.updated_by) if closure else None, 'updated_at': closure.updated_at if closure else None,
             'closed_by': people.get(closure.closed_by) if closure and closure.closed_by else None,
             'closed_at': closure.closed_at if closure else None, 'reason': closure.reason if closure else None,
@@ -413,9 +490,11 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
             raise DayCloseError('BUSINESS_DATE_NOT_CLOSED', 'Күн аяқталғаннан кейін ғана жабылады. Әзірге жоба ретінде сақтаңыз.', 409)
 
     view = day_close_view_document
+    from .kitchen_losses import kitchen_report_snapshot
+    read_snapshot = kitchen_report_snapshot(get_db)
 
     @app.get('/api/v1/day-close')
-    def day_close_view(branch_id: str, business_date: date | None = Query(None), user=Depends(current), db=Depends(get_db)):
+    def day_close_view(branch_id: str, business_date: date | None = Query(None), db=Depends(read_snapshot), user=Depends(current)):
         roles(user, 'admin', 'manager', 'analyst');branch_access(db, user, branch_id)
         try:
             policy = day_policy(db, user.organization_id, closed_dates(db, user, branch_id))
@@ -537,7 +616,7 @@ def register_day_close_routes(app, *, current, get_db, roles, branch_access, fai
                                 'units_sold': line['units_sold'], **line['kitchen']}
                                for line in closure.lines if line.get('kitchen') is not None]})
             db.flush();db.expire_all()
-            result = {**view(db, user, data.branch_id, data.business_date, policy), 'recorded_counts': counts}
+            result = {**view(db, user, data.branch_id, data.business_date, policy, closing_sales=parsed), 'recorded_counts': counts}
             from .forecast_review import capture_day_snapshot
             capture_day_snapshot(db, user.organization_id, data.branch_id, day)
             db.add(Idempotency(id=hashlib.sha256((idempotency_key + user.id).encode()).hexdigest()[:32] + digest[:32],

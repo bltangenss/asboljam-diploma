@@ -5,7 +5,7 @@ import {test,expect,type Page} from '@playwright/test';
 // Backend rules (atomic write, no double counting, roles) are covered by tests/test_day_close.py.
 const meals=[{meal_id:'1',meal_name:'Бешбармақ',base_price_kzt:'2600'},{meal_id:'2',meal_name:'Лағман',base_price_kzt:'1900'}];
 
-async function install(page:Page,{role='manager',conflict=false,loseFirstClose=false}:{role?:string;conflict?:boolean;loseFirstClose?:boolean}={}){
+async function install(page:Page,{role='manager',conflict=false,loseFirstClose=false,archiveUnknown=false}:{role?:string;conflict?:boolean;loseFirstClose?:boolean;archiveUnknown?:boolean}={}){
  const state={version:0,status:'none',is_open:null as number|null,lines:[] as any[],requests:[] as {method:string;path:string;key:string|null;body:any}[],closeCalls:0};
  const context={version:1,mode:'synthetic_fixed',data_origin:'SYNTHETIC',usage_mode:'DEMO',timezone:'Asia/Almaty',currency:'KZT',branch_id:'1',history_start:'2024-01-01',history_end:'2025-12-31',
   forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2026-01-01',inventory_dates:['2026-01-01'],dates_editable:false,operations_enabled:true,business_date:null,source:null};
@@ -29,7 +29,7 @@ async function install(page:Page,{role='manager',conflict=false,loseFirstClose=f
   if(path==='/session/me')json={user:{id:'owner',organization_id:'cafe',email:'owner@example.invalid',role,branch_ids:['1']},csrf_token:'synthetic-csrf'};
   if(path==='/settings')json={organization:{id:'cafe',name:'Алматы кофе',timezone:'Asia/Almaty',currency:'KZT',status:'active',data_policy:'synthetic_only',provenance:'self_registration'},onboarding:{branch_count:1,data_policy:'synthetic_only'},data_context:url.searchParams.has('branch_id')?context:{...context,branch_id:null}};
   if(path==='/branches')json={items:[{branch_id:'1',branch_name:'Алматы кофе'}],total:1};
-  if(path==='/day-close')json=view();
+  if(path==='/day-close')json=archiveUnknown?{...view(),status:'closed',version:2,is_open:0,menu_basis:'unavailable',meals:[],closed_at:'2026-01-02T03:00:00Z'}:view();
   await route.fulfill({json});
  });
  await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
@@ -103,4 +103,17 @@ test('an analyst reads the day without editing and Today offers the action to ma
  await page.getByRole('button',{name:'Закрыть день'}).click();
  await expect(page).toHaveURL(/\/day-close$/);
  await expect(page.getByRole('navigation',{name:'Рабочий день',exact:true}).getByRole('button',{name:'Сегодня'})).toHaveAttribute('aria-current','page');
+});
+
+
+test('a closed historical day retains its status when the original menu is unrecoverable',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
+ const state=await install(page,{role:'analyst',archiveUnknown:true});
+ await page.goto('/day-close');
+ const card=page.locator('.day-close-card.is-closed');
+ await expect(card.getByRole('heading',{name:'День закрыт'})).toBeVisible();
+ await expect(card.getByRole('note')).toContainText('Количество блюд неизвестно');
+ await expect(card.locator('dt').filter({hasText:'Не предлагалось'}).locator('..').locator('dd')).toHaveText('—');
+ await expect(card.getByText('Заведение закрыто',{exact:true})).toBeVisible();
+ expect(state.requests).toEqual([]);
 });
