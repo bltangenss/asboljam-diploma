@@ -1,0 +1,169 @@
+{
+  "source_commit": "90d96082d747432181cb76936e2fb011cbf77182",
+  "audit_script_sha256_lf": "49691453766df4a74622cc868a4164ce7e06c231c50f083fcbb6df2691dec258",
+  "target_date": "2026-01-01",
+  "sales_observed_through": "2025-12-31",
+  "source": "SYNTHETIC",
+  "study": "Feasibility and reconciliation of forecast-based procurement in two independently generated synthetic menus",
+  "quantity_units": [
+    "kg",
+    "L"
+  ],
+  "currency": "KZT",
+  "results": {
+    "raw": {
+      "input_dir": "data/raw",
+      "inputs": {
+        "daily_sales.csv": {
+          "sha256": "88f1264c92ec6789a27831b8eb83af556740e20f384c32e13c8114fe9d19b5b1",
+          "rows": 26316
+        },
+        "ingredients.csv": {
+          "sha256": "e23b30ae373818d2940409b45d8c3e505714436b1f1a6d00111ca3627be42207",
+          "rows": 10
+        },
+        "recipes.csv": {
+          "sha256": "cf44bd505c3b9c7988cde04eaf262d88bc9c05d339d4c2974aede413391b5ab6",
+          "rows": 48
+        },
+        "inventory_lots.csv": {
+          "sha256": "4b807006f7ee4c45d283f403945d88684250291f8e6ed96f8b0812c0d3d5d6be",
+          "rows": 60
+        },
+        "supplier_offers.csv": {
+          "sha256": "e4ff462698c2b85f40c8aecdc9dce100821820d4679a2e30aca23e510b5daa3f",
+          "rows": 30
+        },
+        "suppliers.csv": {
+          "sha256": "f189799fe3cdf07cb44238296d32e87ea92db54200ec1c958c1f5ca8f39da9a4",
+          "rows": 3
+        }
+      },
+      "seed": 42,
+      "engine_sha256": "c0a902c728e6d413612bf98860cf10957a06467d92b33996f52c022bc4865841",
+      "runtime_versions": {
+        "python": "3.13.9",
+        "numpy": "2.4.2",
+        "scipy": "1.17.0",
+        "scikit-learn": "1.8.0",
+        "threadpoolctl": "3.6.0"
+      },
+      "audit": {
+        "branches": [
+          "1",
+          "2",
+          "3"
+        ],
+        "forecasts": 9,
+        "plans": 36,
+        "ingredient_rows": 360,
+        "purchased_lines": 308,
+        "shortage_rows": 130,
+        "scope": "feasibility_and_reconciliation"
+      },
+      "output_sha256": {
+        "forecast_predictions.csv": "4ae7e821afcb1e406dbc4c5748a60ebf32c1644dc24299c528c29948cc74acc1",
+        "procurement_requirements.csv": "23e019888e45ccc71bf157f2f0ef2ddca8d001ed1ceffd368f97851029889803",
+        "procurement_lines.csv": "a10239c2addfc1f528a92ff9913dd0f63ba473e01321f168b9c7c3cbf04663e4",
+        "runs.json": "d9e45e1954ffa157208a42370740ceacf483d88915c26e62c03dd18462f73341"
+      },
+      "october_comparison": {
+        "metrics": {
+          "equal": true,
+          "rows_computed": 9,
+          "rows_in_october": 9
+        },
+        "forecast_predictions": {
+          "equal": true,
+          "rows_computed": 108,
+          "rows_in_october": 108
+        },
+        "procurement_scenarios": {
+          "equal": true,
+          "rows_computed": 36,
+          "rows_in_october": 36
+        },
+        "procurement_requirements": {
+          "equal": true,
+          "rows_computed": 360,
+          "rows_in_october": 360
+        },
+        "procurement_lines": {
+          "equal": true,
+          "rows_computed": 308,
+          "rows_in_october": 308
+        }
+      },
+      "comparison_omissions": {
+        "procurement_scenarios.csv": [
+          "elapsed_seconds",
+          "input_hash"
+        ]
+      }
+    },
+    "kz": {
+      "input_dir": "data/kz",
+      "inputs": {
+        "daily_sales.csv": {
+          "sha256": "4aa4c218440a32d541f0929ba37aa49c55c6a5d4847e2d0d46fda2722d741a21",
+          "rows": 26316
+        },
+        "ingredients.csv": {
+          "sha256": "d852816edd7664f855037975f0f0d6e0cb3e503f711cb9dfb096680ca9019823",
+          "rows": 14
+        },
+        "recipes.csv": {
+          "sha256": "8996ab1a6d86271187c4a8387a6b4c9dbc21f535f7c08c29a523c06c50e1a5c0",
+          "rows": 49
+        },
+        "inventory_lots.csv": {
+          "sha256": "9e2f89ce6cac30137d9f55e65fb56de55522b074da09eda6cba6926aeecb2251",
+          "rows": 54
+        },
+        "supplier_offers.csv": {
+          "sha256": "1b93edfc19b7c5ffe8b33b117ee982bc7f01c76311c83021ab144543b1d82e19",
+          "rows": 35
+        },
+        "suppliers.csv": {
+          "sha256": "c9204a812ac10ab2fc0c2e0e01c65298fb7753d9e44b8ff9eb9bb920f941a571",
+          "rows": 5
+        }
+      },
+      "seed": 42,
+      "engine_sha256": "c0a902c728e6d413612bf98860cf10957a06467d92b33996f52c022bc4865841",
+      "runtime_versions": {
+        "python": "3.13.9",
+        "numpy": "2.4.2",
+        "scipy": "1.17.0",
+        "scikit-learn": "1.8.0",
+        "threadpoolctl": "3.6.0"
+      },
+      "audit": {
+        "branches": [
+          "1",
+          "2",
+          "3"
+        ],
+        "forecasts": 9,
+        "plans": 36,
+        "ingredient_rows": 504,
+        "purchased_lines": 177,
+        "shortage_rows": 96,
+        "scope": "feasibility_and_reconciliation"
+      },
+      "output_sha256": {
+        "forecast_predictions.csv": "417bc94eaf751cf475d2636cbb479262f422886d783817bf289a88b8cfbe5b99",
+        "procurement_requirements.csv": "4aabf2e59cae9ee7c465415c193027469e0291ebc9ec7b62c9d96a33b39daf4c",
+        "procurement_lines.csv": "5a4e9bc8c297a87b38f222e3d873ba158bee40df25c59562d45b6e565ebd06c9",
+        "runs.json": "d6e74e8f4f5ff1b4eb90527573a3d30b72fd868abc865990989a01ae31657d38"
+      }
+    }
+  },
+  "reproduce": [
+    "python scripts/run_research.py --data-dir data/raw --output .cache/research-raw",
+    "python scripts/verify_research_procurement.py --data-dir data/raw --research-dir .cache/research-raw",
+    "python scripts/run_research.py --data-dir data/kz --output .cache/research-kz",
+    "python scripts/verify_research_procurement.py --data-dir data/kz --research-dir .cache/research-kz"
+  ],
+  "interpretation": "A stock shortage is counted separately for each ingredient in each scenario. Some scenarios deliberately have zero budget or no suppliers. The audit checks quantities, admissibility and cost. It does not establish global optimality, service level or commercial savings. runs.json includes timings, so a new execution can have a different byte hash."
+}
