@@ -208,6 +208,11 @@ def preview_import(db, user, *, kind, csv_text, mode='append', reason=None,
 def batch_view(db, user, batch, evidence=None, *, details=True):
     evidence = evidence or db.get(ImportEvidence, batch.id)
     summary = evidence.summary if evidence else {}
+    source = evidence.source if evidence else {'provenance': 'legacy_unattributed'}
+    if isinstance(source.get('source_contract'), dict):
+        # Commit and correction compare the full stored contract, including the operator's private reference.
+        source = {**source, 'source_contract': {key: value for key, value in source['source_contract'].items()
+                                                if key != 'authorization_reference'}}
     result = {'id': batch.id, 'kind': batch.kind, 'status': batch.status,
         'actor_id': batch.actor_id, 'created_at': batch.created_at,
         'committed_at': evidence.committed_at if evidence else None,
@@ -216,7 +221,7 @@ def batch_view(db, user, batch, evidence=None, *, details=True):
             and batch.actor_id == user.id and evidence is not None,
         'mode': evidence.mode if evidence else 'append', 'reason': evidence.reason if evidence else None,
         'corrects_batch_id': evidence.corrects_batch_id if evidence else None,
-        'source': evidence.source if evidence else {'provenance': 'legacy_unattributed'},
+        'source': source,
         'received_text_sha256': evidence.received_text_sha256 if evidence else None,
         'canonical_rows_sha256': evidence.canonical_rows_sha256 if evidence else None,
         'counts': summary.get('counts', {'parsed': len(batch.rows)}),
