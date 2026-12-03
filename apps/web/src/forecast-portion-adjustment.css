@@ -1,0 +1,20 @@
+.portion-adjustment{width:100%;min-width:0;line-height:1.5;overflow-wrap:anywhere}
+.portion-adjustment h2{margin:0 0 .65rem}
+.portion-adjustment h3{margin:1.3rem 0 .35rem}
+.portion-adjustment p{margin:.55rem 0 .85rem}
+.portion-source,.portion-note,.portion-compare-table small{color:var(--muted)}
+.portion-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(9rem,.7fr);gap:.8rem;margin:1rem 0}
+.portion-fields label{display:grid;gap:.3rem;min-width:0;font-weight:600}
+.portion-fields label:last-child{grid-column:1/-1}
+.portion-fields input,.portion-fields select{width:100%;min-width:0;min-height:44px;background:var(--surface)}
+.portion-adjustment .button{max-width:100%;min-height:44px;white-space:normal}
+.portion-target{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:.65rem 0;padding:.8rem 0;border-block:1px solid var(--border)}
+.portion-target dt,.portion-compare-table small{font-size:.85rem}
+.portion-target dd{font-size:1.55rem;font-weight:650;margin:.15rem 0 0}
+.portion-compare-table{table-layout:fixed;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.portion-compare-table :is(th,td){padding:.5rem .35rem;border-bottom:1px solid var(--border);text-align:right;vertical-align:top}
+.portion-compare-table th:first-child{width:45%;text-align:left}
+.portion-compare-table small{display:block}
+.portion-cohort{margin-top:.45rem}
+.portion-cohort>summary{cursor:pointer;padding:.45rem 0;font-weight:600}
+@media(max-width:480px){.portion-fields{grid-template-columns:minmax(0,1fr)}.portion-compare-table :is(th,td){padding:.4rem .2rem}.portion-target{gap:.5rem}}

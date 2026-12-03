@@ -4,6 +4,7 @@ import ProcurementBudgetRecovery from './ProcurementBudgetRecovery';
 import ProcurementMenuCapacity from './ProcurementMenuCapacity';
 import ApprovalOverlap from './ApprovalOverlap';
 import ForecastExplanation from './ForecastExplanation';
+import ForecastPortionAdjustment from './ForecastPortionAdjustment';
 import AutoModelEvidence from './AutoModelEvidence';
 import ProductionPlanning,{ProductionBasisSelector,ProductionEvidence,productionQuery,useProductionPlan} from './ProductionPlanning';
 import HistoryCoverage from './HistoryCoverage';
@@ -122,6 +123,9 @@ export function Forecasts(c:Context & {id?:string}) {
   {!!runId&&<JobPanel key={runId} runId={runId} t={t} onDismiss={()=>setRunId('')} onDone={(key:string)=>{setRunId('');refresh();go('/forecasts/'+key)}}/>}
   <DataState state={state} t={t} retry={refresh}>{id?<>
    <div className="page-tools" key={id}>
+    {['admin','manager','analyst'].includes(user?.role||'')&&<SheetDetails lazy group="page-sheet" className="panel detail-panel" lang={lang} summary={<><SlidersHorizontal size={15}/>{wording(lang,'Порцияға түзетуді тексеру','Проверить поправку к порциям')}</>}>
+     <ForecastPortionAdjustment context={c} forecast={{...result,...d}} id={id} meals={items(meals.data)}/>
+    </SheetDetails>}
     <SheetDetails lazy group="page-sheet" className="panel detail-panel planning-chart-disclosure" lang={lang} summary={<><ChartNoAxesCombined size={15}/>{result.metadata?.weekly_outlook?wording(lang,'Сатылым тарихы және 14 күндік болжам','История продаж и прогноз на 14 дней'):result.metadata?.prep_upper?wording(lang,'Сатылым тарихы және порция қоры','История продаж и резерв порций'):wording(lang,'Сатылым тарихымен салыстыру','Сравнить с историей продаж')}</>}><ForecastChart result={result} branch={branch} t={t} lang={lang} meals={items(meals.data)}/></SheetDetails>
     <SheetDetails group="page-sheet" className="panel detail-panel metrics-panel" lang={lang} summary={<><Gauge size={15}/>{wording(lang,'Болжам сапасы және әдістерді салыстыру','Качество прогноза и сравнение методов')}</>}><MetricsTable result={result} t={t} lang={lang}/></SheetDetails>
     {result.metadata?.factor_model&&<SheetDetails group="page-sheet" className="panel detail-panel forecast-factors-disclosure" lang={lang} summary={<><Layers size={15}/>{wording(lang,'Болжам факторлары','Факторы прогноза')}</>}><ForecastFactorDetails meta={result.metadata.factor_model} context={c}/></SheetDetails>}

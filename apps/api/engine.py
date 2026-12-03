@@ -393,13 +393,14 @@ class _HistoryWindow:
     rolling: np.ndarray
     train_start: str
     train_end: str
+    test_dates: tuple[str, ...]
 
 
 def _history_window(series: dict, test_start: date) -> _HistoryWindow:
     """A single frozen fit with strictly past lags at each daily test origin."""
     x_train, y_train, x_test, y_test = [], [], [], []
     seasonal, rolling = [], []
-    train_dates = []
+    train_dates, test_dates = [], []
     for category, (_, (days, values)) in enumerate(sorted(series.items())):
         for index in range(28, len(values)):
             target = days[index]
@@ -411,13 +412,14 @@ def _history_window(series: dict, test_start: date) -> _HistoryWindow:
             else:
                 x_test.append(features)
                 y_test.append(values[index])
+                test_dates.append(target.isoformat())
                 seasonal.append(values[index - 7])
                 rolling.append(np.mean(values[index - 28:index]))
     if not y_train or len(y_test) != TEST_DAYS * len(series):
         raise ValueError("Insufficient daily data for a common 28-day temporal test")
     return _HistoryWindow(np.asarray(x_train), np.asarray(y_train), np.asarray(x_test), np.asarray(y_test),
                           np.asarray(seasonal), np.asarray(rolling), min(train_dates).isoformat(),
-                          max(train_dates).isoformat())
+                          max(train_dates).isoformat(), tuple(test_dates))
 
 
 @lru_cache(maxsize=8)
@@ -451,7 +453,8 @@ def _evaluate(history: tuple, origin_text: str) -> tuple:
                              "min_samples_leaf": 15, "early_stopping": False},
     }
     held_out = HoldoutPredictions(tuple(sorted(series)), window.x_test[:, 0].copy(), window.actual, {
-        MODELS[0]: (window.seasonal, None), MODELS[1]: (window.rolling, None), MODELS[2]: (point, quantiles)})
+        MODELS[0]: (window.seasonal, None), MODELS[1]: (window.rolling, None),
+        MODELS[2]: (point, quantiles)}, window.test_dates)
     return metrics, metadata, held_out
 
 
@@ -640,7 +643,7 @@ def _factor_matrices(history: tuple, origin_text: str, factor_rows: tuple, extra
         return (_features(past, day, category) + [table.get(day, {}).get(code, math.nan) for code in codes]
                 + prior_sale_factors(day, observed[meal]))
 
-    x_train, y_train, x_test, y_test, x_future, meals = [], [], [], [], [], []
+    x_train, y_train, x_test, y_test, x_future, meals, test_dates = [], [], [], [], [], [], []
     for category, (meal, (days, values)) in enumerate(sorted(series.items())):
         meals.append(meal)
         for index in range(28, len(values)):
@@ -651,10 +654,11 @@ def _factor_matrices(history: tuple, origin_text: str, factor_rows: tuple, extra
             else:
                 x_test.append(features)
                 y_test.append(values[index])
+                test_dates.append(days[index].isoformat())
         x_future.append(row(category, meal, values, target))
     return {"x_train": np.asarray(x_train), "y_train": np.asarray(y_train), "x_test": np.asarray(x_test),
             "y_test": np.asarray(y_test), "x_future": np.asarray(x_future), "meals": meals, **plan,
-            "bounds": (test_start.isoformat(), origin.isoformat())}
+            "bounds": (test_start.isoformat(), origin.isoformat()), "test_dates": tuple(test_dates)}
 
 
 @lru_cache(maxsize=8)
@@ -669,7 +673,8 @@ def _evaluate_factors(history: tuple, origin_text: str, factor_rows: tuple, extr
     metrics = _metrics(FACTOR_MODEL, data["y_test"], point, quantiles, crossing, *data["bounds"])
     evaluation = {**{key: data[key] for key in ("used", "skipped", "selection_days", "days")},
                   "features": FEATURES + data["codes"] + list(SALES_FACTOR_FEATURES)}
-    held_out = HoldoutPredictions(tuple(data['meals']), data['x_test'][:, 0].copy(), data['y_test'], {FACTOR_MODEL: (point, quantiles)})
+    held_out = HoldoutPredictions(tuple(data['meals']), data['x_test'][:, 0].copy(), data['y_test'],
+                                  {FACTOR_MODEL: (point, quantiles)}, data['test_dates'])
     return metrics, evaluation, held_out
 
 
@@ -700,7 +705,7 @@ def _factor_forecast(history: tuple, origin_text: str, factor_rows: tuple, extra
 
 def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
              model: str = "seasonal_naive_7", *, execution_context: dict | None = None,
-             factors: list[dict] | None = None, history_window=None) -> dict:
+             factors: list[dict] | None = None, history_window=None, include_portion_evidence=False) -> dict:
     """Forecast origin+1; all three models share the same real temporal test.
 
     History models read only date, branch_id, meal_id and units_sold. Baselines deliberately
@@ -789,13 +794,21 @@ def forecast(sales: list[dict], branch_id: str, origin: str = "2025-12-31",
     if model == FACTOR_MODEL:
         metadata["features"] = metadata["factor_model"]["features"]
     metadata["branch_id"] = branch_id
-    return {
+    result = {
         **_context_result(execution_context),
         "branch_id": branch_id, "origin": origin, "target_date": target.isoformat(),
         "model": model, "predictions": predictions, "metrics": metrics,
         "selected_model_metrics": next(item for item in metrics if item["model"] == model),
         "metadata": metadata,
     }
+    if include_portion_evidence:
+        from .portion_replay import capture_evidence
+        result["_portion_evidence"], metadata["portion_adjustment"] = capture_evidence(held_out, sales, result)
+    return result
+
+
+def forecast_for_job(*args, **kwargs):
+    return forecast(*args, **kwargs, include_portion_evidence=True)
 
 
 def _validate_solution(packs: list[int], offers: list[dict], requirements: list[dict],

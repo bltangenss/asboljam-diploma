@@ -4517,6 +4517,105 @@
         }
       }
     },
+    "/api/v1/forecasts/{forecast_id}/portion-adjustment": {
+      "get": {
+        "summary": "Portion Adjustment",
+        "operationId": "portion_adjustment_api_v1_forecasts__forecast_id__portion_adjustment_get",
+        "parameters": [
+          {
+            "name": "forecast_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Forecast Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "meal_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Meal Id"
+            }
+          },
+          {
+            "name": "delta",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": -50,
+              "title": "Delta"
+            }
+          },
+          {
+            "name": "underage_weight",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1",
+                "3"
+              ],
+              "type": "string",
+              "default": "1",
+              "title": "Underage Weight"
+            }
+          },
+          {
+            "name": "overage_weight",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1",
+                "3"
+              ],
+              "type": "string",
+              "default": "1",
+              "title": "Overage Weight"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortionAdjustment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/forecast-review/weekly-baseline": {
       "get": {
         "summary": "Read",
@@ -8461,6 +8560,52 @@
         ],
         "title": "CloseInput"
       },
+      "CohortResult": {
+        "properties": {
+          "cohort": {
+            "type": "string",
+            "enum": [
+              "all",
+              "no_stockout",
+              "stockout",
+              "unknown"
+            ],
+            "title": "Cohort"
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviationScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adjusted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviationScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort",
+          "observations",
+          "baseline",
+          "adjusted"
+        ],
+        "title": "CohortResult"
+      },
       "CollectionResponse": {
         "properties": {
           "items": {
@@ -9348,6 +9493,44 @@
           "branch_id"
         ],
         "title": "DemoDataInput"
+      },
+      "DeviationScore": {
+        "properties": {
+          "under_portions": {
+            "type": "integer",
+            "title": "Under Portions"
+          },
+          "over_portions": {
+            "type": "integer",
+            "title": "Over Portions"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "below_days": {
+            "type": "integer",
+            "title": "Below Days"
+          },
+          "equal_days": {
+            "type": "integer",
+            "title": "Equal Days"
+          },
+          "above_days": {
+            "type": "integer",
+            "title": "Above Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "under_portions",
+          "over_portions",
+          "score",
+          "below_days",
+          "equal_days",
+          "above_days"
+        ],
+        "title": "DeviationScore"
       },
       "DraftInput": {
         "properties": {
@@ -11422,6 +11605,229 @@
           "waste_per_100_sold"
         ],
         "title": "PeriodTotals"
+      },
+      "PortionAdjustment": {
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "const": "fixed_holdout_portion_offset_v1",
+            "title": "Method"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "evidence_missing",
+                  "evidence_invalid",
+                  "meal_unverified"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "data_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Hash"
+          },
+          "evidence_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Sha256"
+          },
+          "test_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Start"
+          },
+          "test_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test End"
+          },
+          "observations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observations"
+          },
+          "delta": {
+            "type": "integer",
+            "title": "Delta"
+          },
+          "underage_weight": {
+            "type": "integer",
+            "title": "Underage Weight"
+          },
+          "overage_weight": {
+            "type": "integer",
+            "title": "Overage Weight"
+          },
+          "baseline_target_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Target Portions"
+          },
+          "adjusted_target_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Target Portions"
+          },
+          "cohorts": {
+            "items": {
+              "$ref": "#/components/schemas/CohortResult"
+            },
+            "type": "array",
+            "title": "Cohorts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "branch_id",
+          "meal_id",
+          "model",
+          "origin",
+          "target_date",
+          "data_origin",
+          "usage_mode",
+          "source",
+          "method",
+          "status",
+          "reason",
+          "data_hash",
+          "evidence_sha256",
+          "test_start",
+          "test_end",
+          "observations",
+          "delta",
+          "underage_weight",
+          "overage_weight",
+          "baseline_target_portions",
+          "adjusted_target_portions",
+          "cohorts"
+        ],
+        "title": "PortionAdjustment"
       },
       "PosMapping": {
         "properties": {

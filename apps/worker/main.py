@@ -11,7 +11,7 @@ from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import DBAPIError, OperationalError
 from apps.api.accounts import lock_user
 from apps.api.db import Audit, Forecast, Job, Organization, Plan, ProductionPlan, Record, User, make_engine, migrate, now, sessions
-from apps.api.engine import forecast, procurement, validate_calculation_context
+from apps.api.engine import forecast_for_job as forecast, procurement, validate_calculation_context
 from apps.api.observability import emit_event
 from apps.worker.calculation_process import (CalculationCancelled, CalculationFailed,
     CalculationTimeout, calculate_snapshot, load_timeout, run_calculation)
@@ -355,8 +355,14 @@ def _finish(factory, job_id, claim_time, result=None, error=None):
             return
         if not error:
             if job.kind == 'forecast':
+                from apps.api.portion_adjustment import ForecastPortionEvidence
+                result = result.copy()
+                portion_evidence = result.pop('_portion_evidence', None)
                 db.add(Forecast(id=job_id, organization_id=job.organization_id,
                                 branch_id=job.branch_id, result=result))
+                if portion_evidence is not None:
+                    db.flush()
+                    db.add(ForecastPortionEvidence(forecast_id=job_id, document=portion_evidence))
             else:
                 db.add(Plan(id=job_id, organization_id=job.organization_id,
                             branch_id=job.branch_id, forecast_id=job.payload['forecast_id'],

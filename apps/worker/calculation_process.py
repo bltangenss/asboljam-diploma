@@ -52,7 +52,7 @@ def load_timeout(environ=None):
 def calculate_snapshot(payload, snapshot, kind, *, forecast_fn=None, procurement_fn=None):
     # Imported in the calculation child, never a database connection or API app.
     if forecast_fn is None or procurement_fn is None:
-        from apps.api.engine import forecast, procurement
+        from apps.api.engine import forecast_for_job as forecast, procurement
         forecast_fn = forecast_fn or forecast
         procurement_fn = procurement_fn or procurement
     context = snapshot.get('execution_context')

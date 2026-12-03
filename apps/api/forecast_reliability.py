@@ -10,6 +10,7 @@ class HoldoutPredictions:
     categories: np.ndarray
     observed: np.ndarray
     predictions: dict[str, tuple[np.ndarray, np.ndarray | None]]
+    dates: tuple[str, ...] = ()
 
     def summarize(self, model: str, metadata: dict) -> dict:
         point, quantiles = self.predictions[model]
