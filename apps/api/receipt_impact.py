@@ -129,6 +129,7 @@ def _assess_meal(meal, recipe, ingredients, selected, before):
             before_unit_cost_kzt=old['unit_cost_kzt'] if old else None,
             prior_movement_id=old['movement_id'] if old else None,
             prior_source_reference=old['source_reference'] if old else None,
+            prior_supplier_invoice_number=old.get('supplier_invoice_number') if old else None,
             after_unit_cost_kzt=selected[ingredient_id]['unit_cost_kzt'],
             gross_qty_per_portion=_rounded(gross, 9) if gross is not None else None,
             delta_per_portion_kzt=_rounded(change, 9) if change is not None else None,
@@ -177,7 +178,8 @@ def receipt_impact(db, user, branch_id, movement_id):
         StockMovement.kind == 'reversal', StockMovement.reverses_id == movement.id))
     return dict(branch_id=branch_id, movement_id=movement.id, business_date=movement.business_date,
         sequence=movement.sequence, source_reference=movement.source_reference,
-        **source_fields(evidence.receipt_basis if evidence else None, movement.source_reference),
+        **source_fields(evidence.receipt_basis if evidence else None, movement.source_reference,
+                        evidence.supplier_invoice_number if evidence else None),
         supplier_name=evidence.supplier_name if evidence else None, currency=context['currency'],
         data_origin=context['data_origin'], usage_mode=context['usage_mode'],
         status='reversed' if reverse else 'posted',

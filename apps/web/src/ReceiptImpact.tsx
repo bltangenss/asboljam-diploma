@@ -1,3 +1,4 @@
+import {receiptNumber} from './ReceiptBasis';
 import {useState} from 'react';
 import {type Context,type Row,date,name} from './shared';
 import {useWorkdayData} from './workdayData';
@@ -19,7 +20,7 @@ export function ReceiptImpact({context:c,movementId,revision}:{context:Context;m
   ambiguous_recipe:w('Рецепт нұсқасын нақтылаңыз','Уточните версию рецепта'),
  };
  return <section aria-label={w('Бір порция құнының өзгеруі','Изменение стоимости порции')} className="stock-receipt-impact">
-  <h3>{w('Бір порция құнының өзгеруі','Изменение стоимости порции')} · {data.source_reference}</h3>
+  <h3>{w('Бір порция құнының өзгеруі','Изменение стоимости порции')} · {receiptNumber(data)}</h3>
   <p>{data.recipe_mode==='canonical_csv'?w('Есеп жүктелген рецепт бойынша жасалды.','Расход на порцию взят из загруженного справочника рецептов.'):w('Рецепт қабылдау күніне таңдалды.','Расход на порцию взят из рецепта на дату приёмки.')} {w('Құжатқа дейінгі және құжаттағы бағалар салыстырылды.','Сравниваются цены до и после проведения этой накладной.')}</p>
   {data.reversal&&<p role="status" className="alert warning">{w('Бұл құжат кейін кері қайтарылды','Документ впоследствии сторнирован')} · {data.reversal.source_reference} · {date(data.reversal.business_date)}</p>}
   {data.items.map((meal:Row)=><details key={meal.meal_id}>

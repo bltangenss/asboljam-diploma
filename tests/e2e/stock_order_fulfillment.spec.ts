@@ -15,11 +15,12 @@ async function setup(page:Page,role='warehouse',mismatch=false){
    const receipts=state.movements.filter(row=>row.purchase_order?.plan_id===order.plan_id);
    await route.fulfill({json:{branch_id:'B-1',as_of:u.searchParams.get('as_of'),order,public_context:origin,
     rows:[{ingredient_id:'I-1',ingredient_name:'Flour fixture',unit:'kg',ordered_qty:'10',received_qty:receipts.length?'2.000000001':'0',short_qty:receipts.length?'7.999999999':'10',excess_qty:'0',extra_item:false}],
-    receipts:receipts.map(row=>({movement_id:row.id,business_date:row.business_date,source_reference:row.source_reference,status:'active'})),
+    receipts:receipts.map(row=>({movement_id:row.id,business_date:row.business_date,source_reference:row.source_reference,supplier_invoice_number:row.supplier_invoice_number,status:'active'})),
     totals:{known_cost_kzt:'0',actual_cost_kzt:receipts.length?null:'0',unpriced_line_count:receipts.length?1:0}}});return true;
   }
   if(r.path==='/stock/movements/preview'&&r.body.purchase_order){
    await route.fulfill({json:{operation:'movement',receipt_basis:r.body.receipt_basis,supplier_name:order.supplier_name,
+    source_reference:r.body.supplier_invoice_number?'FIXTURE-INTERNAL':r.body.source_reference,supplier_invoice_number:r.body.supplier_invoice_number,
     purchase_order:{...order,plan_version:mismatch?3:2},order_warnings:r.body.lines.filter((x:any)=>x.ingredient_id==='I-2').map((x:any)=>({code:'ORDER_EXTRA_ITEM',ingredient_id:x.ingredient_id,unit:x.unit})),
     preview_fingerprint:'e'.repeat(64),entries:r.body.lines.map((line:any)=>({...line,quantity_delta:line.quantity})),balances_before:[],balances_after:[]}});return true;
   }
@@ -33,7 +34,8 @@ test('Кладовщик выбирает заявку, сверяет част�
  await page.goto('/inventory');await task(page,'receipt');
  await expect(doc(page).getByLabel('Кіріс негізі')).toBeVisible();
  expect(state.requests.some(x=>x.path==='/stock/receivable-orders')).toBe(false);
- await task(page,'orders');await page.getByRole('button',{name:'Келесі өтінімдер'}).click();
+ await task(page,'orders');await page.getByRole('button',{name:'Бұрынғы өтінімдерді іздеу'}).click();
+ await page.getByRole('button',{name:'Келесі өтінімдер'}).click();
  await page.getByTestId('stock-order-select').selectOption({index:1});
  await expect(page.getByTestId('order-reconciliation-lines').locator('tbody tr')).toContainText('10');
  await page.getByTestId('attach-stock-order').click();

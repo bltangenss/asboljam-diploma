@@ -1,6 +1,6 @@
 import {Fragment,useState,type FormEvent} from 'react';
 import {ReceiptImpact} from './ReceiptImpact';
-import {ReceiptBasisField,receiptBasisLabel} from './ReceiptBasis';
+import {ReceiptBasisField,receiptBasisLabel,receiptNumber} from './ReceiptBasis';
 import {type Context,type Row,date,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
 
@@ -50,7 +50,7 @@ export default function StockPurchasePrices({context:c,ingredients,initialDay,re
     return <Fragment key={key}><tr>
     <td>{date(row.business_date)}</td><td>{ingredientName(row.ingredient_id)}</td><td>{row.supplier_name??'—'}</td>
     <td>{row.unit_cost_kzt==null?w('Бағасы белгісіз','Цена неизвестна'):`${row.unit_cost_kzt} ₸/${row.unit}`}</td>
-    <td>{row.previous_unit_cost_kzt==null?w('Салыстыруға дерек жоқ','Нет данных для сравнения'):<>{row.change_pct!=null&&<strong>{signedPercent(String(row.change_pct))} · </strong>}{w('бұрын','ранее')} {row.previous_unit_cost_kzt} ₸/{row.unit}</>}</td><td>{row.source_reference}<small className="stock-price-lot">{receiptBasisLabel(row.receipt_basis,c.lang)}</small><small className="stock-price-lot">{c.t('lot')} {row.lot_id}</small></td>
+    <td>{row.previous_unit_cost_kzt==null?w('Салыстыруға дерек жоқ','Нет данных для сравнения'):<>{row.change_pct!=null&&<strong>{signedPercent(String(row.change_pct))} · </strong>}{w('бұрын','ранее')} {row.previous_unit_cost_kzt} ₸/{row.unit}</>}</td><td>{receiptNumber(row)}<small className="stock-price-lot">{receiptBasisLabel(row.receipt_basis,c.lang)}</small><small className="stock-price-lot">{c.t('lot')} {row.lot_id}</small></td>
     <td><button type="button" className="text-button" aria-expanded={expanded===key} onClick={()=>setExpanded(expanded===key?'':key)}>{w('Тағамдарға әсері','Влияние на блюда')}</button></td>
    </tr>{expanded===key&&<tr><td colSpan={7}><ReceiptImpact context={c} movementId={row.movement_id} revision={revision}/></td></tr>}</Fragment>;
    })}</tbody></table></div>:<p className="stock-empty">{w('Таңдалған кезеңде кіріс деректері жоқ.','До выбранной даты приходы по этим условиям отсутствуют.')}</p>}

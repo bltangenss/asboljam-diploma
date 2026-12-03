@@ -109,11 +109,12 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   expect((await read(m,historyPath)).total).toBe(0);
   // Open the receiving screen with a warehouse account, choose the document and check actuals.
   await w.goto('/inventory');
-  const orders=w.locator('[data-stock-task="orders"]'),selector=w.getByTestId('stock-order-select');
-  await orders.click();
-  const choice=selector.locator('option').filter({hasText:planId});
-  await expect(choice).toHaveCount(1);
-  await selector.selectOption((await choice.getAttribute('value'))!);
+  await w.locator('[data-stock-task="orders"]').click();
+  const registerRow=(actor:Page)=>actor.getByTestId('stock-order-register').getByRole('row').filter({hasText:planId});
+  await expect(registerRow(w)).toContainText('Нет действующих приходов');
+  await expect(registerRow(w).locator('td').nth(1)).toHaveText('2');
+  await expect(registerRow(w).locator('td').nth(2)).toHaveText('0');
+  await registerRow(w).getByRole('button').click();
   const evidence=w.getByTestId('order-reconciliation');
   await expect(evidence).toBeVisible();
   async function checkRow(actor:Page,id:string,quantities:string[]){
@@ -159,10 +160,13 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
    expect(receipt.request().postDataJSON().purchase_order).toEqual(order);
    const document=await receipt.json();
    expect(document.purchase_order).toMatchObject(order);
+   expect(document.supplier_invoice_number).toBe(reference);
+   expect(document.source_reference).toBeTruthy();
+   expect(document.source_reference).not.toBe(reference);
    return document;
   }
   await checkRow(w,f.ingredient_id,['2','0','2','0']);
-  const first=await receive('TEST-DELIVERY-1','800.32',false);
+  const first=await receive('00042/А','800.32',false);
   await checkRow(w,f.ingredient_id,['2','1.25','0.75','0']);
   const partial=await reports();
   expect(partial.totals).toMatchObject({known_cost_kzt:'1000.4',actual_cost_kzt:'1000.4',unpriced_line_count:0});
@@ -170,7 +174,8 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   const invoiceComparison=evidence.locator('.stock-price-comparison');
   await invoiceComparison.locator('summary').click();
   await expect(invoiceComparison).toContainText('-249,6 ₸');
-  await receive('TEST-DELIVERY-2','1100',true);
+  const second=await receive('00043/А','1100',true);
+  expect(second.source_reference).not.toBe(first.source_reference);
   await checkRow(w,f.ingredient_id,['2','2.5','0','0.5']);
   await checkRow(w,oil,['0','0.375','0','0.375']);
   await expect(evidence).toContainText('Полная стоимость неизвестна');
@@ -192,7 +197,7 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   const final=await reports();
   expect(final.receipts).toHaveLength(2);
   expect(final.receipts.find((row:{movement_id:string})=>row.movement_id===first.movement_id)).toMatchObject({
-   status:'reversed',reversal_id:reversal.movement_id,reversal_reference:reverse.source_reference});
+   status:'reversed',supplier_invoice_number:'00042/А',reversal_id:reversal.movement_id,reversal_reference:reverse.source_reference});
   expect(final.totals).toMatchObject({known_cost_kzt:'1375',actual_cost_kzt:null,unpriced_line_count:1});
   expect(final.price_comparison.difference_kzt).toBe('125');
   await openFromApproved(a,'analyst');
@@ -200,6 +205,12 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   await checkRow(a,oil,['0','0.375','0','0.375']);
   await expect(a.getByTestId('attach-stock-order')).toHaveCount(0);
   await expect(a.locator('#stock-document')).toHaveCount(0);
+  await a.getByRole('button',{name:'Вернуться к списку заявок'}).click();
+  await expect(registerRow(a)).toContainText('Часть количества учтена');
+  await expect(registerRow(a)).toContainText('Сторно · 1');
+  await expect(registerRow(a)).toContainText('Позиций вне заявки · 1');
+  await expect(registerRow(a).locator('td').nth(1)).toHaveText('0,75');
+  await expect(registerRow(a).locator('td').nth(2)).toHaveText('0');
   const ledger=await read(a,'/stock/ledger?branch_id='+f.branch_id+'&opening_date='+f.baseline_date);
   const physical=(id:string)=>ledger.latest.rows.find((row:{ingredient_id:string})=>row.ingredient_id===id);
   expect(physical(f.ingredient_id)).toMatchObject({unit:'kg',on_hand_qty:'1.65'});

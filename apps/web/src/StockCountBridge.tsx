@@ -1,10 +1,11 @@
+import {receiptNumber} from './ReceiptBasis';
 import {Fragment,useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
 import {api,date,type Context} from './shared';
 import {stockText} from './stockCopy';
 
 type Checkpoint={id:string;kind:'baseline'|'count';date:string;ledger_version:number;through_sequence:number};
-type Movement={id:string;sequence:number;kind:string;business_date:string;source_reference:string;delta_qty:string};
+type Movement={id:string;sequence:number;kind:string;business_date:string;source_reference:string;supplier_invoice_number?:string|null;delta_qty:string};
 type Status='matched'|'shortage'|'surplus'|'unknown';
 type Lot={ingredient_id:string;ingredient_name:string;lot_id:string;unit:string;expiry_date:string;expired_at_close:boolean;
  opening_qty:string|null;opening_basis:string;expected_qty:string|null;counted_qty:string|null;unexplained_qty:string|null;
@@ -89,7 +90,7 @@ export default function StockCountBridge({context:c,disabled}:{context:Context;d
         <p>{[['receipt',row.received_qty],['recipe_usage',row.recipe_usage_qty],['waste',row.waste_qty],['adjustment',row.adjustment_qty],['reversal',row.reversal_qty]]
          .map(([kind,q])=>s(kind)+' '+qty(q,unit)).join(' · ')}</p>
         {viewed.intermediate_count_count>0&&<p>{w('Аралық қайта санаулар','Промежуточных пересчётов')} {viewed.intermediate_count_count} · {w('Олардағы айырма','Расхождение на них')} {qty(row.intermediate_count_delta_qty,unit)} · {w('Соңғы санауда','На конечном пересчёте')} {qty(row.closing_variance_qty,unit)}</p>}
-        {row.movements.length?<ol>{row.movements.map(move=><li key={move.id}>{date(move.business_date)} · №{move.sequence} · {s(move.kind)} · <strong>{move.source_reference}</strong> · {qty(move.delta_qty,unit)}</li>)}</ol>
+        {row.movements.length?<ol>{row.movements.map(move=><li key={move.id}>{date(move.business_date)} · №{move.sequence} · {s(move.kind)} · <strong>{receiptNumber(move)}</strong> · {qty(move.delta_qty,unit)}</li>)}</ol>
          :<p>{w('Бұл партия бойынша кезеңде құжат жоқ.','В выбранном интервале для этой партии нет документов.')}</p>}
        </td></tr>}
       </Fragment>})}</tbody></table></div>}

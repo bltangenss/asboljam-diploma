@@ -37,6 +37,7 @@ class ChannelResult(BaseModel):
 
 class ChannelIngredient(WasteIngredientCost):
     source_reference: str | None
+    supplier_invoice_number: str | None = None
     receipt_basis: str | None
 
 
@@ -130,7 +131,8 @@ def register_channel_comparison(app, *, current, get_db, roles, branch_access):
             ingredients, subtotal = price_recipe_portions(recipe, 1, prices)
             for row in ingredients:
                 proof = (prices.get(row['ingredient_id']) or {}) if row['receipt_id'] else {}
-                row.update(source_reference=proof.get('source_reference'), receipt_basis=proof.get('receipt_basis'))
+                row.update(source_reference=proof.get('source_reference'), supplier_invoice_number=proof.get('supplier_invoice_number'),
+                           receipt_basis=proof.get('receipt_basis'))
             status = 'incomplete_prices'
             if all(row['price_status'] == 'known' for row in ingredients):
                 status, cost = 'complete', subtotal

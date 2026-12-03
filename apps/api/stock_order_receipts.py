@@ -40,11 +40,12 @@ def incomplete():
     reject('STOCK_ORDER_INCOMPLETE', 'Сохранённые позиции заявки не позволяют проверить поставку.', 409)
 
 
-def order_lines(plan, supplier_id):
+def order_lines(plan, supplier_id, *, items=None):
     data = plan.result
     if data.get('constraints_valid') is not True or not isinstance(data.get('lines'), list):
         incomplete()
-    items = [r for r in data['lines'] if isinstance(r, dict) and r.get('supplier_id') == supplier_id]
+    if items is None:
+        items = [r for r in data['lines'] if isinstance(r, dict) and r.get('supplier_id') == supplier_id]
     if not items:
         reject('STOCK_ORDER_SUPPLIER', 'В этой закупке нет заявки на выбранного поставщика.', 404)
     labels = [r.get('supplier_name') or supplier_id for r in items]
@@ -216,6 +217,7 @@ def linked_documents(db, actor, branch, context, descriptor, digest, as_of):
         lines = [dict(ingredient_id=r['ingredient_id'], lot_id=r['lot_id'], unit=r['unit'], qty=r['quantity_delta'],
                       unit_cost_kzt=costs.get((r['ingredient_id'], r['lot_id']))) for r in movement.entries]
         yield dict(movement_id=movement.id, source_reference=movement.source_reference, business_date=movement.business_date,
+                   supplier_invoice_number=prices.supplier_invoice_number if prices else None,
                    sequence=movement.sequence, status='reversed' if reversal else 'active',
                    reversal_id=reversal.id if reversal else None, reversal_date=reversal.business_date if reversal else None,
                    reversal_reference=reversal.source_reference if reversal else None, lines=lines)

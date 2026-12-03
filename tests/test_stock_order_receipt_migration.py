@@ -38,7 +38,8 @@ class StockReceiptOrderMigrationTests(unittest.TestCase):
         with self.engine.connect() as db:
             self.assertEqual(db.scalar(select(func.count()).select_from(StockReceiptOrder)),0)
             self.assertEqual(db.scalar(select(StockLedger.version)),2)
-            self.assertEqual(dict(db.execute(select(StockReceiptPrice)).mappings().one()),prices)
+            self.assertEqual(dict(db.execute(select(StockReceiptPrice)).mappings().one()),
+                             prices | {'invoice_ledger_id':ledger['id'], 'supplier_invoice_number':movement['source_reference']})
             self.assertEqual(db.scalar(select(Plan.result)),plan['result'])
 
     def test_unknown_existing_table_preserved_and_not_stamped(self):

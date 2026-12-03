@@ -73,7 +73,7 @@ def receipts(db, ledger, day, latest, *, today, suppliers=None):
                 else:
                     # Only the quantity actually bought at this documented price has a known impact.
                     quantity = sum(qty for price, qty in lots if price is not None)
-                    yield key, 'priced', (paid.pop(), quantity, business_date, reference)
+                    yield key, 'priced', (paid.pop(), quantity, business_date, reference, evidence.supplier_invoice_number)
 
 
 def compare_today(db, ledger, day, latest):
@@ -113,8 +113,8 @@ def compare_today(db, ledger, day, latest):
         for key, prior in previous.items():
             if prior is None:
                 continue
-            price, quantity, when, reference = current[key]
-            old, _, prior_day, prior_reference = prior
+            price, quantity, when, reference, invoice_number = current[key]
+            old, _, prior_day, prior_reference, prior_invoice_number = prior
             if price <= old:
                 continue
             delta = price - old
@@ -125,7 +125,8 @@ def compare_today(db, ledger, day, latest):
                 delta_kzt=format(delta, '.2f'), change_pct=_comparison(price, old),
                 quantity=decimal_text(quantity), additional_cost_kzt=format(impact.quantize(Decimal('.01'), rounding=ROUND_HALF_UP), '.2f'),
                 business_date=when, previous_business_date=prior_day, source_reference=reference,
-                previous_source_reference=prior_reference)))
+                previous_source_reference=prior_reference, supplier_invoice_number=invoice_number,
+                previous_supplier_invoice_number=prior_invoice_number)))
     changes.sort(key=lambda item: item[1])
     changes.sort(key=lambda item: item[0], reverse=True)
     return len(changes), [row for _, _, row in changes[:SHOW]]

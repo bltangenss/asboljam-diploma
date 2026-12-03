@@ -1,3 +1,4 @@
+import {receiptNumber} from './ReceiptBasis';
 import {useState, type FormEvent} from 'react';
 import {ChevronDown, Store} from 'lucide-react';
 import {date, name, type Context, type Row} from './shared';
@@ -93,7 +94,7 @@ export default function MenuChannelComparison({context:c, meals, recipeDate}:{co
     <p className="menu-channel-note">{w('Қалдық еңбек, салық және тұрақты шығындарға дейін көрсетілген. Жолдар тиынға дейін дөңгелектелген, шек бастапқы дәл мәндерден есептеледі.','Остаток указан до оплаты труда, налогов и постоянных расходов. Строки округлены до тиына, порог рассчитан по точным исходным значениям.')}</p>
     <details className="menu-channel-proof"><summary>{w('Рецепт пен қабылдау құжаттары','Рецепт и документы приёмки')}</summary>
      <p>{w('Рецепт нұсқасы','Версия рецепта')} {report.recipe_version||'—'} · {w('Қолданылатын күні','Действует с')} {report.recipe_effective_date?date(report.recipe_effective_date):'—'} · {w('Бағалар алынған күн','Цены по состоянию на')} {date(report.price_as_of)}</p>
-     {(report.ingredients as Row[]).map(item=><p key={item.ingredient_id}><strong>{name(item.ingredient_name||item.ingredient_id)}</strong> · {item.gross_quantity.replace(/\.?0+$/,'')} {item.unit} · {item.price_status==='known'?<>{money(item.unit_cost_kzt)}/{item.unit} · {date(item.receipt_date)} · {receiptLabel(item.receipt_basis)} {item.source_reference || item.receipt_id}</>:missingLabel(item.price_status)}</p>)}
+     {(report.ingredients as Row[]).map(item=><p key={item.ingredient_id}><strong>{name(item.ingredient_name||item.ingredient_id)}</strong> · {item.gross_quantity.replace(/\.?0+$/,'')} {item.unit} · {item.price_status==='known'?<>{money(item.unit_cost_kzt)}/{item.unit} · {date(item.receipt_date)} · {receiptLabel(item.receipt_basis)} {receiptNumber(item)||item.receipt_id}</>:missingLabel(item.price_status)}</p>)}
      {report.cost_status==='incomplete_prices'&&<p>{w('Бағасы белгілі құрамның аралық сомасы','Промежуточная сумма ингредиентов с известной ценой')} {money(report.known_ingredient_subtotal_kzt)}</p>}
      <button className="text-button" onClick={()=>c.go(report.cost_status==='missing_recipe'||report.cost_status==='invalid_recipe'?'/recipes':'/inventory')}>{report.cost_status==='missing_recipe'||report.cost_status==='invalid_recipe'?w('Рецепттерді ашу','Открыть рецепты'):w('Қойманы ашу','Открыть склад')}</button>
     </details>

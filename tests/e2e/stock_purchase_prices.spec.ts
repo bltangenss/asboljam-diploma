@@ -6,7 +6,7 @@ const historyRow={movement_id:'incoming-1',business_date:'2026-01-01',ingredient
 test('paid price and vendor follow receipt preview, changes invalidate it, zero survives posting',async({page})=>{
  const state=fixture();await install(page,state,async(route,r)=>{
   if(r.path!=='/stock/movements/preview')return false;
-  await route.fulfill({json:{operation:'movement',receipt_basis:r.body.receipt_basis,preview_fingerprint:'f'.repeat(64),supplier_name:r.body.supplier_name,entries:r.body.lines.map((line:any)=>({...line,quantity_delta:line.quantity})),balances_after:[],balances_before:[]}});return true;
+  await route.fulfill({json:{operation:'movement',supplier_invoice_number:r.body.supplier_invoice_number,source_reference:'FIXTURE-INTERNAL',receipt_basis:r.body.receipt_basis,preview_fingerprint:'f'.repeat(64),supplier_name:r.body.supplier_name,entries:r.body.lines.map((line:any)=>({...line,quantity_delta:line.quantity})),balances_after:[],balances_before:[]}});return true;
  });
  await enter(page);await receipt(page);
  const form=doc(page),vendor=form.getByLabel('Жеткізушінің атауы (міндетті емес)'),price=form.getByLabel('Нақты сатып алу бағасы 1 (₸/kg)');
@@ -64,4 +64,68 @@ test('price-service error stays distinct from empty history and can be retried',
  });
  await page.goto('/inventory');await task(page,'prices');const panel=page.getByRole('region',{name:'Сатып алу бағалары',exact:true});
  await expect(panel.getByRole('alert')).toBeVisible();await panel.getByRole('button',{name:'Қайталау'}).click();await expect(panel).toContainText('кіріс деректері жоқ');await expect(panel.getByRole('alert')).toHaveCount(0);
+});
+
+test('a supplier invoice keeps its leading zeros and a mismatched response can only retry the original command',async({page})=>{
+ const state=fixture();
+ const number='00042',vendor='Ақ бидай';
+ let previewAttempts=0,postAttempts=0;
+ await install(page,state,async(route,r)=>{
+  if(r.path==='/stock/movements/preview'&&++previewAttempts===1){
+   await route.fulfill({json:{operation:'movement',receipt_basis:'external_invoice',supplier_name:vendor,
+    source_reference:'FIXTURE-INTERNAL',supplier_invoice_number:'42',entries:r.body.lines}});
+   return true;
+  }
+  if(r.path==='/stock/movements'&&r.method==='POST'&&++postAttempts===1){
+   await route.fulfill({json:{source_reference:'DIFFERENT-DOCUMENT',supplier_invoice_number:number,supplier_name:vendor}});
+   return true;
+  }
+  return false;
+ });
+ await enter(page);await receipt(page);
+ const form=doc(page),numberInput=form.getByLabel('Бастапқы құжат нөмірі',{exact:true});
+ await numberInput.fill(number);
+ await form.getByLabel('Жеткізушінің атауы (міндетті емес)').fill(vendor);
+ await form.getByRole('button',{name:'Құжатты алдын ала тексеру'}).click();
+ await expect(page.getByRole('alert').filter({hasText:'Нөмірді растау мүмкін болмады'})).toBeVisible();
+ const review=page.getByRole('region',{name:'Өткізер алдындағы тексеру'});
+ await expect(review).toHaveCount(0);
+ await preview(page);
+ await expect(review).toContainText('Жеткізуші жүкқұжатының нөмірі: '+number);
+ await expect(review).not.toContainText('FIXTURE-INTERNAL');
+ await confirm(page);
+ await expect(page.getByRole('alert').filter({hasText:'сақталуы расталмады'})).toBeVisible();
+ await expect(numberInput).toBeDisabled();
+ await review.getByRole('button',{name:'Осы құжаттың нәтижесін растау'}).click();
+ await expect(page.getByText('Құжат сақталды. Журнал жаңартылды.')).toBeVisible();
+ const posts=state.requests.filter(r=>r.path==='/stock/movements'&&r.method==='POST');
+ expect(posts).toHaveLength(2);
+ expect(posts[0].key).toBeTruthy();
+ expect(posts[1].key).toBe(posts[0].key);
+ expect(posts[1].body).toEqual(posts[0].body);
+ expect(posts[0].body).toMatchObject({supplier_invoice_number:number,supplier_name:vendor});
+ expect(posts[0].body).not.toHaveProperty('source_reference');
+});
+
+test('a receipt preview must match the entered quantity to the ninth decimal and the lot expiry date',async({page})=>{
+ const state=fixture();
+ let attempts=0;
+ await install(page,state,async(route,r)=>{
+  if(r.path!=='/stock/movements/preview')return false;
+  const line=r.body.lines[0];
+  const entry={...line,quantity_delta:line.quantity};
+  if(++attempts===1)entry.quantity_delta='2.000000002';
+  else if(attempts===2)entry.expiry_date='2026-02-01';
+  else return false;
+  await route.fulfill({json:{operation:'movement',receipt_basis:r.body.receipt_basis,entries:[entry]}});
+  return true;
+ });
+ await enter(page);await receipt(page);
+ for(let attempt=0;attempt<2;attempt++){
+  await doc(page).getByRole('button',{name:'Құжатты алдын ала тексеру'}).click();
+  await expect(page.getByRole('alert').filter({hasText:'жарамдылық мерзімі, мөлшер'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Өткізер алдындағы тексеру'})).toHaveCount(0);
+ }
+ await preview(page);
+ expect(state.postCount).toBe(0);
 });

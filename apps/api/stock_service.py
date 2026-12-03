@@ -418,11 +418,13 @@ def recipe_requirements_view(db, user, *, branch_id, business_date, portions):
 
 
 def preview_movement(db, user, *, branch_id, expected_version, kind, business_date,
-                     source_reference, reason, lines=None, reverses_id=None, recipe_usage=None, supplier_name=None,
-                     receipt_basis=None, purchase_order=None):
+                     source_reference=None, reason, lines=None, reverses_id=None, recipe_usage=None, supplier_name=None,
+                     receipt_basis=None, purchase_order=None, supplier_invoice_number=None):
     """Return signed entries and before/after balances, without persisting them."""
     actor, context = _actor(db, user, branch_id, write=True, kind=kind)
-    reason = _reason(reason); source_reference = _reference(source_reference)
+    reason = _reason(reason)
+    if source_reference is not None or supplier_invoice_number is None:
+        source_reference = _reference(source_reference)
     _business_date(context, business_date)
     ledger = _ledger(db, actor.organization_id, branch_id)
     if type(expected_version) is not int or expected_version < 1 or ledger.version != expected_version:
@@ -434,7 +436,8 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
     latest, last_day = _latest(ledger, history, anchors)
     if business_date < (last_day or ledger.baseline_date):
         reject('STOCK_BACKDATED', 'Post a later correcting operation instead of changing prior stock history.', 409)
-    if any(row['source_reference'] == source_reference for row in history):
+    known_references = {row['source_reference'] for row in history}
+    if supplier_invoice_number is None and source_reference in known_references:
         reject('STOCK_SOURCE_DUPLICATE', 'This business document already appears in the journal.', 409)
     ingredients = _ingredients(db, actor.organization_id, context)
     recipe_evidence = None
@@ -456,6 +459,8 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
             if source and source.receipt_basis:
                 reversal_source = dict(original_receipt_basis=source.receipt_basis,
                     original_internal_number=original['source_reference'] if source.receipt_basis == 'internal_market_record' else None)
+                if source.supplier_invoice_number is not None:
+                    reversal_source['original_supplier_invoice_number'] = source.supplier_invoice_number
     else:
         if reverses_id is not None:
             reject('STOCK_REVERSAL_INPUT', 'Only a reversal may reference a previous movement.')
@@ -476,9 +481,15 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
         from .stock_order_receipts import bind_order
         order_fields, order_lines = bind_order(db, actor, context, branch_id, business_date, kind, receipt_basis, supplier_name, entries, purchase_order)
         supplier_name = order_fields['purchase_order']['supplier_name']
-    from .purchase_prices import bind_receipt_prices
+    from .purchase_prices import bind_receipt_prices, invoice_reference
     supplier_fields = bind_receipt_prices(kind, supplier_name, lines, entries,
                                          receipt_basis=receipt_basis, reference=source_reference)
+    source_reference = invoice_reference(db, ledger, kind, receipt_basis, supplier_fields.get('supplier_name'),
+                                         supplier_invoice_number, source_reference, known_references)
+    if supplier_invoice_number is not None and source_reference in known_references:
+        reject('STOCK_SOURCE_DUPLICATE', 'This business document already appears in the journal.', 409)
+    if supplier_invoice_number is not None:
+        supplier_fields['supplier_invoice_number'] = supplier_invoice_number
     comparison = {}
     if order_lines is not None:
         from .order_price_variance import preview_order_prices
@@ -499,12 +510,14 @@ def preview_movement(db, user, *, branch_id, expected_version, kind, business_da
 
 
 def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
-                  source_reference, reason, expected_fingerprint, idempotency_key,
+                  source_reference=None, reason, expected_fingerprint, idempotency_key,
                   lines=None, reverses_id=None, recipe_usage=None, supplier_name=None, receipt_basis=None,
-                  confirm_internal_receipt=None, purchase_order=None):
+                  confirm_internal_receipt=None, purchase_order=None, supplier_invoice_number=None):
     actor, context = _actor(db, user, branch_id, write=True, kind=kind)
     key = _key(idempotency_key); expected = _expected_fingerprint(expected_fingerprint)
-    reason = _reason(reason); source_reference = _reference(source_reference)
+    reason = _reason(reason)
+    if source_reference is not None or supplier_invoice_number is None:
+        source_reference = _reference(source_reference)
     # Omitted optional money fields must replay commands written before migration 0014.
     if isinstance(lines, list):
         lines = [{k: v for k, v in line.items() if k != 'unit_cost_kzt' or v is not None}
@@ -516,6 +529,8 @@ def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
         options['supplier_name'] = supplier_name
     if receipt_basis is not None:
         options['receipt_basis'] = receipt_basis
+    if supplier_invoice_number is not None:
+        options['supplier_invoice_number'] = supplier_invoice_number
     if purchase_order is not None:
         options['purchase_order'] = purchase_order
     confirmation = {}
@@ -538,6 +553,7 @@ def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
         StockLedger.version == expected_version).values(version=expected_version + 1)).rowcount
     if updated != 1:
         reject('STOCK_VERSION_CONFLICT', 'Another movement was posted; review a new preview.', 409)
+    source_reference = preview['source_reference']
     movement = StockMovement(id=uuid.uuid4().hex, ledger_id=ledger.id, organization_id=actor.organization_id,
         branch_id=branch_id, sequence=preview['sequence'], kind=kind, business_date=business_date,
         reason=reason, source_reference=source_reference,
@@ -547,15 +563,18 @@ def post_movement(db, user, *, branch_id, expected_version, kind, business_date,
     priced_lines = [{k: entry[k] for k in ('ingredient_id', 'lot_id', 'unit_cost_kzt')}
                     for entry in preview['entries'] if 'unit_cost_kzt' in entry]
     if priced_lines or 'supplier_name' in preview or receipt_basis is not None:
+        named_invoice = receipt_basis == 'external_invoice' and preview.get('supplier_name') is not None
         db.add(StockReceiptPrice(movement_id=movement.id, supplier_name=preview.get('supplier_name'),
-                                 priced_lines=priced_lines, receipt_basis=receipt_basis))
+                                 priced_lines=priced_lines, receipt_basis=receipt_basis,
+                                 invoice_ledger_id=ledger.id if named_invoice else None,
+                                 supplier_invoice_number=(supplier_invoice_number or source_reference) if named_invoice else None))
     if purchase_order is not None:
         from .stock_order_model import StockReceiptOrder
         db.add(StockReceiptOrder(movement_id=movement.id, order_fingerprint=preview['order_fingerprint'], **preview['purchase_order']))
-    source = {name: preview[name] for name in ('receipt_basis', 'internal_number', 'purchase_order', 'original_receipt_basis',
-                                               'original_internal_number') if name in preview}
+    source = {name: preview[name] for name in ('receipt_basis', 'internal_number', 'purchase_order', 'supplier_invoice_number',
+              'original_receipt_basis', 'original_internal_number', 'original_supplier_invoice_number') if name in preview}
     response = dict(ledger_id=ledger.id, movement_id=movement.id, branch_id=branch_id,
-        version=expected_version + 1, sequence=movement.sequence, status='posted',
+        version=expected_version + 1, sequence=movement.sequence, status='posted', source_reference=source_reference,
         entries=deepcopy(preview['entries']), public_context=public_context(context), **source, **confirmation)
     if 'supplier_name' in preview:
         response['supplier_name'] = preview['supplier_name']

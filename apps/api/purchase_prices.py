@@ -9,7 +9,7 @@ from sqlalchemy.orm import aliased
 
 from .data_policy import policy_context
 from .db import StockMovement, StockReceiptPrice
-from .stock import decimal_text, identifier, reject
+from .stock import decimal_text, fingerprint, identifier, reject
 from .stock_service import _actor, _business_date, _ledger, public_context
 
 
@@ -20,9 +20,47 @@ def _supplier(value):
     return value.strip()
 
 
-def source_fields(basis, reference):
-    return dict(receipt_basis=basis or 'unspecified',
-                internal_number=reference if basis == 'internal_market_record' else None)
+def source_fields(basis, reference, invoice_number=None):
+    fields = dict(receipt_basis=basis or 'unspecified',
+                  internal_number=reference if basis == 'internal_market_record' else None)
+    if invoice_number is not None:
+        fields['supplier_invoice_number'] = invoice_number
+    return fields
+
+
+def invoice_reference(db, ledger, kind, basis, supplier, number, reference, known_references):
+    """Numbering is exact and case-sensitive within one named supplier and branch ledger."""
+    if number is not None:
+        if (kind != 'receipt' or basis != 'external_invoice' or not isinstance(number, str)
+                or not 1 <= len(number) <= 128 or number != number.strip()
+                or any(unicodedata.category(c).startswith('C') for c in number)):
+            reject('STOCK_INVOICE_NUMBER_INVALID', 'Enter the original printable number on an external invoice.')
+        if not supplier:
+            reject('STOCK_INVOICE_SUPPLIER_REQUIRED', 'Identify the supplier that issued this invoice.')
+    if kind != 'receipt' or not supplier or basis == 'internal_market_record':
+        return reference
+    candidate = number if number is not None else reference
+    price = StockReceiptPrice
+    existing = select(price.movement_id).where(price.invoice_ledger_id == ledger.id,
+        price.supplier_name == supplier, price.supplier_invoice_number == candidate)
+    if db.scalar(existing.limit(1)):
+        reject('STOCK_INVOICE_DUPLICATE', 'This supplier invoice already appears in this branch ledger.', 409)
+    if number is not None:
+        # A pre-classification receipt can already document this purchase. Preserve its unknown basis.
+        unclassified = select(price.movement_id).join(StockMovement, StockMovement.id == price.movement_id).where(
+            StockMovement.ledger_id == ledger.id, StockMovement.kind == 'receipt',
+            StockMovement.source_reference == number, price.receipt_basis.is_(None), price.supplier_name == supplier)
+        if db.scalar(unclassified.limit(1)):
+            reject('STOCK_INVOICE_DUPLICATE', 'An earlier unclassified receipt already has this supplier and document number.', 409)
+        if reference is None:
+            base = 'INV-' + fingerprint(dict(ledger_id=ledger.id, supplier_name=supplier, supplier_invoice_number=number))
+            reference = base
+            suffix = 0
+            while reference in known_references:
+                # A pre-existing free-form journal reference may already have the generated spelling.
+                suffix += 1
+                reference = f'{base}-{suffix}'
+    return reference
 
 
 def validate_basis_filter(basis):
@@ -66,18 +104,21 @@ def enrich_movement_views(db, movements, scope):
         row.update(source_fields(None, row['source_reference']))
     reverse = {row['reverses_id']: row for row in movements if row['kind'] == 'reversal'}
     if reverse:
-        originals = db.execute(select(StockMovement.id, StockMovement.source_reference, StockReceiptPrice.receipt_basis)
+        originals = db.execute(select(StockMovement.id, StockMovement.source_reference, StockReceiptPrice.receipt_basis,
+                                      StockReceiptPrice.supplier_invoice_number)
             .outerjoin(StockReceiptPrice, StockReceiptPrice.movement_id == StockMovement.id)
             .where(*scope, StockMovement.id.in_(reverse), StockMovement.kind == 'receipt'))
-        for movement_id, reference, basis in originals:
+        for movement_id, reference, basis, invoice_number in originals:
             original = source_fields(basis, reference)
             reverse[movement_id].update(original_receipt_basis=original['receipt_basis'],
                                         original_internal_number=original['internal_number'])
+            if invoice_number is not None:
+                reverse[movement_id]['original_supplier_invoice_number'] = invoice_number
     if not receipts:
         return
     for evidence in db.scalars(select(StockReceiptPrice).where(StockReceiptPrice.movement_id.in_(receipts))):
         receipt = receipts[evidence.movement_id]
-        receipt.update(source_fields(evidence.receipt_basis, receipt['source_reference']))
+        receipt.update(source_fields(evidence.receipt_basis, receipt['source_reference'], evidence.supplier_invoice_number))
         if evidence.supplier_name is not None:
             receipt['supplier_name'] = evidence.supplier_name
         prices = _price_map(evidence)
@@ -117,7 +158,8 @@ def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=Fa
                     quantity=e['quantity_delta'], unit_cost_kzt=costs.get((e['ingredient_id'], e['lot_id'])),
                     movement_id=movement.id, business_date=movement.business_date,
                     source_reference=movement.source_reference, sequence=movement.sequence,
-                    **source_fields(evidence.receipt_basis if evidence else None, movement.source_reference),
+                    **source_fields(evidence.receipt_basis if evidence else None, movement.source_reference,
+                                    evidence.supplier_invoice_number if evidence else None),
                     supplier_name=evidence.supplier_name if evidence else None)
                for e in movement.entries]
 

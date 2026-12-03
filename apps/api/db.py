@@ -189,10 +189,17 @@ class StockReceiptPrice(Base):
     movement_id: Mapped[str] = mapped_column(String(64), ForeignKey('stock_movements.id'), primary_key=True)
     supplier_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     receipt_basis: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    invoice_ledger_id: Mapped[str | None] = mapped_column(String(64), ForeignKey('stock_ledgers.id'))
+    supplier_invoice_number: Mapped[str | None] = mapped_column(String(128))
     # Rows carry source ingredient and lot IDs and the explicit KZT price per ledger unit.
     priced_lines: Mapped[list] = mapped_column(JSON)
-    __table_args__ = (CheckConstraint("receipt_basis IN ('external_invoice', 'internal_market_record')",
-                                      name='ck_receipt_basis'),)
+    __table_args__ = (
+        CheckConstraint("receipt_basis IN ('external_invoice', 'internal_market_record')", name='ck_receipt_basis'),
+        CheckConstraint("(supplier_invoice_number IS NULL AND invoice_ledger_id IS NULL) OR "
+                        "(supplier_invoice_number IS NOT NULL AND invoice_ledger_id IS NOT NULL AND supplier_name IS NOT NULL "
+                        "AND receipt_basis IS NOT NULL AND receipt_basis='external_invoice')", name='ck_receipt_invoice_identity'),
+        Index('uq_receipt_supplier_invoice', 'invoice_ledger_id', 'supplier_name', 'supplier_invoice_number', unique=True),
+    )
 
 
 class StockCountAnchor(Base):

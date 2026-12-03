@@ -23,13 +23,14 @@ normal startup never invents organizations for subsequently orphaned records.
 0020 adds explicitly saved shift workload sheets based on immutable cooking variants.
 0021 adds empty post-shift forecast notes. No observation is inferred from prior shifts.
 0022 adds empty physical till count revisions. No drawer balance is inferred from all-tender receipts.
+0023 preserves named external invoice numbers separately from unique stock movement references.
 """
 from sqlalchemy import CheckConstraint, Column, Float, ForeignKey, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
 
 from .db import Base, now
 
 
-VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020', '0021', '0022')
+VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020', '0021', '0022', '0023')
 LEGACY_TABLE_NAMES = (
     'users', 'auth_sessions', 'refresh_tokens', 'login_attempts',
     'operational_records', 'import_batches', 'jobs', 'forecasts',
@@ -261,6 +262,20 @@ def _cash_drawer_schema(connection):
     CashDrawerRevision.__table__.create(connection, checkfirst=False)
 
 
+def _supplier_invoice_schema(connection):
+    connection.exec_driver_sql('ALTER TABLE stock_receipt_prices ADD COLUMN invoice_ledger_id VARCHAR(64) REFERENCES stock_ledgers(id)')
+    connection.exec_driver_sql('ALTER TABLE stock_receipt_prices ADD COLUMN supplier_invoice_number VARCHAR(128) '
+        'CONSTRAINT ck_receipt_invoice_identity CHECK ((supplier_invoice_number IS NULL AND invoice_ledger_id IS NULL) OR '
+        '(supplier_invoice_number IS NOT NULL AND invoice_ledger_id IS NOT NULL AND supplier_name IS NOT NULL '
+        "AND receipt_basis IS NOT NULL AND receipt_basis='external_invoice'))")
+    # Only receipts explicitly entered as a named supplier invoice had a known external number.
+    connection.exec_driver_sql('UPDATE stock_receipt_prices SET invoice_ledger_id=m.ledger_id, supplier_invoice_number=m.source_reference '
+        "FROM stock_movements AS m WHERE m.id=stock_receipt_prices.movement_id AND m.kind='receipt' "
+        "AND stock_receipt_prices.receipt_basis='external_invoice' AND stock_receipt_prices.supplier_name IS NOT NULL")
+    connection.exec_driver_sql('CREATE UNIQUE INDEX uq_receipt_supplier_invoice ON stock_receipt_prices '
+                               '(invoice_ledger_id,supplier_name,supplier_invoice_number)')
+
+
 def migrate(engine):
     if engine.dialect.name not in {'sqlite', 'postgresql'}:
         raise MigrationError('Unsupported database backend for schema migrations')
@@ -278,7 +293,7 @@ def migrate(engine):
             if applied != VERSIONS[:len(applied)]:
                 raise MigrationError('Unsupported or incomplete migration history; use a compatible application version')
             completed = []
-            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema, _production_workload_schema, _forecast_debrief_schema, _cash_drawer_schema)):
+            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema, _production_workload_schema, _forecast_debrief_schema, _cash_drawer_schema, _supplier_invoice_schema)):
                 if version not in applied:
                     operation(connection)
                     connection.execute(text('INSERT INTO schema_migrations (version) VALUES (:version)'), {'version': version})

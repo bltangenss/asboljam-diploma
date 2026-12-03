@@ -1,6 +1,10 @@
 import {stockText} from './stockCopy';
 import type {Lang} from './shared';
 
+export function receiptNumber(row:{supplier_invoice_number?:string|null;source_reference?:string|null}){
+ return row.supplier_invoice_number??row.source_reference;
+}
+
 export function receiptBasisLabel(value:unknown,lang:Lang){
  const s=stockText(lang);
  if(value==='external_invoice'||value==='internal_market_record')return s(value);

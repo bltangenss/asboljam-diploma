@@ -69,7 +69,8 @@ class StockMovementInput(StockInput):
     expected_version: Annotated[int, Field(strict=True, ge=1)]
     kind: Literal['receipt', 'waste', 'adjustment', 'reversal', 'recipe_usage']
     business_date: BusinessDate
-    source_reference: str = Field(min_length=1, max_length=128)
+    source_reference: str | None = Field(default=None, min_length=1, max_length=128)
+    supplier_invoice_number: str | None = Field(default=None, min_length=1, max_length=128)
     supplier_name: str | None = Field(default=None, min_length=1, max_length=128)
     receipt_basis: ReceiptBasis | None = None
     purchase_order: PurchaseOrderLink | None = None
@@ -113,6 +114,7 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
     from . import stock_recipes as recipes
     from . import purchase_prices
     from . import stock_order_receipts as orders
+    from .stock_order_register import OrderReceiptRegister, receipt_register
     from .receipt_impact import receipt_impact
 
     def access(request, db, user, branch_id, *, write=False, elevated=False):
@@ -141,18 +143,33 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
         ensure_rows(context, ingredients + meals)
         return {**metadata(db, user.organization_id), 'ingredients': ingredients, 'meals': meals}
 
+    def read_snapshot(db=Depends(get_db)):
+        if db.get_bind().dialect.name == 'sqlite':
+            connection = db.connection()
+            if not connection.connection.driver_connection.in_transaction:
+                connection.exec_driver_sql('BEGIN')
+        else:
+            db.connection(execution_options={'isolation_level': 'REPEATABLE READ'})
+        return db
+
     @app.get('/api/v1/stock/receivable-orders')
     def receivable_orders(request: Request, branch_id: SourceId, business_date: BusinessDate, limit: int = Query(25, ge=1, le=100),
-                          cursor: str = Query('0', min_length=1, max_length=500), user=Depends(current), db=Depends(get_db)):
+                          cursor: str = Query('0', min_length=1, max_length=500), db=Depends(read_snapshot), user=Depends(current)):
         access(request, db, user, branch_id)
         return orders.receivable_orders(db, user, branch_id, business_date, limit, cursor)
 
     @app.get('/api/v1/stock/order-reconciliation')
     def order_reconciliation(request: Request, branch_id: SourceId, as_of: BusinessDate, plan_id: SourceId, supplier_id: SourceId,
-                             plan_version: int = Query(ge=1), user=Depends(current), db=Depends(get_db)):
+                             plan_version: int = Query(ge=1), db=Depends(read_snapshot), user=Depends(current)):
         access(request, db, user, branch_id)
         return orders.order_reconciliation(db, user, branch_id, as_of,
             dict(plan_id=plan_id, supplier_id=supplier_id, plan_version=plan_version))
+
+    @app.get('/api/v1/stock/order-receipt-register', response_model=OrderReceiptRegister)
+    def registered_orders(request: Request, branch_id: SourceId, as_of: BusinessDate, days: int = Query(7, ge=1, le=28),
+                          db=Depends(read_snapshot), user=Depends(current)):
+        access(request, db, user, branch_id)
+        return receipt_register(db, user, branch_id, as_of, days)
 
     @app.get('/api/v1/stock/ledger')
     def position(request: Request, branch_id: SourceId, opening_date: BusinessDate,
