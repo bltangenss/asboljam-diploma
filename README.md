@@ -892,6 +892,16 @@ python scripts/prepare_e2e.py
 npm.cmd run test:e2e
 ```
 
+Для приёмки шести отдельных операций на одноразовых филиалах REAL/TEST используйте локальный браузерный запуск. Нужны Python-зависимости API, `npm ci` из корня и установленный Chrome (или Chromium для Playwright). Каждый сценарий создаёт собственные временные базу и учётную запись, запускает API и web на локальных портах, а для прогноза подключает worker. По завершении временные данные удаляются. Ненулевой код возврата означает ошибку или пропуск выбранного сценария.
+
+```powershell
+python scripts/verify_pilot_browser.py --list
+python scripts/verify_pilot_browser.py --channel chrome
+python scripts/verify_pilot_browser.py --case forecast_portion_adjustment --channel chrome --report .cache/pilot-result.json
+```
+
+Последняя команда создаёт новый JSON со статусом и длительностью. Имя существующего отчёта повторно использовать нельзя.
+
 Helper создаёт тестовую организацию, credentials остаются в ignored `.cache`. Stock fixtures, `prepare_stock_e2e.py`, REAL/TEST-вариант и opt-in флаги описаны в [STOCK_BROWSER_TEST_RU.md](docs/commercial/STOCK_BROWSER_TEST_RU.md). Не направляйте helpers на предприятие.
 
 Mobile из `apps/mobile`:
