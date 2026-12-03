@@ -746,6 +746,126 @@
         }
       }
     },
+    "/api/v1/stock/supplier-price-comparison": {
+      "get": {
+        "summary": "Supplier Prices",
+        "operationId": "supplier_prices_api_v1_stock_supplier_price_comparison_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "ingredient_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Ingredient Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                7,
+                14,
+                28
+              ],
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "receipt_basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "external_invoice",
+                    "internal_market_record",
+                    "legacy",
+                    "unspecified"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Receipt Basis"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierPriceComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/purchase-prices": {
       "get": {
         "summary": "Price History",
@@ -7863,6 +7983,29 @@
         ],
         "title": "BankTransfer"
       },
+      "BasisCounts": {
+        "properties": {
+          "external_invoice": {
+            "type": "integer",
+            "title": "External Invoice"
+          },
+          "internal_market_record": {
+            "type": "integer",
+            "title": "Internal Market Record"
+          },
+          "legacy": {
+            "type": "integer",
+            "title": "Legacy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "external_invoice",
+          "internal_market_record",
+          "legacy"
+        ],
+        "title": "BasisCounts"
+      },
       "CancelInput": {
         "properties": {
           "branch_id": {
@@ -11592,6 +11735,99 @@
         ],
         "title": "Period"
       },
+      "PeriodCoverage": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ledger_missing",
+                  "before_opening",
+                  "period_before_opening",
+                  "scan_limit",
+                  "unverified_data"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "ledger_opening_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger Opening Date"
+          },
+          "covered_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered From"
+          },
+          "covered_through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Through"
+          },
+          "limit_reached": {
+            "type": "boolean",
+            "title": "Limit Reached"
+          },
+          "unverified_documents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unverified Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "ledger_opening_date",
+          "covered_from",
+          "covered_through",
+          "limit_reached",
+          "unverified_documents"
+        ],
+        "title": "PeriodCoverage"
+      },
       "PeriodTotals": {
         "properties": {
           "sold_portions": {
@@ -12088,6 +12324,100 @@
           "source"
         ],
         "title": "PreviewInput"
+      },
+      "PriceTotals": {
+        "properties": {
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count"
+          },
+          "basis_document_counts": {
+            "$ref": "#/components/schemas/BasisCounts"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "priced_quantity": {
+            "type": "string",
+            "title": "Priced Quantity"
+          },
+          "unpriced_quantity": {
+            "type": "string",
+            "title": "Unpriced Quantity"
+          },
+          "priced_value_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced Value Kzt"
+          },
+          "weighted_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Unit Cost Kzt"
+          },
+          "min_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Unit Cost Kzt"
+          },
+          "max_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Unit Cost Kzt"
+          },
+          "last_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_count",
+          "basis_document_counts",
+          "quantity",
+          "priced_quantity",
+          "unpriced_quantity",
+          "priced_value_kzt",
+          "weighted_unit_cost_kzt",
+          "min_unit_cost_kzt",
+          "max_unit_cost_kzt",
+          "last_date"
+        ],
+        "title": "PriceTotals",
+        "description": "Posted quantities in the ingredient's unit and the KZT value of priced portions."
       },
       "ProcurementInput": {
         "properties": {
@@ -14055,6 +14385,251 @@
           "tied_days"
         ],
         "title": "Summary"
+      },
+      "SupplierPrice": {
+        "properties": {
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count"
+          },
+          "basis_document_counts": {
+            "$ref": "#/components/schemas/BasisCounts"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "priced_quantity": {
+            "type": "string",
+            "title": "Priced Quantity"
+          },
+          "unpriced_quantity": {
+            "type": "string",
+            "title": "Unpriced Quantity"
+          },
+          "priced_value_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced Value Kzt"
+          },
+          "weighted_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Unit Cost Kzt"
+          },
+          "min_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Unit Cost Kzt"
+          },
+          "max_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Unit Cost Kzt"
+          },
+          "last_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Date"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_count",
+          "basis_document_counts",
+          "quantity",
+          "priced_quantity",
+          "unpriced_quantity",
+          "priced_value_kzt",
+          "weighted_unit_cost_kzt",
+          "min_unit_cost_kzt",
+          "max_unit_cost_kzt",
+          "last_date",
+          "supplier_name"
+        ],
+        "title": "SupplierPrice"
+      },
+      "SupplierPriceComparison": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "days": {
+            "type": "integer",
+            "enum": [
+              7,
+              14,
+              28
+            ],
+            "title": "Days"
+          },
+          "receipt_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "external_invoice",
+                  "internal_market_record",
+                  "legacy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Basis"
+          },
+          "public_context": {
+            "$ref": "#/components/schemas/RegisterContext"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/PeriodCoverage"
+          },
+          "total_groups": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Groups"
+          },
+          "cursor": {
+            "type": "integer",
+            "title": "Cursor"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierPrice"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "as_of",
+          "date_from",
+          "days",
+          "receipt_basis",
+          "public_context",
+          "coverage",
+          "total_groups",
+          "cursor",
+          "limit",
+          "next_cursor",
+          "totals",
+          "items"
+        ],
+        "title": "SupplierPriceComparison",
+        "description": "Documented receipt prices over an inclusive business-date range in one branch."
       },
       "TransferApplyInput": {
         "properties": {

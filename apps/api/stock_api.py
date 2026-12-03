@@ -115,6 +115,7 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
     from . import purchase_prices
     from . import stock_order_receipts as orders
     from .stock_order_register import OrderReceiptRegister, receipt_register
+    from .supplier_price_comparison import SupplierPriceComparison, compare_suppliers
     from .receipt_impact import receipt_impact
 
     def access(request, db, user, branch_id, *, write=False, elevated=False):
@@ -234,6 +235,15 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
         access(request, db, user, branch_id)
         result = service.reconcile(db, user, branch_id=branch_id, count_date=count_date)
         return {key: value for key, value in result.items() if key != 'stock_evidence'}
+
+    @app.get('/api/v1/stock/supplier-price-comparison', response_model=SupplierPriceComparison)
+    def supplier_prices(request: Request, branch_id: SourceId, ingredient_id: SourceId, as_of: BusinessDate,
+                        days: int = Query(7, json_schema_extra={'enum': [7, 14, 28]}),
+                        receipt_basis: Literal['external_invoice', 'internal_market_record', 'legacy', 'unspecified'] | None = None,
+                        cursor: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=100),
+                        db=Depends(read_snapshot), user=Depends(current)):
+        access(request, db, user, branch_id)
+        return compare_suppliers(db, user, branch_id, ingredient_id, as_of, days, receipt_basis, cursor, limit)
 
     @app.get('/api/v1/stock/purchase-prices')
     def price_history(request: Request, branch_id: SourceId, as_of: BusinessDate,

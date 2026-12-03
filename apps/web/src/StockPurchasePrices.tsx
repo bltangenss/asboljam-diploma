@@ -1,5 +1,6 @@
 import {Fragment,useState,type FormEvent} from 'react';
 import {ReceiptImpact} from './ReceiptImpact';
+import StockSupplierPrices from './StockSupplierPrices';
 import {ReceiptBasisField,receiptBasisLabel,receiptNumber} from './ReceiptBasis';
 import {type Context,type Row,date,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
@@ -37,6 +38,8 @@ export default function StockPurchasePrices({context:c,ingredients,initialDay,re
    <label>{c.t('ingredient')}<select value={ingredient} onChange={event=>{setIngredient(event.target.value);setCursor('')}}><option value="">{w('Барлығы','Все ингредиенты')}</option>{ingredients.map(item=><option key={item.ingredient_id} value={item.ingredient_id}>{ingredientName(item.ingredient_id)}</option>)}</select></label>
    <ReceiptBasisField lang={c.lang} filter value={basis} onChange={value=>{setBasis(value);setCursor('')}}/>
   </div>
+  <StockSupplierPrices context={c} ingredients={ingredients} asOf={asOf} basis={basis} validDate={validDate}
+   revision={revision} initialOpen={priceLink.get('compare')==='suppliers'}/>
   <form className="stock-actions" onSubmit={filterSupplier}>
    <label>{w('Жеткізушінің нақты атауы','Точное название поставщика')}<input value={draftSupplier} maxLength={128} onChange={event=>setDraftSupplier(event.target.value)}/></label>
    <button className="button secondary" type="submit">{w('Сүзу','Применить фильтр')}</button>

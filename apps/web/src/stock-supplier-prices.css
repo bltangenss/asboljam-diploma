@@ -1,0 +1,24 @@
+.stock-supplier-prices {
+  min-width: 0;
+  margin-block: 1rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--border);
+}
+
+.stock-supplier-prices .supplier-comparison-fields {
+  align-items: end;
+}
+
+.stock-supplier-prices .supplier-comparison-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.supplier-comparison-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.supplier-comparison-table th[scope="row"] {
+  min-width: 9rem;
+  overflow-wrap: anywhere;
+}

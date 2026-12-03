@@ -68,6 +68,12 @@ def validate_basis_filter(basis):
         reject('STOCK_RECEIPT_BASIS_INVALID', 'Choose a supported receipt source.')
 
 
+def receipt_unit_price(value):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,2})?', value):
+        reject('STOCK_UNIT_COST_INVALID', 'Enter a nonnegative KZT unit price with up to two decimals.')
+    return Decimal(value)
+
+
 def bind_receipt_prices(kind, supplier_name, input_lines, entries, *, receipt_basis=None, reference=None):
     """Enrich the signed preview, keeping old unpriced inputs byte-compatible."""
     if supplier_name is not None and kind != 'receipt':
@@ -87,9 +93,7 @@ def bind_receipt_prices(kind, supplier_name, input_lines, entries, *, receipt_ba
             continue
         if kind != 'receipt':
             reject('STOCK_PRICE_RECEIPT_ONLY', 'A paid unit price belongs to a receipt.')
-        if not isinstance(cost, str) or not re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,2})?', cost):
-            reject('STOCK_UNIT_COST_INVALID', 'Enter a nonnegative KZT unit price with up to two decimals.')
-        entry['unit_cost_kzt'] = format(Decimal(cost), '.2f')
+        entry['unit_cost_kzt'] = format(receipt_unit_price(cost), '.2f')
     return fields
 
 
@@ -128,6 +132,26 @@ def enrich_movement_views(db, movements, scope):
                 entry['unit_cost_kzt'] = prices[key]
 
 
+def receipt_statement(ledger, as_of, *, priced_only=False, through_sequence=None):
+    """Effective receipts in one ledger, using the dated reversal rule on every report."""
+    reversal = aliased(StockMovement)
+    reversed_by_date = select(reversal.id).where(
+        reversal.reverses_id == StockMovement.id, reversal.kind == 'reversal',
+        reversal.ledger_id == ledger.id, reversal.organization_id == ledger.organization_id,
+        reversal.branch_id == ledger.branch_id, reversal.business_date <= as_of)
+    if through_sequence is not None:
+        reversed_by_date = reversed_by_date.where(reversal.sequence <= through_sequence)
+    statement = (select(StockMovement, StockReceiptPrice)
+        .join(StockReceiptPrice, StockReceiptPrice.movement_id == StockMovement.id, isouter=not priced_only)
+        .where(StockMovement.ledger_id == ledger.id, StockMovement.organization_id == ledger.organization_id,
+               StockMovement.branch_id == ledger.branch_id, StockMovement.kind == 'receipt',
+               StockMovement.business_date <= as_of, ~reversed_by_date.exists())
+        .order_by(StockMovement.sequence))
+    if through_sequence is not None:
+        statement = statement.where(StockMovement.sequence <= through_sequence)
+    return statement
+
+
 def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=False, supplier_name=None,
                through_sequence=None):
     ledger = _ledger(db, organization_id, branch_id, required=False)
@@ -135,21 +159,7 @@ def _documents(db, organization_id, branch_id, as_of, context, *, priced_only=Fa
         return
     if ledger.data_context != context:
         reject('STOCK_CONTEXT_CHANGED', 'Receipt prices belong to a different source policy.', 409)
-    reversal = aliased(StockMovement)
-    reversed_by_date = select(reversal.id).where(
-        reversal.reverses_id == StockMovement.id, reversal.kind == 'reversal',
-        reversal.ledger_id == ledger.id, reversal.organization_id == organization_id,
-        reversal.branch_id == branch_id, reversal.business_date <= as_of)
-    if through_sequence is not None:
-        reversed_by_date = reversed_by_date.where(reversal.sequence <= through_sequence)
-    statement = (select(StockMovement, StockReceiptPrice)
-        .join(StockReceiptPrice, StockReceiptPrice.movement_id == StockMovement.id, isouter=not priced_only)
-        .where(StockMovement.ledger_id == ledger.id, StockMovement.organization_id == organization_id,
-               StockMovement.branch_id == branch_id, StockMovement.kind == 'receipt',
-               StockMovement.business_date <= as_of, ~reversed_by_date.exists())
-        .order_by(StockMovement.sequence))
-    if through_sequence is not None:
-        statement = statement.where(StockMovement.sequence <= through_sequence)
+    statement = receipt_statement(ledger, as_of, priced_only=priced_only, through_sequence=through_sequence)
     if supplier_name is not None:
         statement = statement.where(StockReceiptPrice.supplier_name == supplier_name)
     for movement, evidence in db.execute(statement.execution_options(yield_per=128)):
