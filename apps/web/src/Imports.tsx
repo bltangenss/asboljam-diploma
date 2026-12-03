@@ -107,6 +107,23 @@ export default function Imports(c:Context) {
  const setManualControl=useCallback((value:ManualImportControl)=>{manualControl.current=value},[]);
  const history=useData(`/imports?limit=20&cursor=${cursor||'0'}`,historyRevision+c.revision);
  const version=useRef(0),pending=useRef(false),mounted=useRef(true);
+ const resultTitle=useRef<HTMLHeadingElement>(null),errorNotice=useRef<HTMLDivElement>(null);
+ const focusRequest=useRef<{from:Element|null;version:number}|null>(null);
+ function requestManualFocus(){
+  focusRequest.current=manualEntry?{from:document.activeElement,version:version.current}:null;
+ }
+ useLayoutEffect(()=>{
+  const request=focusRequest.current;
+  if(!request||action&&!done||!error&&!preview)return;
+  focusRequest.current=null;
+  const target=error&&!uncertain?errorNotice.current:resultTitle.current;
+  if(!target||request.version!==version.current||document.querySelector('[aria-modal="true"],dialog[open]'))return;
+  const active=document.activeElement;
+  // A disabled submit button can return focus to the body. A different control is the user's choice.
+  if(active&&active!==document.body&&active!==request.from)return;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'center',behavior:'instant'});
+ },[action,error,preview,done,uncertain]);
  const commitKeys=useRef(new Map<string,string>());
  const manualBlocked=Boolean(manualEntry&&c.workspaceBlocked);
  const busy=Boolean(action)||posBusy,locked=action==='commit'||action==='recover'||uncertain||posBusy||Boolean(manualEntry&&action)||manualBlocked;
@@ -127,6 +144,7 @@ export default function Imports(c:Context) {
  useEffect(()=>{if(requestedBatch)void openBatch(requestedBatch)},[requestedBatch,user?.id,user?.organization_id]);
 
  function resetPreview() {
+  focusRequest.current=null;
   manualConfirmed.current=false;
   const next=++version.current;pending.current=false;
   setPreview(null);setDone(false);setReviewed(false);setUncertain(false);setError('');setAction('');setErrorPage(0);return next;
@@ -192,12 +210,13 @@ export default function Imports(c:Context) {
  }
  async function validateText(csvText:string) {
   if(!canImport||!types.includes(kind)||!csvText||pending.current||!online||manualEntry&&c.workspaceBlocked)return;
+  requestManualFocus();
   const effectiveSource=!real&&manual?.source?manual.source:sourceId;
   const effectiveMapping=(ingredientMode||firstBranchMode)&&!real?'canonical-v1':mappingVersion;
   if(!sourceCode.test(effectiveSource)||!sourceCode.test(effectiveMapping)||(declaredHash&&!/^[a-fA-F0-9]{64}$/.test(declaredHash))){setError(t('importSourceInvalid'));return}
   if(real&&(!configuredSource||sourceId!==configuredSource.source_id||mappingVersion!==configuredSource.mapping_version)){setError(t('importSourceInvalid'));return}
   if(mode==='correction'&&(!correctionKinds.includes(kind)||reason.trim().length<3)){setError(t('importReasonRequired'));return}
-  const current=begin(resetPreview());setAction('preview');
+  const current=begin(resetPreview());requestManualFocus();setAction('preview');
   try {
    const result=await api.post<ImportBatchView>('/imports/preview',{kind,csv_text:csvText,mode,
     ...(mode==='correction'?{reason:reason.trim(),...(correctsBatch?{corrects_batch_id:correctsBatch}:{})}:{}),
@@ -231,7 +250,7 @@ export default function Imports(c:Context) {
  async function commit() {
   if(!preview||!canImport||!types.includes(preview.kind)||!(preview.can_commit??preview.valid)||done||pending.current||!online||manualEntry&&c.workspaceBlocked||firstBranchMode&&!bootstrap)return;
   if(preview.mode==='correction'&&!reviewed)return;
-  const batch=preview,current=begin();setAction('commit');setError('');
+  const batch=preview,current=begin();requestManualFocus();setAction('commit');setError('');
   let key=commitKeys.current.get(batch.id);
   if(!key){key=crypto.randomUUID();commitKeys.current.set(batch.id,key)}
   try {
@@ -247,7 +266,7 @@ export default function Imports(c:Context) {
  }
  async function checkStatus() {
   if(!preview||pending.current||!online)return;
-  const current=begin();await recover(preview,current);finish(current);
+  const current=begin();requestManualFocus();await recover(preview,current);finish(current);
  }
  async function openBatch(id:string) {
   if(locked)return;
@@ -303,7 +322,7 @@ export default function Imports(c:Context) {
   {!canImport&&<div className="alert info" role="status">{t('readOnlyImports')}</div>}
   <div className="import-context"><ShieldCheck size={20} aria-hidden="true"/><p>{t(real?'realImportNotice':'syntheticImportNotice')}{c.dataContext?.usage_mode==='TEST'&&<strong> · {t('testDataContext')}</strong>}{real&&configuredSource&&<span> · {t('branch')}: {configuredSource.branch_id}</span>}</p></div>
   <ol className="import-progress" aria-label={copy('Импорт қадамдары','Этапы импорта')}>{steps.map((label,index)=><li key={label} className={index<currentStep?'is-complete':index===currentStep?'is-current':''} aria-current={index===currentStep?'step':undefined}><span aria-hidden="true">{index<currentStep?<Check size={17}/>:index+1}</span><strong>{label}</strong></li>)}</ol>
-  {error&&<div className="alert danger" role="alert">{error}</div>}
+  {error&&<div ref={errorNotice} className="alert danger" role="alert" tabIndex={-1}>{error}</div>}
   {busy&&<div className="alert info" role="status">{t(action==='recover'?'importRecovering':action==='commit'?'importSaving':'importLoading')}</div>}
   <section className="panel import-panel import-builder">
    <div className="import-section-heading"><span className="import-section-number">01</span><div><h2>{copy('Қандай дерек қосасыз?','Какие данные добавляем?')}</h2></div></div>
@@ -316,7 +335,7 @@ export default function Imports(c:Context) {
     <button type="button" className="button secondary" disabled={locked||!bootstrap} aria-pressed={firstBranchMode} onClick={()=>chooseManual('first-branch')}>{copy('Қолмен енгізу','Ввести вручную')}</button>
     <button type="button" className="button secondary" disabled={locked} aria-pressed={!firstBranchMode} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button></div>}
    {canImport&&mode==='correction'&&<><div className="alert info">{t('importCorrectionHint')}{correctsBatch&&<span> · {t('importCorrects')}: {correctsBatch}</span>}</div><label>{t('importCorrectionReason')}<input aria-label={t('importCorrectionReason')} minLength={3} maxLength={1000} value={reason} disabled={locked} onChange={event=>{resetPreview();setReason(event.target.value)}}/></label>{reason.trim().length<3&&<p className="muted">{t('importReasonRequired')}</p>}</>}
-   <div className="import-section-heading"><span className="import-section-number">02</span><div><h2>{menuMode?copy('Мәзірдегі тағамдар','Блюда в меню'):countMode?copy('Бастапқы қалдықты енгізіңіз','Введите начальные остатки'):copy('Файлды таңдаңыз','Выберите файл')}</h2><p>{copy('Тексеру деректерді сақтамайды. Нәтижесін алдымен көресіз.','Проверка ещё не сохраняет данные. Сначала вы увидите результат.')}</p></div></div>
+   <div className="import-section-heading"><span className="import-section-number">02</span><div><h2>{menuMode?copy('Мәзірдегі тағамдар','Блюда в меню'):countMode?copy('Бастапқы қалдықты енгізіңіз','Введите начальные остатки'):manual?.step[kk?0:1]||copy('Файлды таңдаңыз','Выберите файл')}</h2><p>{copy('Тексеру деректерді сақтамайды. Нәтижесін алдымен көресіз.','Проверка ещё не сохраняет данные. Сначала вы увидите результат.')}</p></div></div>
    {canImport&&catalogEntry&&user?.role==='admin'&&mode==='append'&&<div className="pos-mode" role="group"
     aria-label={catalogEntry==='menu'?copy('Мәзірді енгізу тәсілі','Способ ввода меню'):copy('Ингредиенттерді енгізу тәсілі','Способ ввода ингредиентов')}>
     <button className="button secondary" disabled={locked} aria-pressed={manualEntry===catalogEntry} onClick={()=>chooseManual(catalogEntry)}>{copy('Қолмен енгізу','Ввести вручную')}</button>
@@ -337,7 +356,7 @@ export default function Imports(c:Context) {
    </div>
   </section>
   {preview&&<section className="panel import-review" aria-label={t('importResult')}>
-   <div className={`import-review-lead ${done?'is-saved':readyToSave?'is-valid':'needs-fix'}`}><span aria-hidden="true">{done?<CheckCircle2 size={28}/>:readyToSave?<ShieldCheck size={28}/>:<CircleAlert size={28}/>}</span><div><small>{copy('03 / 04 · Тексеру және сақтау','03 / 04 · Проверка и сохранение')}</small><h2>{done?copy('Деректер сақталды','Данные сохранены'):uncertain?copy('Сақтау нәтижесін тексеру керек','Нужно проверить результат сохранения'):readyToSave?copy('Тексерілді. Сақтауға дайын.','Проверено. Можно сохранить.'):preview.valid?copy('Файлды қайта тексеріңіз','Проверьте файл повторно'):copy('Алдымен қателерді түзетіңіз','Сначала исправьте ошибки')}</h2><p>{done?copy('Нәтиже төменде. Келесі қадамға өтуге болады.','Результат ниже. Можно перейти к следующему шагу.'):uncertain?copy('Жауап алынбады. Жаңа импорт бастамай, осы импорттың күйін тексеріңіз.','Ответ не получен. Проверьте статус этого импорта, прежде чем начинать новую загрузку.'):readyToSave?copy('Жолдарды қарап, импортты бөлек батырмамен растаңыз.','Просмотрите строки и подтвердите импорт отдельной кнопкой.'):copy('Осы тексеру бойынша сақтау қолжетімсіз. CSV файлын қарап, қайта тексеріңіз.','Сохранение по этой проверке недоступно. Просмотрите CSV и проверьте его снова.')}</p></div></div>
+   <div className={`import-review-lead ${done?'is-saved':readyToSave?'is-valid':'needs-fix'}`}><span aria-hidden="true">{done?<CheckCircle2 size={28}/>:readyToSave?<ShieldCheck size={28}/>:<CircleAlert size={28}/>}</span><div><small>{copy('03 / 04 · Тексеру және сақтау','03 / 04 · Проверка и сохранение')}</small><h2 ref={resultTitle} tabIndex={-1}>{done?copy('Деректер сақталды','Данные сохранены'):uncertain?copy('Сақтау нәтижесін тексеру керек','Нужно проверить результат сохранения'):readyToSave?copy('Тексерілді. Сақтауға дайын.','Проверено. Можно сохранить.'):preview.valid?copy('Файлды қайта тексеріңіз','Проверьте файл повторно'):copy('Алдымен қателерді түзетіңіз','Сначала исправьте ошибки')}</h2><p>{done?copy('Нәтиже төменде. Келесі қадамға өтуге болады.','Результат ниже. Можно перейти к следующему шагу.'):uncertain?copy('Жауап алынбады. Жаңа импорт бастамай, осы импорттың күйін тексеріңіз.','Ответ не получен. Проверьте статус этого импорта, прежде чем начинать новую загрузку.'):readyToSave?copy('Жолдарды қарап, импортты бөлек батырмамен растаңыз.','Просмотрите строки и подтвердите импорт отдельной кнопкой.'):manualEntry?copy('Енгізілген өрістерді түзетіп, қайта тексеріңіз.','Исправьте введённые данные и повторите проверку.'):copy('Осы тексеру бойынша сақтау қолжетімсіз. CSV файлын қарап, қайта тексеріңіз.','Сохранение по этой проверке недоступно. Просмотрите CSV и проверьте его снова.')}</p></div></div>
    <div className="panel-heading"><div><h3>{kindName(preview.kind)}</h3><p>{previewMode==='correction'?t('importCorrection'):t('importAppend')} · {timestamp(preview.created_at)}</p></div><Badge tone={done||readyToSave?'green':'amber'}>{done?t('importCommitted'):uncertain?copy('Нәтиже расталмады','Результат не подтверждён'):readyToSave?t('valid'):preview.valid?t('preview'):t('noImport')}</Badge></div>
    <div style={{padding:'0 24px 16px'}}>
     {preview.branch_ids&&<p>{t('branch')}: {preview.branch_ids.join(', ')||'—'}</p>}

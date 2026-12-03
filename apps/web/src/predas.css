@@ -217,7 +217,7 @@ footer{border-top:1px solid var(--p-line);color:var(--p-faint);font-size:12.5px;
 .day-context{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:10px;color:var(--p-muted);font-size:14px}
 .day-context strong{color:var(--p-ink-2);font-weight:600}
 .day-context svg{color:var(--p-brand)}
-.today-page .today-source-note{background:transparent;border:0;padding:0;margin:-8px 0 22px;color:var(--p-faint);font-size:13px}
+.today-page .today-source-note{background:transparent;border:0;padding:0;margin:-8px 0 22px;color:var(--p-muted);font-size:13px}
 .day-section-title{display:flex;align-items:baseline;gap:10px;font-size:13px;font-weight:600;color:var(--p-muted);letter-spacing:.01em;margin:0 0 12px}
 .day-section-title span{font-weight:500;color:var(--p-faint)}
 .today-page .next-action.day-focus{background:var(--p-tint);color:var(--p-ink);border:1px solid var(--p-tint-2);border-radius:22px;padding:30px 32px;min-height:0;box-shadow:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px}
