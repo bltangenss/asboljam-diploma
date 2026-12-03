@@ -126,6 +126,9 @@ class TailApiTests(unittest.TestCase):
     def test_auto_and_factors_match_manual_trim_and_preserve_validation_of_omitted_values(self):
         data=sales('test-meal',112,(280,))+sales('second',120,(300,301))
         filtered=sales('test-meal',112)+sales('second',120)
+        for group in (data,filtered):
+            previous = next(row for row in group if row['date']==END.isoformat() and row['meal_id']=='test-meal')
+            previous.update(price_kzt='2000', promo=1)
         def factor(lag):
             return dict(branch_id=BRANCH,date=(END-timedelta(days=lag)).isoformat(),factor='nauryz',value=str(lag%2),data_origin='REAL')
         factors=[factor(i) for i in range(-1,120)]
@@ -144,7 +147,13 @@ class TailApiTests(unittest.TestCase):
             self.assertNotIn('history_window',expected['metadata'])
         _,archived=self.result(self.queue(history_window=MODE,model='hist_gradient_boosting_factors'))
         self.assertEqual(archived['explanation']['source'],'saved_job_snapshot')
-        self.assertEqual(set(m['meal_id'] for m in archived['explanation']['rows']),{'test-meal','second'})
+        explained = {row['meal_id']:row['features'] for row in archived['explanation']['rows']}
+        self.assertEqual(set(explained),{'test-meal','second'})
+        self.assertEqual((explained['test-meal']['nauryz'],explained['second']['nauryz']),(1,1))
+        self.assertEqual((explained['test-meal']['promo_lag_1'],explained['second']['promo_lag_1']),(1,0))
+        self.assertEqual(explained['second']['menu_price_ratio'],1)
+        self.assertAlmostEqual(explained['test-meal']['menu_price_ratio'],2000 / ((27 * 1000 + 2000) / 28))
+        self.assertAlmostEqual(explained['test-meal']['stockout_recent'],3/7)
         self.assertEqual(archived['metadata']['factor_model'],actual['metadata']['factor_model'])
         bad=deepcopy(data);bad[0]['price_kzt']='invalid'
         with self.assertRaisesRegex(ValueError,'price_kzt'):

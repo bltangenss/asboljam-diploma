@@ -538,9 +538,10 @@ def _sales_extras(sales: list[dict], branch_id: str, origin: date) -> tuple:
     return tuple(sorted(result))
 
 
-def forecast_factor_inputs(sales, branch_id, origin, target, factors, history_window):
+def forecast_factor_inputs(sales, branch_id, origin, target, factors, history_window, *, require_sales_extras=False):
+    """Select exactly the external and till inputs for evaluation or replay of a saved factor run."""
     factor_rows = _factor_rows(factors, branch_id, target)
-    extras = _sales_extras(sales,branch_id,origin) if factor_rows else ()
+    extras = _sales_extras(sales,branch_id,origin) if factor_rows or require_sales_extras else ()
     if history_window is not None:
         starts = {row['meal_id']:row['start'] for row in history_window['meals']}
         first = min(starts.values())

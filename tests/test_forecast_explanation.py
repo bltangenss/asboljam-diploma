@@ -9,7 +9,7 @@ import unittest
 from sqlalchemy.orm import sessionmaker
 
 from apps.api.db import Forecast, Job, make_engine
-from apps.api.engine import _hash, _normalize_sales
+from apps.api.engine import FACTOR_MODEL, _factor_rows, _hash, _normalize_sales, _sales_extras
 from apps.api.forecast_explanation import explain_forecast
 from apps.api.importing import natural_key
 from apps.api.lineage import VERSION, row_digest
@@ -32,7 +32,7 @@ class ExplanationTests(unittest.TestCase):
             predictions=[dict(meal_id='01', point_forecast=77)], metadata={'data_hash': _hash(history)})
 
     def explain(self, *, result=None, snapshot=None, with_job=True, job_org='A'):
-        with self.sessions.begin() as db:
+        with self.sessions() as db:
             f = Forecast(id='f', organization_id='A', branch_id='1', result=result or self.result)
             db.add(f)
             if with_job:
@@ -94,15 +94,16 @@ class ExplanationTests(unittest.TestCase):
         self.assertEqual(self.explain(result=result)['reason'], 'SAVED_RESULT_MISMATCH')
 
     def test_factor_inputs_include_saved_assumptions_without_causal_claims(self):
+        self.sales[-1]['promo'] = 1  # The archived v1 explicitly assumed no promotion on the target date.
         result = deepcopy(self.result);result['model'] = 'hist_gradient_boosting_factors'
         result['metadata']['factor_model'] = {'features': ['lag_1', 'menu_price_ratio', 'promo', 'stockout_recent', 'rainfall_mm'],
             'used': [{'code': 'rainfall_mm', 'target_value': 4}]}
         explanation = self.explain(result=result)
         self.assertEqual(explanation['rows'][0]['features'], {'lag_1': 83.0, 'menu_price_ratio': 1.0, 'promo': 0.0, 'stockout_recent': 0.0, 'rainfall_mm': 4.0})
         self.assertEqual(explanation['interpretation'], 'reconstructed_inputs_not_causal_contributions')
+        self.assertEqual(explanation['external_factor_source'], 'saved_model_metadata')
 
     def test_explanation_binds_recorded_promotion_and_price_to_the_same_saved_source(self):
-        from apps.api.engine import FACTOR_MODEL, _sales_extras
         self.sales[-1]['promo'] = 1
         meta = {'feature_version':'past_sales_v2', 'features':['promo_lag_1','menu_price_ratio'],
                 'factors_hash':_hash(()), 'sales_extras_hash':_hash(_sales_extras(self.sales,'1',date(2025,12,31)))}
@@ -110,10 +111,50 @@ class ExplanationTests(unittest.TestCase):
         self.assertEqual(self.explain(result=result)['rows'][0]['features'], {'promo_lag_1':1.0,'menu_price_ratio':1.0})
 
     def test_changed_sale_price_without_changed_portions_does_not_explain_a_saved_factor_run(self):
-        from apps.api.engine import FACTOR_MODEL, _sales_extras
         meta = {'feature_version':'past_sales_v2', 'features':['menu_price_ratio'],'factors_hash':_hash(()),
                 'sales_extras_hash':_hash(_sales_extras(self.sales,'1',date(2025,12,31)))}
         result = {**self.result, 'model':FACTOR_MODEL, 'metadata':{**self.result['metadata'], 'factor_model':meta}}
         altered = deepcopy(self.sales)
         altered[-1]['price_kzt']='1201'
         self.assertEqual(self.explain(result=result,snapshot={'sales':altered})['reason'],'SAVED_INPUT_MISMATCH')
+
+    def test_external_target_must_match_the_frozen_rows_and_final_feature_list(self):
+        source = [{'branch_id': '1', 'date': '2026-01-01', 'factor': 'precipitation_mm', 'value': '4'}]
+        card = {
+            'feature_version': 'past_sales_v2', 'features': ['precipitation_mm', 'promo_lag_1'],
+            'used': [{'code': 'precipitation_mm', 'target_value': 4.0}],
+            'factors_hash': _hash(_factor_rows(source, '1', date(2026, 1, 1))),
+            'sales_extras_hash': _hash(_sales_extras(self.sales, '1', date(2025, 12, 31))),
+        }
+        def explain(card, rows, features=None):
+            metadata = {**self.result['metadata'], 'factor_model': card}
+            if features is not None:
+                metadata['features'] = features
+            result = {**self.result, 'model': FACTOR_MODEL, 'metadata': metadata}
+            return self.explain(result=result, snapshot={'sales': self.sales, 'day_factors': rows})
+
+        verified = explain(card, source, card['features'])
+        self.assertEqual(verified['rows'][0]['features'], {'precipitation_mm': 4.0, 'promo_lag_1': 0.0})
+        self.assertEqual(verified['external_factor_source'], 'saved_day_factors')
+        self.assertEqual(explain(card, source, ['precipitation_mm'])['reason'], 'SAVED_INPUT_MISMATCH')
+        cases = {
+            'raw target value changed': (card, [dict(source[0], value='5')]),
+            'saved target value changed': (dict(card, used=[{'code': 'precipitation_mm', 'target_value': 5}]), source),
+            'feature omitted from final list': (dict(card, features=['promo_lag_1']), source),
+            'required raw digest missing': ({k: v for k, v in card.items() if k != 'factors_hash'}, source),
+            'required till digest missing': ({k: v for k, v in card.items() if k != 'sales_extras_hash'}, source),
+        }
+        for change, (altered_card, rows) in cases.items():
+            with self.subTest(change=change):
+                self.assertEqual(explain(altered_card, rows), {'source': 'unavailable', 'reason': 'SAVED_INPUT_MISMATCH', 'rows': []})
+
+    def test_an_absent_sparse_target_factor_is_unknown(self):
+        # Historically recorded on fasting days only. Absence on the target is a legitimate missing value.
+        rows = [{'branch_id': '1', 'date': '2025-12-31', 'factor': 'iftar_minutes', 'value': '1080'}]
+        card = {'feature_version': 'past_sales_v2', 'features': ['iftar_minutes'],
+                'used': [{'code': 'iftar_minutes', 'target_value': None}],
+                'factors_hash': _hash(_factor_rows(rows, '1', date(2026, 1, 1))),
+                'sales_extras_hash': _hash(_sales_extras(self.sales, '1', date(2025, 12, 31)))}
+        result = {**self.result, 'model': FACTOR_MODEL, 'metadata': {**self.result['metadata'], 'factor_model': card}}
+        explanation = self.explain(result=result, snapshot={'sales': self.sales, 'day_factors': rows})
+        self.assertEqual(explanation['rows'][0]['features'], {'iftar_minutes': None})
