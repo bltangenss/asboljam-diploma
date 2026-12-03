@@ -3,6 +3,8 @@ import SupplierOrderDownload from './SupplierOrderDownload';
 import DecisionReceipt from './DecisionReceipt';
 import ProcurementBudgetRecovery from './ProcurementBudgetRecovery';
 import ProcurementMenuCapacity from './ProcurementMenuCapacity';
+import ProcurementLeadTimes from './ProcurementLeadTimes';
+import {procurementQuantity} from './procurementShortage';
 import ApprovalOverlap from './ApprovalOverlap';
 import ForecastExplanation from './ForecastExplanation';
 import ForecastPortionAdjustment from './ForecastPortionAdjustment';
@@ -242,7 +244,9 @@ export function Procurement(c:Context & {id?:string}) {
  const currentBranch=name(items(branches.data).find(row=>String(row.branch_id)===String(d.branch_id||branch))?.branch_name||d.branch_id||branch);
  const ing=(row:Row)=>name(row.ingredient_name||items(ingredients.data).find(i=>String(i.ingredient_id)===String(row.ingredient_id))?.ingredient_name||row.ingredient_id);
  const supplierName=(row:Row)=>name(row.supplier_name||items(suppliers.data).find(s=>String(s.supplier_id)===String(row.supplier_id))?.supplier_name||row.supplier_id);
- const lines:Row[]=r.lines||[],requirements:Row[]=r.requirements||[],shortages=requirements.filter(row=>Number(row.shortage_qty)>0);
+ const lines:Row[]=r.lines||[],requirements:Row[]=r.requirements||[],shortages=requirements.flatMap(row=>{
+  const qty=procurementQuantity(row.shortage_qty);return qty?.aboveTolerance?[{row,quantity:qty.label}]:[];
+ });
  const supplierGroups=Array.from(new Set(lines.map(row=>String(row.supplier_id)))).map(key=>({key,rows:lines.filter(row=>String(row.supplier_id)===key)}));
  const filteredPlans=items(state.data).filter(row=>!statusFilter||row.status===statusFilter);
  const dayPlans=!id?items(state.data).filter(row=>row.target_date===(selected?.target_date||shiftDate(c.forecastOrigin,1))):[];
@@ -303,7 +307,11 @@ export function Procurement(c:Context & {id?:string}) {
    {r.demand_basis==='production_plan'&&(r.production_plan_evidence?<ProductionEvidence plan={r.production_plan_evidence} context={c}/>:<p className="alert warning">{wording(lang,'Дайындау негізінің мәліметтері қолжетімсіз.','Подробности основания приготовления недоступны.')}</p>)}
    <section className="purchase-result-summary"><div className="purchase-total"><span className="planning-eyebrow">{t('purchaseCost')}</span><strong>{money(r.total_cost)}</strong><p>{wording(lang,'Упаковкалар бойынша есептелген сатып алу.','Закупка рассчитана целыми упаковками.')}</p></div><dl><div><dt>{t('budget')}</dt><dd>{money(r.budget)}</dd></div><div><dt>{t('remaining')}</dt><dd>{money(r.remaining_budget)}</dd></div><div><dt>{t('shortages')}</dt><dd className={Number(r.shortage_count)>0?'text-danger':''}>{fmt(r.shortage_count)}</dd></div></dl></section>
    <div className={`planning-check ${r.constraints_valid===true?'verified':'unverified'}`}><ShieldCheck size={19}/><span>{r.constraints_valid===true?wording(lang,'Упаковка, бюджет және сыйымдылық шектеулері тексерілді.','Ограничения упаковок, бюджета и вместимости проверены.'):wording(lang,'Шектеулер тексерілгені расталмаған. Нәтижені тексеріңіз.','Проверка ограничений не подтверждена. Проверьте результат.')}</span></div>
-   {Number(r.shortage_count)>0&&<section className="shortage-decision" aria-label={wording(lang,'Не жетпейді','Чего не хватит')}><div><AlertTriangle size={23}/><h2>{wording(lang,'Не жетпейді','Чего не хватит')} · {r.shortage_count}</h2></div><p>{wording(lang,'Бұл қажеттілікті жоспар толық жаппайды. Есептеудің «оптимал» мәртебесі тапшылық жоқ дегенді білдірмейді.','План покрывает эту потребность не полностью. Оптимальный статус решателя не означает отсутствия дефицита.')}</p><ul>{shortages.map(row=><li key={row.ingredient_id}><strong>{ing(row)}</strong><span>{fmt(row.shortage_qty,3)} {row.unit}</span></li>)}</ul>
+   {Number(r.shortage_count)>0&&<section className="shortage-decision" aria-label={wording(lang,'Не жетпейді','Чего не хватит')}><div><AlertTriangle size={23}/><h2>{wording(lang,'Не жетпейді','Чего не хватит')} · {r.shortage_count}</h2></div><p>{wording(lang,'Бұл қажеттілікті жоспар толық жаппайды. Есептеудің «оптимал» мәртебесі тапшылық жоқ дегенді білдірмейді.','План покрывает эту потребность не полностью. Оптимальный статус решателя не означает отсутствия дефицита.')}</p><ul>{shortages.map(({row,quantity})=><li key={row.ingredient_id}><strong>{ing(row)}</strong><span>{quantity} {row.unit}</span></li>)}</ul>
+    {id&&d.id===id&&d.branch_id===branch&&user?.id&&['admin','manager','analyst'].includes(user.role)&&
+      (d.organization_id==null||d.organization_id===user.organization_id)&&<ProcurementLeadTimes
+       key={JSON.stringify([user.organization_id,user.id,user.role,branch,id,d.version,r.target_date,c.dataContext?.source,c.dataContext?.data_origin,c.dataContext?.usage_mode])}
+       context={c} plan={{...r,...d}}/>}
     {id&&d.id===id&&d.branch_id===branch&&r.budget_recovery&&<ProcurementBudgetRecovery context={c} plan={{...r,...d}} report={r.budget_recovery} requirements={requirements} canPlan={canPlan}/>}
     {id&&d.id===id&&d.branch_id===branch&&r.demand_basis==='production_plan'&&r.production_plan_evidence?.id&&<ProcurementMenuCapacity key={JSON.stringify([c.user.id,branch,id,d.version])} context={c} plan={{...r,...d}}/>}
    </section>}

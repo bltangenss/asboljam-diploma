@@ -1,0 +1,27 @@
+.procurement-lead-times {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #dfbd7c;
+}
+.procurement-lead-times summary { cursor: pointer; font-weight: 600; line-height: 1.5; padding-block: .5rem; }
+.procurement-lead-times summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.procurement-lead-times p { max-width: 78ch; line-height: 1.55; }
+.procurement-lead-times h3 { margin: 1.25rem 0 .5rem; font-size: 1rem; overflow-wrap: anywhere; }
+.procurement-lead-times table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.procurement-lead-times td, .procurement-lead-times th {
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  padding: .55rem .35rem;
+  border-bottom: 1px solid #f1d8a8;
+}
+.procurement-lead-times th { font-size: .8rem; }
+.procurement-lead-times td { font-size: .9rem; }
+.procurement-lead-times th[scope="row"] { font-size: .9rem; }
+.procurement-lead-times th small { display: block; font-weight: normal; }
+.procurement-lead-times time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 480px) {
+  .shortage-decision > ul > li > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: end; }
+  .procurement-lead-times .lead-time-table-wrap { overflow-x: auto; }
+  .procurement-lead-times th:last-child { width: 6rem; }
+}

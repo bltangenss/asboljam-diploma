@@ -34,6 +34,7 @@ def main():
     parser.add_argument('--auto-history', action='store_true', help='Include 112 days repeating a fixed weekly sales pattern')
     parser.add_argument('--demand-outlook', action='store_true', help='Include 154 days for the two-week HGB outlook and four historical tests')
     parser.add_argument('--supplier-order', action='store_true', help='Require a small rice order and include unplanned cooking oil for receiving tests')
+    parser.add_argument('--lead-time-options', action='store_true', help='Include delayed and unavailable supplier offers for a dated shortage')
     args = parser.parse_args()
     if args.day_close_transfer and not args.real_test:
         parser.error('--day-close-transfer requires --real-test')
@@ -112,6 +113,18 @@ def main():
                 row['units_sold'] = 24
         data['inventory_lots'][0]['on_hand_qty'] = '0.4'
         supplier_fixture = {'supplier_order': {'supplier_id':'stock-test-supplier', 'extra_ingredient_id':oil}}
+    if args.lead_time_options:
+        for counted_lot in data['inventory_lots']:
+            if counted_lot['ingredient_id'] == ingredient:
+                counted_lot['on_hand_qty'] = '0.4'
+        for supplier, name, days, maximum in (
+            ('early-two', 'Two-day test supplier', 2, 8),
+            ('early-five', 'Five-day test supplier', 5, 10),
+            ('unavailable', 'Unavailable test supplier', 7, 0),
+        ):
+            data['suppliers'].append(dict(supplier_id=supplier, supplier_name=name, lead_time_days=1))
+            data['supplier_offers'].append(dict(supplier_id=supplier, ingredient_id=ingredient, pack_qty='1',
+                unit_cost_kzt='800', min_packs=0, max_packs=maximum, lead_time_days=days))
     data = {kind:[dict(row, data_origin=data_origin) for row in rows] for kind,rows in data.items()}
     with factory.begin() as db:
         created = bootstrap_tenant(db, organization_id=organization_id, name='ARTIFICIAL ' + ('REAL TEST' if args.real_test else 'SYNTHETIC') + ' stock browser fixture',

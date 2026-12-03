@@ -3268,6 +3268,46 @@
         }
       }
     },
+    "/api/v1/plans/{plan_id}/lead-time-options": {
+      "get": {
+        "summary": "Lead Times",
+        "operationId": "lead_times_api_v1_plans__plan_id__lead_time_options_get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadTimeReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plans/{plan_id}/approval-overlap": {
       "get": {
         "summary": "Read",
@@ -10679,6 +10719,117 @@
         ],
         "title": "LaunchScenario"
       },
+      "LeadTimeReport": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "plan_version": {
+            "type": "integer",
+            "title": "Plan Version"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "data_origin": {
+            "type": "string",
+            "enum": [
+              "SYNTHETIC",
+              "REAL"
+            ],
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "enum": [
+              "DEMO",
+              "TEST",
+              "PILOT"
+            ],
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "const": "frozen_offer_lead_days_v1",
+            "title": "Method"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "snapshot_unavailable",
+                  "evidence_mismatch",
+                  "calculation_limit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MissedOffer"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "plan_version",
+          "branch_id",
+          "forecast_id",
+          "target_date",
+          "data_origin",
+          "usage_mode",
+          "source",
+          "method",
+          "status",
+          "reason",
+          "items"
+        ],
+        "title": "LeadTimeReport"
+      },
       "Line": {
         "properties": {
           "meal_id": {
@@ -11304,6 +11455,80 @@
           "channels"
         ],
         "title": "MenuChannelComparison"
+      },
+      "MissedOffer": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit"
+          },
+          "shortage_qty": {
+            "type": "string",
+            "title": "Shortage Qty"
+          },
+          "supplier_id": {
+            "type": "string",
+            "title": "Supplier Id"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
+          },
+          "lead_time_days": {
+            "type": "integer",
+            "title": "Lead Time Days"
+          },
+          "order_by_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order By Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "shortage_qty",
+          "supplier_id",
+          "supplier_name",
+          "lead_time_days",
+          "order_by_date"
+        ],
+        "title": "MissedOffer"
       },
       "MissingMeal": {
         "properties": {

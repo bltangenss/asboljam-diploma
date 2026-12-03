@@ -545,6 +545,7 @@
       ],
       "api": [
         "GET /plans/{id}",
+        "GET /plans/{id}/lead-time-options",
         "POST /plans/{id}/approve",
         "POST /plans/{id}/reject",
         "GET /plans/{id}/export",
@@ -554,6 +555,7 @@
         "requirements",
         "supplier_lines",
         "shortage_warning",
+        "earlier_order_dates_for_saved_offers",
         "version",
         "decision_reason",
         "review_exact_version_decision_receipt",
