@@ -6,6 +6,7 @@ export default function DataWorkspace(c:Context){
  const writable=c.dataContext?.operations_enabled===true;
  const sales=writable&&['admin','manager'].includes(c.user.role),stock=writable&&['admin','manager','warehouse'].includes(c.user.role);
  const tasks=[
+  {title:copy('Мәзірге тағам қосу','Добавить блюда в меню'),text:copy('Кассадағы кодты, атауды және бағаны қолмен енгізіңіз.','Введите код, название и цену каждого блюда без файла.'),icon:PenLine,path:'/imports?kind=meals&entry=menu',allowed:writable&&c.user.role==='admin'},
   {title:copy('Асүйдегі шығынды тексеру','Проверить потери на кухне'),text:copy('Есептен шығару себептері, тағамдар және есепке алынбаған күндер.','Причины списаний, блюда и дни без измерений.'),icon:History,path:'/kitchen-losses',allowed:['admin','manager','analyst'].includes(c.user.role)},
   {title:copy('Рецепт құнын тексеру','Проверить стоимость рецептов'),text:copy('Ағымдағы жеткізуші бағалары бойынша ингредиенттер және баға сценарийі.','Ингредиенты по текущим предложениям поставщиков и сценарий цены.'),icon:TrendingUp,path:'/cost-insights',allowed:true},
   {title:copy('Сатылымды қосу','Добавить продажи'),text:copy('Әр тағам бойынша күнделікті сатылым. Болжам үшін кемінде 84 үздіксіз күн қажет.','Продажи по блюдам за каждый день. Для прогноза нужны минимум 84 дня подряд.'),icon:FileInput,path:'/imports?kind=daily_sales',allowed:sales},

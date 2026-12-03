@@ -264,6 +264,7 @@
       ],
       "api": [],
       "controls_and_data": [
+        "add_menu_dishes_manually",
         "add_sales",
         "add_counted_stock",
         "explicit_correction",
@@ -327,6 +328,8 @@
       ],
       "controls_and_data": [
         "CSV_file",
+        "manual_menu_entries",
+        "manual_stock_counts",
         "kind",
         "source",
         "received_text_hash",

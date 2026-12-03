@@ -1,22 +1,15 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {api,name,type Context,type Row} from './shared';
+import {api,name,type Row} from './shared';
+import {importDecimal as decimal, type ManualImportProps} from './manualImport';
 import './stock-count-entry.css';
 
-export type StockCountControl={dirty:()=>boolean;discard:()=>void;saved:()=>void};
 type Entry={key:string;ingredient:string;lot:string;expiry:string;quantity:string};
-type Props={c:Context;disabled:boolean;confirmed:boolean;onInvalidate:()=>void;onPreview:(csv:string)=>Promise<void>;onControl:(control:StockCountControl)=>void;onNew:()=>void};
 const empty=():Entry=>({key:crypto.randomUUID(),ingredient:'',lot:'',expiry:'',quantity:''});
 const identifier=/^[A-Za-z0-9_-]{1,64}$/;
 function validDate(value:string){const stamp=Date.parse(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===value}
-function decimal(value:string){
- if(!/^\d+(?:[.,]\d{1,9})?$/.test(value)||value.length>32)return null;
- const canonical=value.replace(',','.'),[whole,fraction='']=canonical.split('.'),digits=whole.replace(/^0+(?=\d)/,'');
- if(digits.length>13||digits.length===13&&(digits>'1000000000000'||digits==='1000000000000'&&/[1-9]/.test(fraction)))return null;
- return canonical;
-}
 
 /** In-memory measured count. Only the parent owns canonical preview/commit/recovery. */
-export default function StockCountEntry({c,disabled,confirmed,onInvalidate,onPreview,onControl,onNew}:Props){
+export default function StockCountEntry({c,disabled,confirmed,onInvalidate,onPreview,onControl,onNew}:ManualImportProps){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const real=c.dataContext?.data_origin==='REAL',maximum=real?c.dataContext?.business_date||'':'2026-01-01';
  const [day,setDay]=useState(maximum),[rows,setRows]=useState<Entry[]>(()=>[empty()]),[ack,setAck]=useState(false);
