@@ -29,10 +29,10 @@ function display(value:string|null){
  if(value===null)return '—';
  return value.replace(/\.00$/,'').replace(/(\.\d)0$/,'$1').replace('.',',');
 }
-type Props={context:Context;recipeDate:string;basis:PriceBasis};
-function TargetForm({context:c,recipeDate,basis}:Props){
+type Props={context:Context;recipeDate:string;basis:PriceBasis;draft:string;setDraft:(value:string)=>void};
+function TargetForm({context:c,recipeDate,basis,draft,setDraft}:Props){
  const kk=c.lang==='kk',w=(a:string,b:string)=>kk?a:b;
- const [draft,setDraft]=useState(''),[applied,setApplied]=useState<string|null>(null),[invalid,setInvalid]=useState(false);
+ const [applied,setApplied]=useState<string|null>(null),[invalid,setInvalid]=useState(false);
  const [revision,bump]=useState(0),[filter,setFilter]=useState('all'),[page,setPage]=useState(0);
  const params=applied&&new URLSearchParams({branch_id:c.branch,recipe_date:recipeDate,price_basis:basis,ingredient_cost_target_pct:applied});
  const state=useWorkdayData(c,params?'/cost-insights?'+params:null,revision);
@@ -81,9 +81,8 @@ function TargetForm({context:c,recipeDate,basis}:Props){
    </section>)}
  </>;
 }
-export default function FoodCostTarget(props:Props){
- const [open,setOpen]=useState(false);
- return <details className="cost-target" onToggle={event=>setOpen(event.currentTarget.open)}>
+export default function FoodCostTarget({open,setOpen,...props}:Props&{open:boolean;setOpen:(value:boolean)=>void}){
+ return <details className="cost-target" open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>{props.context.lang==='kk'?'Шикізат құнының мақсатты үлесін тексеру':'Проверить целевой фудкост'}</summary>
   {open&&<TargetForm {...props}/>}
  </details>;

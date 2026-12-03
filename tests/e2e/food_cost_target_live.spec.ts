@@ -36,9 +36,10 @@ test('the manager checks a food-cost target against an offer, a received price a
  const root=page.getByTestId('cost-insights');
  await root.getByLabel('Дата действия рецепта',{exact:true}).fill(f.baseline_date);
  await root.getByRole('button',{name:'Показать',exact:true}).click();
- async function target(){
-  await root.locator('summary').filter({hasText:'Проверить целевой фудкост'}).click();
-  await root.getByLabel('Целевая доля сырья, %').fill('10');
+ async function target(first=false){
+  const percent=root.getByLabel('Целевая доля сырья, %');
+  if(first){await root.locator('summary').filter({hasText:'Проверить целевой фудкост'}).click();await percent.fill('10')}
+  else await expect(percent).toHaveValue('10');
   const confirmation=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/cost-insights'&&new URL(r.url()).searchParams.has('ingredient_cost_target_pct'));
   await root.getByRole('button',{name:'Проверить меню'}).click();
   const response=await confirmation;
@@ -50,7 +51,7 @@ test('the manager checks a food-cost target against an offer, a received price a
  }
  const results=root.getByRole('region',{name:'Сравнение меню с целью'});
  // Recipe gross quantity is 0.08 / 0.8 = 0.1 kg. Current offer: 1000 KZT/kg.
- expect(await target()).toEqual({status:'within',allowed_ingredient_cost_kzt:'150.00',remaining_ingredient_budget_kzt:'50.00',minimum_menu_price_kzt:'1000.00'});
+ expect(await target(true)).toEqual({status:'within',allowed_ingredient_cost_kzt:'150.00',remaining_ingredient_budget_kzt:'50.00',minimum_menu_price_kzt:'1000.00'});
  await expect(results.getByRole('row',{name:/Artificial stock meal/})).toContainText('Ниже цели');
  await root.getByLabel('Источник цен').selectOption('last_receipt');
  const current=await target();
