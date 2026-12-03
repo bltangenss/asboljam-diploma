@@ -1,0 +1,470 @@
+{
+  "protocol_commit": "e0f03bed0d109f67ef1bca6a4acb97ec6bb95ba2",
+  "protocol_sha256_lf": "f1ca187d4ac2d29e4e051cdb43e1ee94d78a0856d500cad41b50c7639c969754",
+  "runner_sha256_lf": "6813b296897e8d095fe50845715e0ac8e2a7b42063de649a3992dce130ed442f",
+  "populations": {
+    "raw": {
+      "data_sha256": "88f1264c92ec6789a27831b8eb83af556740e20f384c32e13c8114fe9d19b5b1",
+      "windows": [
+        {
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13"
+        },
+        {
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10"
+        },
+        {
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08"
+        },
+        {
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05"
+        },
+        {
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03"
+        }
+      ],
+      "fits": [
+        {
+          "branch_id": "1",
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13",
+          "train_start": "2024-01-29",
+          "train_end": "2025-08-13",
+          "training_observations": 6756,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10",
+          "train_start": "2024-01-29",
+          "train_end": "2025-09-10",
+          "training_observations": 7092,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08",
+          "train_start": "2024-01-29",
+          "train_end": "2025-10-08",
+          "training_observations": 7428,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05",
+          "train_start": "2024-01-29",
+          "train_end": "2025-11-05",
+          "training_observations": 7764,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03",
+          "train_start": "2024-01-29",
+          "train_end": "2025-12-03",
+          "training_observations": 8100,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13",
+          "train_start": "2024-01-29",
+          "train_end": "2025-08-13",
+          "training_observations": 6756,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10",
+          "train_start": "2024-01-29",
+          "train_end": "2025-09-10",
+          "training_observations": 7092,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08",
+          "train_start": "2024-01-29",
+          "train_end": "2025-10-08",
+          "training_observations": 7428,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05",
+          "train_start": "2024-01-29",
+          "train_end": "2025-11-05",
+          "training_observations": 7764,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03",
+          "train_start": "2024-01-29",
+          "train_end": "2025-12-03",
+          "training_observations": 8100,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13",
+          "train_start": "2024-01-29",
+          "train_end": "2025-08-13",
+          "training_observations": 6756,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10",
+          "train_start": "2024-01-29",
+          "train_end": "2025-09-10",
+          "training_observations": 7092,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08",
+          "train_start": "2024-01-29",
+          "train_end": "2025-10-08",
+          "training_observations": 7428,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05",
+          "train_start": "2024-01-29",
+          "train_end": "2025-11-05",
+          "training_observations": 7764,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03",
+          "train_start": "2024-01-29",
+          "train_end": "2025-12-03",
+          "training_observations": 8100,
+          "test_observations": 336
+        }
+      ],
+      "branches": [
+        "1",
+        "2",
+        "3"
+      ],
+      "features": [
+        "meal_category",
+        "day_of_week",
+        "month",
+        "lag_1",
+        "lag_7",
+        "lag_14",
+        "lag_28",
+        "rolling_mean_7",
+        "rolling_mean_28",
+        "rolling_std_7",
+        "rolling_std_28"
+      ],
+      "runtime_versions": {
+        "python": "3.13.9",
+        "numpy": "2.4.2",
+        "scipy": "1.17.0",
+        "scikit-learn": "1.8.0",
+        "threadpoolctl": "3.6.0"
+      },
+      "model_seed": 42,
+      "evaluation": "frozen fit per window; strict past lags; one-step observed-sales target"
+    },
+    "kz": {
+      "data_sha256": "4aa4c218440a32d541f0929ba37aa49c55c6a5d4847e2d0d46fda2722d741a21",
+      "windows": [
+        {
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13"
+        },
+        {
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10"
+        },
+        {
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08"
+        },
+        {
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05"
+        },
+        {
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03"
+        }
+      ],
+      "fits": [
+        {
+          "branch_id": "1",
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13",
+          "train_start": "2024-01-29",
+          "train_end": "2025-08-13",
+          "training_observations": 6756,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10",
+          "train_start": "2024-01-29",
+          "train_end": "2025-09-10",
+          "training_observations": 7092,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08",
+          "train_start": "2024-01-29",
+          "train_end": "2025-10-08",
+          "training_observations": 7428,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05",
+          "train_start": "2024-01-29",
+          "train_end": "2025-11-05",
+          "training_observations": 7764,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "1",
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03",
+          "train_start": "2024-01-29",
+          "train_end": "2025-12-03",
+          "training_observations": 8100,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13",
+          "train_start": "2024-01-29",
+          "train_end": "2025-08-13",
+          "training_observations": 6756,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10",
+          "train_start": "2024-01-29",
+          "train_end": "2025-09-10",
+          "training_observations": 7092,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08",
+          "train_start": "2024-01-29",
+          "train_end": "2025-10-08",
+          "training_observations": 7428,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05",
+          "train_start": "2024-01-29",
+          "train_end": "2025-11-05",
+          "training_observations": 7764,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "2",
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03",
+          "train_start": "2024-01-29",
+          "train_end": "2025-12-03",
+          "training_observations": 8100,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 1,
+          "test_start": "2025-08-14",
+          "test_end": "2025-09-10",
+          "fit_frozen_after": "2025-08-13",
+          "train_start": "2024-01-29",
+          "train_end": "2025-08-13",
+          "training_observations": 6756,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 2,
+          "test_start": "2025-09-11",
+          "test_end": "2025-10-08",
+          "fit_frozen_after": "2025-09-10",
+          "train_start": "2024-01-29",
+          "train_end": "2025-09-10",
+          "training_observations": 7092,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 3,
+          "test_start": "2025-10-09",
+          "test_end": "2025-11-05",
+          "fit_frozen_after": "2025-10-08",
+          "train_start": "2024-01-29",
+          "train_end": "2025-10-08",
+          "training_observations": 7428,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 4,
+          "test_start": "2025-11-06",
+          "test_end": "2025-12-03",
+          "fit_frozen_after": "2025-11-05",
+          "train_start": "2024-01-29",
+          "train_end": "2025-11-05",
+          "training_observations": 7764,
+          "test_observations": 336
+        },
+        {
+          "branch_id": "3",
+          "fold": 5,
+          "test_start": "2025-12-04",
+          "test_end": "2025-12-31",
+          "fit_frozen_after": "2025-12-03",
+          "train_start": "2024-01-29",
+          "train_end": "2025-12-03",
+          "training_observations": 8100,
+          "test_observations": 336
+        }
+      ],
+      "branches": [
+        "1",
+        "2",
+        "3"
+      ],
+      "features": [
+        "meal_category",
+        "day_of_week",
+        "month",
+        "lag_1",
+        "lag_7",
+        "lag_14",
+        "lag_28",
+        "rolling_mean_7",
+        "rolling_mean_28",
+        "rolling_std_7",
+        "rolling_std_28"
+      ],
+      "runtime_versions": {
+        "python": "3.13.9",
+        "numpy": "2.4.2",
+        "scipy": "1.17.0",
+        "scikit-learn": "1.8.0",
+        "threadpoolctl": "3.6.0"
+      },
+      "model_seed": 42,
+      "evaluation": "frozen fit per window; strict past lags; one-step observed-sales target"
+    }
+  },
+  "sha256": {
+    "observations.csv.gz": "f172a30319b969f7efa95a594db5cbfcbfbcbb90bd9078260e927cb6659901f9",
+    "margins.csv": "963ff3827f770a2fd3227cd148e82c1fbaf854fdea4dfa7485000e5777d87649",
+    "scores.csv": "96c3cc81e4f6e4c6a0b7e36c93f70b8ea882f80bd3950a7da549e155972ba812"
+  }
+}
