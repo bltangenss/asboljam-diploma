@@ -4,6 +4,7 @@ import {type Context,type Row,api,date,fmt,name,Badge,DataState,useData} from '.
 import {ApiError} from '../../../packages/api-client';
 import KitchenAccounting,{type KitchenEntry,kitchenCheck,kitchenLabels} from './KitchenAccounting';
 import DayCloseTransfer,{type TransferControl} from './DayCloseTransfer';
+import DayCloseMenu from './DayCloseMenu';
 import './service-day.css';
 
 // Closing the day on a phone: every dish is explicitly sold or not offered, an empty field stays
@@ -13,6 +14,19 @@ type Entry={meal_id:string;state:'sold'|'not_offered'|null;units_sold:number|nul
 const FIELDS=['units_sold','available_portions','stockout_flag','promo','price_kzt'] as const;
 const blank=(meal_id:string):Entry=>({meal_id,state:null,units_sold:null,available_portions:null,stockout_flag:null,stockout_time:null,replenished_time:null,promo:null,price_kzt:null});
 const count=(value:string)=>/^\d{0,10}$/.test(value)&&Number(value)<=1_000_000_000?(value===''?null:Number(value)):undefined;
+const soldAboveAvailable=(entry:Entry)=>entry.units_sold!==null&&entry.available_portions!==null&&entry.units_sold>entry.available_portions;
+
+function validDayPrice(text:string){
+ if(text.length>32)return false;
+ const parts=/^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
+ if(!parts||!(parts[2]||parts[3]))return false;
+ const fraction=parts[3]||'',coefficient=(parts[2]+fraction).replace(/^0+/,'');
+ if(!coefficient)return true;
+ const significant=coefficient.replace(/0+$/,'');
+ const scale=fraction.length-Number(parts[4]||0)-(coefficient.length-significant.length);
+ const integralDigits=significant.length-scale;
+ return parts[1]!=='-'&&scale<=9&&(integralDigits<13||(integralDigits===13&&significant==='1'));
+}
 
 function Choice<T extends string|number>({label,value,options,onChange,disabled}:{label:string;value:T|null;options:[T,string][];onChange:(value:T)=>void;disabled?:boolean}){
  return <div className="day-choice" role="group" aria-label={label}>{options.map(([option,text])=><button key={String(option)} type="button" aria-pressed={value===option} disabled={disabled} onClick={()=>onChange(option)}>{text}</button>)}</div>;
@@ -64,16 +78,18 @@ function DayCloseWorkspace({context:c}:{context:Context}){
  const bulk=(apply:(entry:Entry,meal:Row)=>Partial<Entry>|null)=>{setLines(all=>Object.fromEntries(meals.map(meal=>{const entry=all[meal.meal_id]||blank(meal.meal_id),patch=apply(entry,meal);return [meal.meal_id,patch?{...entry,...patch}:entry]})));touch()};
  // Mirrors the server rule for live progress; the server decides when the day is closed.
  const progress=useMemo(()=>{
-  const missing:{meal:Row;fields:string[]}[]=[],invalid:Row[]=[],unmarked:Row[]=[],kitchenInvalid:Row[]=[];let sold=0,off=0,portions=0,measured=0,waste=0,leftover=0;const ran:Row[]=[];
+  const missing:{meal:Row;fields:string[]}[]=[],invalid:Row[]=[],invalidPrice:Row[]=[],unmarked:Row[]=[],kitchenInvalid:Row[]=[];let sold=0,off=0,portions=0,measured=0,waste=0,leftover=0;const ran:Row[]=[];
   if(isOpen===1)meals.forEach(meal=>{const entry=lines[meal.meal_id]||blank(meal.meal_id);
    if(entry.state==='not_offered')off++;
    else if(entry.state==='sold'){sold++;const kitchen=kitchenCheck(entry.kitchen,entry.units_sold),fields:string[]=[...FIELDS.filter(field=>entry[field]===null),...kitchen.missing.map(field=>'kitchen.'+field)];if(fields.length)missing.push({meal,fields});
-    if((entry.units_sold??0)>(entry.available_portions??0))invalid.push(meal);
+    if(soldAboveAvailable(entry))invalid.push(meal);
+    if(entry.price_kzt!==null&&!validDayPrice(String(entry.price_kzt)))invalidPrice.push(meal);
     if(!kitchen.balanced||kitchen.invalid.length)kitchenInvalid.push(meal);
     if(entry.kitchen&&kitchen.valid){measured++;waste+=entry.kitchen.waste_portions!;leftover+=entry.kitchen.leftover_portions!}
     portions+=entry.units_sold??0;if(entry.stockout_flag===1)ran.push(meal)}
    else unmarked.push(meal)});
-  return {missing,invalid,kitchenInvalid,unmarked,sold,off,portions,ran,measured,waste,leftover,complete:isOpen===0||(isOpen===1&&!missing.length&&!invalid.length&&!kitchenInvalid.length&&!unmarked.length)};
+  const incomplete=new Set<string>([...unmarked,...missing.map(item=>item.meal),...invalid,...invalidPrice,...kitchenInvalid].map(meal=>meal.meal_id));
+  return {missing,invalid,invalidPrice,kitchenInvalid,unmarked,incomplete,sold,off,portions,ran,measured,waste,leftover,complete:isOpen===0||(isOpen===1&&incomplete.size===0)};
  },[lines,isOpen,meals]);
  const label:Record<string,[string,string]>={units_sold:['сатылғаны','продано'],available_portions:['дайыны','готово'],stockout_flag:['бітті ме','закончилось ли'],promo:['акция','акция'],price_kzt:['бағасы','цена']};
  const fieldLabel=(field:string)=>field.startsWith('kitchen.')?kitchenLabels[field.slice(8)]?.[kk?0:1]||field:label[field]?.[kk?0:1]||field;
@@ -183,7 +199,11 @@ function DayCloseWorkspace({context:c}:{context:Context}){
       {progress.unmarked.map(meal=><li key={meal.meal_id}>{names[meal.meal_id]}: {copy('сатылды ма, ұсынылмады ма — белгіленбеген','не отмечено, продавалось ли')}</li>)}
       {progress.missing.map(({meal,fields})=><li key={meal.meal_id}>{names[meal.meal_id]}: {fields.map(fieldLabel).join(', ')}</li>)}
       {progress.invalid.map(meal=><li key={meal.meal_id}>{names[meal.meal_id]}: {copy('сатылғаны дайынынан көп','продано больше, чем было готово')}</li>)}
-      {progress.kitchenInvalid.map(meal=><li key={'kitchen-'+meal.meal_id}>{names[meal.meal_id]}: {copy('асүй порцияларының балансы сәйкес емес','не сходится баланс порций кухни')}</li>)}</ul></div></div>}
+      {progress.invalidPrice.map(meal=><li key={meal.meal_id}>{names[meal.meal_id]}: {copy('баға жарамсыз','некорректная цена')}</li>)}
+      {progress.kitchenInvalid.map(meal=>{const entry=lines[meal.meal_id],issue=kitchenCheck(entry.kitchen,entry.units_sold);
+       const reasons=[!issue.balanced&&copy('асүй порцияларының балансы сәйкес емес','не сходится баланс порций кухни'),
+        issue.invalid.length>0&&copy('асүй есебінің өрістерін тексеріңіз','проверьте поля учёта кухни')+' — '+issue.invalid.map(field=>fieldLabel('kitchen.'+field)).join(', ')];
+       return <li key={'kitchen-'+meal.meal_id}>{names[meal.meal_id]}: {reasons.filter(Boolean).join(' · ')}</li>})}</ul></div></div>}
      {conflict&&<div className="alert warning"><div><strong>{copy('Бұл күнге басқа мәндер сақталған','На этот день уже сохранены другие значения')}</strong>
       <ul>{conflict.map(row=><li key={row.meal_id}>{names[row.meal_id]||row.meal_id}: {copy('сақталған','сохранено')} {fmt(row.recorded?.units_sold)} → {copy('енгізілген','введено')} {fmt(row.entered?.units_sold)}</li>)}</ul>
       <label>{copy('Түзету себебі','Причина исправления')}<textarea value={reason} disabled={!canEdit} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label></div></div>}
@@ -206,16 +226,19 @@ function DayCloseWorkspace({context:c}:{context:Context}){
       <button className="button secondary" onClick={()=>bulk(entry=>entry.state==='sold'&&entry.promo===null?{promo:0}:null)}>{copy('Акция болмады','Акций не было')}</button>
       <button className="button secondary" onClick={()=>bulk((entry,meal)=>entry.state==='sold'&&entry.price_kzt===null?{price_kzt:String(meal.base_price_kzt)}:null)}>{copy('Бағалар мәзір бойынша','Цены по меню')}</button>
      </div>}
-     <ul className="day-close-meals">{meals.map(meal=>{const id=meal.meal_id,entry=lines[id]||blank(id),ref=meal.reference||{};
+     <DayCloseMenu key={JSON.stringify([data.business_date,c.dataContext?.source,c.dataContext?.data_origin,c.dataContext?.usage_mode])}
+      lang={c.lang} meals={meals} names={names} incomplete={progress.incomplete}
+      rowClass={id=>lines[id]?.state==='not_offered'?'is-off':!lines[id]?.state?'is-unmarked':''}>
+      {meal=>{const id=meal.meal_id,entry=lines[id]||blank(id),ref=meal.reference||{};
       const missing=entry.state==='sold'?FIELDS.filter(field=>entry[field]===null):[];
-      return <li key={id} className={'day-close-meal'+(entry.state==='not_offered'?' is-off':'')+(entry.state===null?' is-unmarked':'')}>
-       <div className="day-close-meal-head"><strong>{names[id]}</strong><small>{[ref.previous_day_units_sold!=null?copy('Кеше','Вчера')+': '+fmt(ref.previous_day_units_sold):'',ref.planned_portions!=null?copy('Жоспар','План')+': '+fmt(ref.planned_portions):''].filter(Boolean).join(' · ')||copy('Анықтама жоқ','Справки нет')}</small></div>
+      return <>
+       <div className="day-close-meal-head"><div><strong>{names[id]}</strong>{names[id]!==id&&<small className="day-menu-code">{id}</small>}</div><small>{[ref.previous_day_units_sold!=null?copy('Кеше','Вчера')+': '+fmt(ref.previous_day_units_sold):'',ref.planned_portions!=null?copy('Жоспар','План')+': '+fmt(ref.planned_portions):''].filter(Boolean).join(' · ')||copy('Анықтама жоқ','Справки нет')}</small></div>
        <Choice label={names[id]} value={entry.state} disabled={!canEdit} options={[['sold',copy('Сатылды','Продавалось')],['not_offered',copy('Ұсынылмады','Не предлагалось')]]}
         onChange={value=>{if(value==='not_offered'&&(entry.kitchen||FIELDS.some(field=>entry[field]!=null))){setClearMeal(id);return}setLine(id,value==='not_offered'?{...blank(id),state:'not_offered'}:{state:value})}}/>
        {clearMeal===id&&<div className="alert warning"><div><p>{copy('«Ұсынылмады» деп белгілеу осы тағамның енгізілген фактілерін алып тастайды.','Отметка «Не предлагалось» уберёт введённые факты по этому блюду.')}</p><div className="kitchen-actions"><button className="button secondary" disabled={!canEdit} onClick={()=>{setLine(id,{...blank(id),state:'not_offered',...(entry.kitchen?{kitchen:null}:{})});setClearMeal(null)}}>{copy('Ұсынылмағанын растау','Подтвердить, что не предлагалось')}</button><button className="text-button" onClick={()=>setClearMeal(null)}>{copy('Қалдыру','Оставить')}</button></div></div></div>}
        {entry.state==='sold'&&<div className="day-close-fields">
-        <label>{copy('Сатылды, порция','Продано, порций')}<input inputMode="numeric" value={entry.units_sold??''} disabled={!canEdit} onChange={event=>{const value=count(event.target.value);if(value!==undefined)setLine(id,{units_sold:value})}}/></label>
-        <label>{copy('Дайын болды, порция','Было готово, порций')}<input inputMode="numeric" value={entry.available_portions??''} disabled={!canEdit} onChange={event=>{const value=count(event.target.value);if(value!==undefined)setLine(id,{available_portions:value})}}/></label>
+        <label>{copy('Сатылды, порция','Продано, порций')}<input inputMode="numeric" aria-invalid={soldAboveAvailable(entry)} value={entry.units_sold??''} disabled={!canEdit} onChange={event=>{const value=count(event.target.value);if(value!==undefined)setLine(id,{units_sold:value})}}/></label>
+        <label>{copy('Дайын болды, порция','Было готово, порций')}<input inputMode="numeric" aria-invalid={soldAboveAvailable(entry)} value={entry.available_portions??''} disabled={!canEdit} onChange={event=>{const value=count(event.target.value);if(value!==undefined)setLine(id,{available_portions:value})}}/></label>
         <div className="day-close-flag"><span>{copy('Бітіп қалды ма?','Закончилось?')}</span><Choice label={copy('Бітіп қалды ма?','Закончилось?')} value={entry.stockout_flag} disabled={!canEdit} options={[[1,copy('Иә','Да')],[0,copy('Жоқ','Нет')]]}
          onChange={value=>setLine(id,value===0?{stockout_flag:0,stockout_time:null,replenished_time:null}:{stockout_flag:1})}/></div>
         {entry.stockout_flag===1&&<div className="day-close-times">
@@ -227,11 +250,14 @@ function DayCloseWorkspace({context:c}:{context:Context}){
        </div>}
        {entry.state==='sold'&&<KitchenAccounting value={entry.kitchen} sold={entry.units_sold} lang={c.lang} disabled={!canEdit} onChange={kitchen=>setLine(id,{kitchen})}/>}
        {missing.length>0&&<p className="day-close-missing">{copy('Толтырылмаған','Не заполнено')}: {missing.map(field=>label[field][kk?0:1]).join(', ')}</p>}
-      </li>})}</ul>
+       {entry.state==='sold'&&soldAboveAvailable(entry)&&<p className="day-close-missing">{copy('Сатылған порция дайын порциядан көп. Екі мәнді тексеріңіз.','Продано больше, чем было готово. Проверьте оба значения.')}</p>}
+       {entry.state==='sold'&&entry.price_kzt!==null&&!validDayPrice(String(entry.price_kzt))&&<p className="day-close-missing">{copy('Бағаны тексеріңіз: 0–1 000 000 000 000 ₸, бөлшек бөлігінде 9 таңбаға дейін.','Проверьте цену: от 0 до 1 000 000 000 000 ₸, до 9 знаков после запятой.')}</p>}
+      </>}}
+     </DayCloseMenu>
     </>}
     {canWrite&&transferPhase==='clean'&&!transferReloading&&<div className="day-close-bar">
      <span>{isOpen===null?copy('Мекеме жұмыс істеді ме — белгіленбеген','Не отмечено, работало ли заведение'):isOpen===0?copy('Жабық күн','Закрытый день')
-      :copy(`${meals.length-new Set([...progress.unmarked,...progress.missing.map(item=>item.meal),...progress.invalid,...progress.kitchenInvalid].map(meal=>meal.meal_id)).size} / ${meals.length} тағам дайын`,`Готово ${meals.length-new Set([...progress.unmarked,...progress.missing.map(item=>item.meal),...progress.invalid,...progress.kitchenInvalid].map(meal=>meal.meal_id)).size} из ${meals.length} блюд`)}</span>
+      :copy(`${meals.length-progress.incomplete.size} / ${meals.length} тағам дайын`,`Готово ${meals.length-progress.incomplete.size} из ${meals.length} блюд`)}</span>
      <button className="button secondary" disabled={!dirty||!canEdit||!c.online} onClick={save}>{busy==='save'?<span className="spinner"/>:<Save size={16}/>}{copy('Сақтау','Сохранить')}</button>
      <button className="button primary" disabled={!canEdit} onClick={()=>{setReview(true);setError(null)}}><ClipboardCheck size={16}/>{copy('Тексеру','Проверить')}</button>
     </div>}
