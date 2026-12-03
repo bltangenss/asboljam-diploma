@@ -1,0 +1,30 @@
+{
+  "design_sha256": "38a8586f2c18b383961ce5cb755913b7a5b9a66ec124155419a02eea633c4feb",
+  "runtime": {
+    "python": "3.13.9",
+    "numpy": "2.4.2",
+    "scipy": "1.17.0",
+    "scikit-learn": "1.8.0",
+    "threadpoolctl": "3.6.0"
+  },
+  "baseline_sha256": "6bfa624e8c80c5772e505973e71417cb27e1db95fd72829e8fda88777c48cbb9",
+  "source_sha256": "88f1264c92ec6789a27831b8eb83af556740e20f384c32e13c8114fe9d19b5b1",
+  "daily_fits": 1008,
+  "full_model_spot_checks": [
+    {
+      "branch_id": "1",
+      "target_date": "2025-03-04",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "branch_id": "3",
+      "target_date": "2025-12-31",
+      "max_absolute_difference": 0.0
+    }
+  ],
+  "uncompressed_points_sha256": "5a87a2160b52b6f94d30cb91efd44095bbac9aa4888bbaede5ee9d5b0e723d09",
+  "outputs": {
+    "paired_points.csv.gz": "9f99d6926a2a3e63a9517a18d2548a387fc8acb1d7cee81d7253cafdb5667326",
+    "summary.csv": "7363f75575a0c25bba8bba1143bc215ddd41410e8742490ee4156e3bbe709440"
+  }
+}
