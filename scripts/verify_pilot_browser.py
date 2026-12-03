@@ -1,7 +1,6 @@
 """Run selected live pilot browser checks against throwaway, generated REAL/TEST fixtures."""
 import argparse
 from contextlib import contextmanager, ExitStack, redirect_stderr, redirect_stdout
-from dataclasses import dataclass
 import json
 import multiprocessing
 import os
@@ -15,30 +14,12 @@ import tempfile
 import time
 from urllib.request import build_opener, ProxyHandler
 
+if __package__:
+    from .pilot_browser_cases import CASES, CaseFailure, test_results
+else:
+    from pilot_browser_cases import CASES, CaseFailure, test_results
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-@dataclass(frozen=True)
-class Case:
-    fixture_variable: str
-    flags: tuple[str, ...] = ()
-    worker: bool = False
-    empty_organization: bool = False
-
-
-CASES = {
-    'supplier_invoice_number': Case('PREDAS_VENDOR_INVOICE_FIXTURE'),
-    'stock_receipt_table': Case('PREDAS_RECEIPT_TABLE_FIXTURE', ('--supplier-order',)),
-    'forecast_portion_adjustment': Case('PREDAS_PORTION_ADJUSTMENT_FIXTURE', ('--auto-history', '--portion-history'), True),
-    'stock_supplier_price_comparison': Case('PREDAS_SUPPLIER_COMPARISON_FIXTURE', ('--supplier-order',)),
-    'food_cost_target': Case('PREDAS_FOOD_COST_TARGET_FIXTURE'),
-    'kitchen_waste_breakdown': Case('PREDAS_MIXED_WASTE_FIXTURE'),
-    'procurement_lead_times': Case('PREDAS_LEAD_TIME_FIXTURE', ('--lead-time-options',), True),
-    'manual_menu_entry': Case('PREDAS_MENU_ENTRY_FIXTURE'),
-    'manual_ingredient_entry': Case('PREDAS_INGREDIENT_ENTRY_FIXTURE'),
-    'first_branch_entry': Case('PREDAS_FIRST_BRANCH_FIXTURE', empty_organization=True),
-}
 
 # Vite middleware serves the actual project config and API proxy. The OS assigns the port
 # to this listener directly; neither it nor the API ever races to reuse a released port.
@@ -59,10 +40,6 @@ server.listen(0, '127.0.0.1', () => {
   renameSync(file + '.tmp', file);
 });
 """
-
-
-class CaseFailure(Exception):
-    """Contains only a public reason code, never raw process output or fixture content."""
 
 
 def environment(folder, database):
@@ -152,41 +129,6 @@ def wait_until(check, alive, reason):
     raise CaseFailure(reason)
 
 
-def test_results(report_bytes, filename, exit_code):
-    if not report_bytes:
-        raise CaseFailure('playwright_report_missing')
-    report = json.loads(report_bytes)
-    suites = list(report['suites'])
-    tests = []
-    while suites:
-        suite = suites.pop()
-        suites.extend(suite.get('suites', []))
-        for spec in suite['specs']:
-            if Path(spec['file']).name != filename:
-                raise CaseFailure('unexpected_spec')
-            tests.extend(spec['tests'])
-    if len(tests)!=1 or report.get('errors'):
-        raise CaseFailure('expected_exactly_one_live_test')
-    test = tests[0]
-    results = test['results']
-    if test['status']=='skipped' or any(item['status']=='skipped' for item in results):
-        return dict(status='skipped', reason='selected_test_skipped')
-    if (exit_code==0 and test['status']=='expected' and test['expectedStatus']=='passed'
-            and len(results)==1 and results[0]['status']=='passed'):
-        return dict(status='passed')
-    result = dict(status='failed', reason='assertion_or_browser_failure')
-    for attempt in results:
-        for error in attempt.get('errors', []):
-            # Map browser installation errors to a fixed hint; never emit the full error.
-            message = error.get('message', '').lower()
-            if 'executable doesn\'t exist' in message or 'distribution' in message and 'is not found' in message:
-                result['reason'] = 'browser_not_installed_for_channel'
-            location = error.get('location') or {}
-            if Path(location.get('file') or '').name == filename and type(location.get('line')) is int:
-                result['spec_line'] = location['line']
-    return result
-
-
 def run_case(name, node, channel, folder):
     case = CASES[name]
     database, fixture = folder/'pilot.sqlite', folder/'fixture.json'
@@ -231,8 +173,8 @@ def run_case(name, node, channel, folder):
         # Raw Playwright errors can contain a request body or DOM values. Parse the pipe
         # in memory, publishing only the fixed statuses, hints and source line numbers.
         with process(playwright,env,stdout=subprocess.PIPE) as child:
-            report, _ = child.communicate(timeout=240)
-        return test_results(report,filename,child.returncode)
+            report, _ = child.communicate(timeout=60 + case.expected_tests * 180)
+        return test_results(report,filename,child.returncode,case.expected_titles)
 
 
 def main():
@@ -270,7 +212,8 @@ def main():
             result = dict(status='failed', reason='process_timeout')
         except (OSError, KeyError, TypeError, ValueError, RuntimeError):
             result = dict(status='failed', reason='fixture_or_process_error')
-        entry = dict(case=name, **result, elapsed_seconds=round(time.monotonic()-started,2))
+        entry = {'case':name, 'expected_tests':CASES[name].expected_tests, **result,
+                 'elapsed_seconds':round(time.monotonic()-started,2)}
         summary.append(entry)
         print(json.dumps(entry), flush=True)
     if args.report:
