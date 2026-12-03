@@ -213,7 +213,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     endpoint = parser.add_mutually_exclusive_group(required=True)
     endpoint.add_argument('--usb', action='store_true', help='Use fixed device loopback with adb reverse on port 8000.')
-    endpoint.add_argument('--api-url', type=https_endpoint, help='Explicit HTTPS API base ending in /api/v1.')
+    endpoint.add_argument('--api-url', help='Explicit HTTPS API base ending in /api/v1.')
     parser.add_argument('--abi', nargs='+', choices=ABIS, default=['arm64-v8a'])
     parser.add_argument('--revision', default='HEAD', help='Committed mobile source revision to build.')
     parser.add_argument('--jdk', default=os.environ.get('JAVA_HOME'), required=not os.environ.get('JAVA_HOME'))
@@ -224,6 +224,12 @@ def main():
     parser.add_argument('--work-root', type=Path, default=ROOT/'.cache', help='Parent for a new private build tree. Use a short physical path on Windows.')
     parser.add_argument('--out', type=Path, required=True, help='New output directory, must not exist.')
     args = parser.parse_args()
+    if args.api_url is not None:
+        try:
+            https_endpoint(args.api_url)
+        except ValueError:
+            # argparse's default type error echoes the entire argument, including accidental credentials.
+            parser.error('Use an HTTPS API URL ending in /api/v1, without credentials, query or fragment.')
     target = args.out.resolve()
     if target.exists() or len(args.abi) != len(set(args.abi)):
         parser.error('Choose a new output directory and specify each ABI only once.')

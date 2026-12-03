@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from xml.etree import ElementTree as ET
@@ -9,6 +11,14 @@ from scripts import build_android_preview as preview
 
 
 class AndroidPreviewTests(unittest.TestCase):
+    def test_cli_rejects_private_url_without_echoing_the_input(self):
+        command = [sys.executable, str(Path(preview.__file__)), '--api-url',
+                   'https://user:EXAMPLE_PRIVATE_MARKER@pilot.invalid/api/v1', '--sdk', '.', '--jdk', '.', '--out', '.']
+        attempt = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(attempt.returncode, 2)
+        self.assertIn('without credentials', attempt.stderr)
+        self.assertNotIn('EXAMPLE_PRIVATE_MARKER', attempt.stderr + attempt.stdout)
+
     def test_explicit_https_endpoint_and_device_loopback(self):
         for url in ('https://pilot.example.kz/api/v1', 'https://predas:8443/local/api/v1', 'https://[::1]:443/api/v1'):
             self.assertEqual(preview.https_endpoint(url), url)
