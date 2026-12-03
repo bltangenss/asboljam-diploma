@@ -505,7 +505,8 @@
         "GET /plans/{id}",
         "POST /plans/{id}/approve",
         "POST /plans/{id}/reject",
-        "GET /plans/{id}/export"
+        "GET /plans/{id}/export",
+        "GET /audit"
       ],
       "controls_and_data": [
         "requirements",
@@ -513,6 +514,7 @@
         "shortage_warning",
         "version",
         "decision_reason",
+        "review_exact_version_decision_receipt",
         "shortage_acknowledgement",
         "frozen_stock_and_recipe_basis",
         "frozen_manual_portions_when_selected"
@@ -526,6 +528,8 @@
         "ready",
         "approved",
         "rejected",
+        "audit_unavailable",
+        "older_audit_version",
         "shortage",
         "approval_dialog",
         "stale_version",

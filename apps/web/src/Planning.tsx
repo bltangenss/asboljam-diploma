@@ -1,5 +1,6 @@
 import InputProvenance from './InputProvenance';
 import SupplierOrderDownload from './SupplierOrderDownload';
+import DecisionReceipt from './DecisionReceipt';
 import ProcurementBudgetRecovery from './ProcurementBudgetRecovery';
 import ProcurementMenuCapacity from './ProcurementMenuCapacity';
 import ApprovalOverlap from './ApprovalOverlap';
@@ -154,43 +155,6 @@ function Modal({title,close,closeLabel,children}:any) {
  return <dialog className="planning-dialog" ref={ref} aria-labelledby="planning-dialog-title" onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="dialog-head"><h2 id="planning-dialog-title">{title}</h2><button className="icon-button" onClick={close} aria-label={closeLabel}><X size={20}/></button></div>{children}</dialog>;
 }
 
-function DecisionReceipt({plan,context}:{plan:Row;context:Context}) {
- const{lang,user,go,organization}=context;
- const[receipt,setReceipt]=useState<Row|null>(null),[cursor,setCursor]=useState('0'),[next,setNext]=useState<string|null>(null),[attempt,setAttempt]=useState(0),[loading,setLoading]=useState(true),[unavailable,setUnavailable]=useState(false),[viewed,setViewed]=useState(0);
- useEffect(()=>{
-  let active=true;const controller=new AbortController();setLoading(true);setUnavailable(false);setNext(null);
-  // The plan's created_at is calculation time. Decision identity/time comes only
-  // from its exact branch, entity, action and version in the existing audit API.
-  const query=new URLSearchParams({branch_id:String(plan.branch_id),limit:'200',cursor});
-  void api.request('/audit?'+query.toString(),{signal:controller.signal}).then(data=>{
-   if(!active)return;
-   const rows:Row[]=Array.isArray(data.items)?data.items:[];
-   const match=rows.find(row=>String(row.branch_id)===String(plan.branch_id)&&row.entity_id===plan.id&&row.action==='plan.approved'&&Number(row.details?.version)===Number(plan.version));
-   setReceipt(match||null);setViewed(count=>count+rows.length);
-   const candidate=data.next_cursor==null?null:String(data.next_cursor);
-   setNext(candidate!==null&&/^\d+$/.test(candidate)&&Number(candidate)>Number(cursor)?candidate:null);
-  }).catch(()=>{if(active)setUnavailable(true)}).finally(()=>{if(active)setLoading(false)});
-  return()=>{active=false;controller.abort()};
- },[plan.id,plan.branch_id,plan.version,cursor,attempt]);
- const timestamp=receipt?.created_at,validTimestamp=typeof timestamp==='string'&&Number.isFinite(Date.parse(timestamp));
- let timeText='—';
- if(validTimestamp){
-  let zone=organization?.timezone||'UTC';
-  try{timeText=new Intl.DateTimeFormat(lang==='kk'?'kk-KZ':'ru-RU',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}).format(new Date(timestamp))+' · '+zone}
-  catch{zone='UTC';timeText=new Intl.DateTimeFormat(lang==='kk'?'kk-KZ':'ru-RU',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}).format(new Date(timestamp))+' · '+zone}
- }
- const actor=typeof receipt?.actor_id==='string'&&receipt.actor_id?receipt.actor_id:null;
- const ownDecision=actor!==null&&actor===user.id;
- return <section className="decision-receipt" aria-label={wording(lang,'Жоспар бойынша шешім','Решение по плану')}>
-  <div className="decision-receipt-heading"><Check size={22}/><div><h2>{wording(lang,'Бекітілген шешім','Утверждённое решение')}</h2><p>{wording(lang,'Шешім сақталды. Жеткізушіге тапсырыс жіберілген жоқ.','Решение сохранено. Заказ поставщику не отправлен.')}</p></div><Badge>{context.t('version')} {plan.version}</Badge></div>
-  {loading?<p className="decision-receipt-status" role="status">{wording(lang,'Бекіту мәліметтері журналдан жүктелуде.','Загружаем сведения об утверждении из журнала.')}</p>:unavailable?<div className="decision-receipt-status" role="status"><p>{wording(lang,'Бекіту мәртебесі сақталған. Автор мен уақыт туралы журналды қазір жүктеу мүмкін емес.','Статус утверждения сохранён. Сейчас не удалось загрузить автора и время из журнала.')}</p><Button secondary onClick={()=>setAttempt(value=>value+1)}>{wording(lang,'Мәліметтерді қайта жүктеу','Повторить загрузку сведений')}</Button></div>:receipt?<>
-   <dl className="decision-receipt-facts"><div><dt>{wording(lang,'Кім бекітті','Кто утвердил')}</dt><dd>{actor?ownDecision?<><strong>{wording(lang,'Сіз','Вы')}{user.email?' · '+user.email:''}</strong><small>{wording(lang,'Пайдаланушы коды','Код пользователя')}: {actor}</small></>:<><span>{wording(lang,'Пайдаланушы коды','Код пользователя')}</span><strong>{actor}</strong></>:wording(lang,'Автор туралы мәлімет қолжетімсіз','Сведения об авторе недоступны')}</dd></div><div><dt>{wording(lang,'Қашан бекітілді','Когда утверждено')}</dt><dd>{validTimestamp?<time dateTime={timestamp}>{timeText}</time>:wording(lang,'Уақыт туралы мәлімет қолжетімсіз','Сведения о времени недоступны')}</dd></div></dl>
-   {typeof receipt.details?.reason==='string'&&receipt.details.reason&&<p className="decision-receipt-reason"><strong>{context.t('reason')}: </strong>{receipt.details.reason}</p>}
-  </>:<div className="decision-receipt-status" role="status"><p>{next!==null?wording(lang,`Қаралған ${viewed} оқиғадан осы нұсқаның бекіту жазбасы табылмады. Журналдың келесі бетін тексеруге болады.`,`Среди просмотренных событий (${viewed}) запись утверждения этой версии пока не найдена. Можно проверить следующую страницу журнала.`):wording(lang,'Қолжетімді журналдан осы нұсқаның авторы мен уақытын анықтау мүмкін болмады. Жоспардың бекітілген мәртебесі өзгермейді.','По доступному журналу не удалось установить автора и время этой версии. Утверждённый статус плана не меняется.')}</p>{next!==null&&<Button secondary onClick={()=>setCursor(next)}>{wording(lang,'Журналдан іздеуді жалғастыру','Продолжить поиск в журнале')}</Button>}</div>}
-  <div className="decision-receipt-actions"><a className="button primary" href={`/api/v1/plans/${plan.id}/export`}><ArrowDownToLine size={17}/>{wording(lang,'Сатып алу тізімін жүктеу','Скачать список закупки')}</a><button className="text-button" onClick={()=>go('/audit')}>{wording(lang,'Аудит журналын ашу','Открыть журнал аудита')}<ArrowRight size={16}/></button></div>
- </section>;
-}
-
 function forecastRows(forecast:Row|undefined|null):Row[] {
  const rows=forecast?.result?.predictions??forecast?.predictions;
  return Array.isArray(rows)?rows:[];
@@ -343,7 +307,9 @@ export function Procurement(c:Context & {id?:string}) {
     {id&&d.id===id&&d.branch_id===branch&&r.budget_recovery&&<ProcurementBudgetRecovery context={c} plan={{...r,...d}} report={r.budget_recovery} requirements={requirements} canPlan={canPlan}/>}
     {id&&d.id===id&&d.branch_id===branch&&r.demand_basis==='production_plan'&&r.production_plan_evidence?.id&&<ProcurementMenuCapacity key={JSON.stringify([c.user.id,branch,id,d.version])} context={c} plan={{...r,...d}}/>}
    </section>}
-   {d.status==='approved'&&<DecisionReceipt key={`${d.id}:${d.branch_id}:${d.version}`} plan={d} context={c}/>}
+   {user?.id&&id===d.id&&d.branch_id===branch&&(d.organization_id==null||d.organization_id===user.organization_id)&&
+    ['approved','rejected'].includes(d.status)&&<DecisionReceipt
+     key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,id,d.status,d.version])} plan={d} context={c}/>}
    <section className="panel procurement-result"><div className="panel-heading"><div><h2>{wording(lang,'Не сатып алу керек','Что купить')}</h2><p>{wording(lang,'Жеткізушілер бойынша. Упаковка саны, мөлшері және құны.','По поставщикам. Количество упаковок, фасовка и стоимость.')}</p></div></div>{supplierGroups.length?supplierGroups.map(group=><div className="supplier-order-group" key={group.key}><h3>{supplierName(group.rows[0])}<span>{group.rows.length} {wording(lang,'жол','поз.')}</span></h3><Table t={t} rows={group.rows} columns={[{key:'ingredient_id',label:t('ingredient'),render:ing},{key:'packs',label:t('packs'),numeric:true,render:row=>fmt(row.packs)},{key:'pack_qty',label:t('pack'),numeric:true,render:row=>`${fmt(row.pack_qty,3)} ${row.unit??'—'}`},{key:'purchased_qty',label:t('quantity'),numeric:true,render:row=>`${fmt(row.purchased_qty,3)} ${row.unit??'—'}`},{key:'line_cost_kzt',label:t('lineCost'),numeric:true,render:row=>money(row.line_cost_kzt)}]}/>
     {id && d.id===id && d.status==='approved' && d.branch_id===branch && <div className="supplier-order-actions">
       <SupplierOrderDownload key={JSON.stringify([c.user.id,branch,id,d.version,group.key])}

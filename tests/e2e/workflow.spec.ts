@@ -115,7 +115,7 @@ test('branch context, Russian labels, empty result and recoverable network failu
  for(const width of [1280,768,390,360]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();}
 });
 
-async function prepareConcurrentApproval(page:Page,colleague:APIRequestContext) {
+async function prepareReviewPlan(page:Page) {
  await page.goto('/');
  await page.getByLabel('Электрондық пошта').fill(login.email);
  await page.getByLabel('Құпиясөз').fill(login.password);
@@ -138,6 +138,11 @@ async function prepareConcurrentApproval(page:Page,colleague:APIRequestContext) 
  },{timeout:90000}).toBe('succeeded');
  const planPath='/api/v1/plans/'+planId;
  const plan=await (await page.request.get(planPath)).json();
+ return {plan,planId,planPath,headers,origin,session};
+}
+
+async function prepareConcurrentApproval(page:Page,colleague:APIRequestContext) {
+ const {plan,planId,planPath,headers,origin,session}=await prepareReviewPlan(page);
  const email='e2e-reviewer-'+planId+'@asboljam.local',password='Test-only-'+crypto.randomUUID();
  const created=await page.request.post('/api/v1/users',{headers,data:{email,password,role:'manager',branch_ids:['1']}});
  expect(created.status()).toBe(201);
@@ -212,6 +217,33 @@ test('stale plan approval already submitted gets HTTP 409 and only the winning d
  await expect(page.getByRole('alert').filter({hasText:'Жоспар жаңартылған'})).toBeVisible();
  await page.getByRole('button',{name:'Қайта жүктеу',exact:true}).click();
  await verifyWinner();
+});
+
+test('a rejected procurement plan retains the human reason across reload without a supplier order or another approval',async({page})=>{
+ const {plan,planId,planPath,session}=await prepareReviewPlan(page);
+ await page.goto('/procurement/'+planId);
+ await page.getByRole('button',{name:'Қабылдамау',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ const reason='Поставщик не подтвердил цену '+planId;
+ await dialog.getByLabel('Шешімнің себебі').fill(reason);
+ const posted=page.waitForResponse(r=>new URL(r.url()).pathname===planPath+'/reject'&&r.request().method()==='POST');
+ await dialog.getByRole('button',{name:'Қабылдамау',exact:true}).click();
+ expect((await posted).status()).toBe(200);
+ const card=page.getByRole('region',{name:'Жоспар бойынша шешім'});
+ await expect(card).toContainText(reason);
+ await page.reload();
+ await expect(card.getByRole('heading',{name:'Жоспар қабылданбады'})).toBeVisible();
+ await expect(card).toContainText(reason);
+ await expect(card).toContainText(session.user.id);
+ await expect(card).toContainText('Сіз');
+ await expect(card.locator('time')).toBeVisible();
+ await expect(page.locator('.approval-panel, .supplier-order-actions')).toHaveCount(0);
+ const audit=await page.request.get('/api/v1/audit?branch_id=1&limit=200');
+ expect(audit.status()).toBe(200);
+ const decisions=(await audit.json()).items.filter((r:{entity_id:string;action:string})=>r.entity_id===planId&&
+  ['plan.approved','plan.rejected'].includes(r.action));
+ expect(decisions).toHaveLength(1);
+ expect(decisions[0]).toMatchObject({actor_id:session.user.id,action:'plan.rejected',details:{version:plan.version+1,reason}});
 });
 
 test('quantile chart uses observed history and exposes the measured model card',async({page})=>{
