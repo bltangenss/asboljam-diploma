@@ -4,5 +4,5 @@
     "lib": ["ES2022", "DOM"], "strict": true, "esModuleInterop": true,
     "skipLibCheck": true, "types": ["node"], "outDir": ".test-build", "rootDir": "../.."
   },
-  "include": ["src/session.ts", "src/session.test.ts", "../../packages/api-client/index.ts"]
+  "include": ["src/session.ts", "src/session.test.ts", "src/workspace.ts", "src/workspace.test.ts", "../../packages/api-client/index.ts"]
 }

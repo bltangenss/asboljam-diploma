@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useNetworkState } from 'expo-network';
 import { ApiError, type Page, type User } from '../../packages/api-client';
 import { NativeSession } from './src/session';
+import {canDecide, inventoryPath, nativeOperations, readWorkspace, samePageScope, workspaceLabel, type NativeSettings, type NativeWorkspace} from './src/workspace';
 
 type Tab = 'overview' | 'forecasts' | 'plans' | 'inventory' | 'more';
 type Row = Record<string, any>;
@@ -26,6 +27,7 @@ function AppContent() {
   const [tab, setTab] = useState<Tab>('overview');
   const [branches, setBranches] = useState<Row[]>([]);
   const [branch, setBranch] = useState('');
+  const [workspace, setWorkspace] = useState<NativeWorkspace | null>(null);
   const [detail, setDetail] = useState<{ kind: 'plans' | 'forecasts'; id: string } | null>(null);
   const [data, setData] = useState<Row | null>(null);
   const [items, setItems] = useState<Row[]>([]);
@@ -39,16 +41,20 @@ function AppContent() {
   const [reason, setReason] = useState('');
   const [acknowledge, setAcknowledge] = useState(false);
   const loadVersion = useRef(0);
+  const identity = useRef('');
+  const decisionPending = useRef(false);
   const decisionKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const network = useNetworkState();
   // A local LAN API can be reachable without public internet access.
   const offline = network.isConnected === false || apiUnavailable;
+  const scope = workspace?.organization === user?.organization_id && workspace?.branch === branch ? workspace : null;
   const money = (value: unknown) => value == null ? '—' : new Intl.NumberFormat(language === 'kk' ? 'kk-KZ' : 'ru-KZ', { style: 'currency', currency: 'KZT', maximumFractionDigits: 2 }).format(Number(value));
   const quantity = (value: unknown) => value == null ? '—' : Number(value).toLocaleString(language === 'kk' ? 'kk-KZ' : 'ru-KZ', { maximumFractionDigits: 2 });
   const status = (value: string) => ({ ready: t('Қарауға дайын', 'На согласовании'), approved: t('Бекітілді', 'Утверждён'), rejected: t('Қабылданбады', 'Отклонён') }[value] || value);
 
   function resetView() {
     ++loadVersion.current; setData(null); setItems([]); setCursor(null); setLoadedAt('');
+    setLoading(false); setError('');
     setDetail(null); setReason(''); setAcknowledge(false); decisionKey.current = null;
   }
   function report(error: unknown) {
@@ -67,9 +73,15 @@ function AppContent() {
 
   useEffect(() => {
     session.onUser = next => {
+      const nextIdentity = next ? JSON.stringify([next.organization_id, next.id, next.role]) : '';
+      if (identity.current !== nextIdentity) {
+        resetView(); setWorkspace(null); setBranches([]); setMealNames({});
+        setBranch(next?.branch_ids[0] || '');
+        setTab(next?.role === 'warehouse' ? 'inventory' : 'overview');
+        identity.current = nextIdentity;
+      }
       setUser(next);
       if (next) setBranch(previous => next.branch_ids.includes(previous) ? previous : (next.branch_ids[0] || ""));
-      if (!next) { resetView(); setBranches([]); setBranch(''); setMealNames({}); }
     };
     if (Platform.OS === 'web') {
       setError('Бұл native клиент. Веб-нұсқаны apps/web арқылы ашыңыз.'); setBooting(false); return;
@@ -79,14 +91,14 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !nativeOperations(scope)) return;
     let active = true;
     (async () => {
       try {
         const response = await session.request<Page<Row>>('/branches?limit=200');
         if (!active) return;
-        setBranches(response.items); setBranch(response.items[0]?.branch_id || '');
-        setTab(user.role === 'warehouse' ? 'inventory' : 'overview');
+        setBranches(response.items);
+        setBranch(previous => response.items.some(item => item.branch_id === previous) ? previous : (response.items[0]?.branch_id || ''));
         if (user.role !== 'warehouse') {
           const meals = await session.request<Page<Row>>('/meals?limit=200');
           if (active) setMealNames(Object.fromEntries(meals.items.map(meal => [meal.meal_id, meal.meal_name])));
@@ -94,34 +106,54 @@ function AppContent() {
       } catch (error) { if (active) report(error); }
     })();
     return () => { active = false; };
-  }, [user?.id]);
+  }, [user?.id, user?.organization_id, user?.role, scope?.origin, scope?.usage]);
 
   async function load(append = false) {
-    if (!user || !branch || tab === 'more' || network.isConnected === false) return;
+    if (!user || network.isConnected === false || decisionPending.current) return;
+    if (user.role === 'warehouse' && tab !== 'inventory' && tab !== 'more') return;
     const version = ++loadVersion.current;
     setLoading(true); setError(''); setApiUnavailable(false);
     if (!append) { setData(null); setItems([]); setCursor(null); setLoadedAt(''); }
-    const query = `branch_id=${encodeURIComponent(branch)}&limit=50${append && cursor ? `&cursor=${cursor}` : ''}`;
-    const path = detail ? `/${detail.kind}/${encodeURIComponent(detail.id)}` : tab === 'overview' ? `/dashboard?branch_id=${encodeURIComponent(branch)}` : `/${tab}?${query}`;
     try {
+      const settings = await session.request<NativeSettings>(branch ? '/settings?branch_id=' + encodeURIComponent(branch) : '/settings');
+      if (version !== loadVersion.current) return;
+      const context = readWorkspace(settings, user.organization_id, branch);
+      if (!context) throw new Error(t('Бөлімшенің дерек көзі расталмады.', 'Не удалось подтвердить источник данных филиала.'));
+      setWorkspace(context);
+      if (!nativeOperations(context) || !branch || tab === 'more') {
+        if (!nativeOperations(context) && tab !== 'more') setTab('more');
+        setData(null); setItems([]); setCursor(null); return;
+      }
+      const appendPage = append && samePageScope(scope, context);
+      const query = `branch_id=${encodeURIComponent(branch)}&limit=50${appendPage && cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+      const path = detail ? `/${detail.kind}/${encodeURIComponent(detail.id)}` : tab === 'inventory' ? inventoryPath(context, appendPage ? cursor : null) :
+        tab === 'overview' ? `/dashboard?branch_id=${encodeURIComponent(branch)}` : `/${tab}?${query}`;
+      if (!path) { setItems([]); setCursor(null); return; }
       const result = await session.request<Row>(path);
       if (version !== loadVersion.current) return;
-      if (detail && result.branch_id !== branch) throw new Error(t('Бөлімше сәйкес емес.', 'Филиал не совпадает.'));
+      if ((detail || tab === 'overview') && result.branch_id !== branch ||
+          detail && result.id !== detail.id || result.data_origin !== context.origin || result.usage_mode !== context.usage) {
+        throw new Error(t('Деректер таңдалған бөлімше немесе жұмыс режимімен сәйкес емес.', 'Данные не соответствуют выбранному филиалу или режиму работы.'));
+      }
+      if (tab === 'inventory' && (!Array.isArray(result.items) || result.items.some((row: Row) =>
+          row.snapshot_date !== context.inventoryDate || row.branch_id !== branch || row.data_origin !== context.origin))) {
+        throw new Error(t('Қалдық кесіндісін растау мүмкін болмады.', 'Не удалось подтвердить дату и филиал остатков.'));
+      }
       if (detail || tab === 'overview') setData(result);
-      else { setItems(old => append ? [...old, ...result.items] : result.items); setCursor(result.next_cursor); }
+      else { setItems(old => appendPage ? [...old, ...result.items] : result.items); setCursor(result.next_cursor); }
       setLoadedAt(new Date().toLocaleTimeString(language === 'kk' ? 'kk-KZ' : 'ru-KZ'));
-    } catch (error) { if (version === loadVersion.current) report(error); }
+    } catch (error) { if (version === loadVersion.current) { setWorkspace(null); setData(null); setItems([]); setCursor(null); report(error); } }
     finally { if (version === loadVersion.current) setLoading(false); }
   }
   useEffect(() => {
     setReason(''); setAcknowledge(false); decisionKey.current = null;
     void load();
     return () => { ++loadVersion.current; };
-  }, [user?.id, branch, tab, detail?.id, network.isConnected]);
+  }, [user?.id, user?.organization_id, user?.role, branch, tab, detail?.id, network.isConnected]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') void load(); });
     return () => subscription.remove();
-  }, [user?.id, branch, tab, detail?.id, network.isConnected]);
+  }, [user?.id, user?.organization_id, user?.role, branch, tab, detail?.id, network.isConnected]);
 
   async function login() {
     if (busy || network.isConnected === false) return;
@@ -140,23 +172,26 @@ function AppContent() {
   }
   function open(kind: 'plans' | 'forecasts', id: string) { resetView(); setTab(kind); setDetail({ kind, id }); }
   async function decide(action: 'approve' | 'reject') {
-    if (offline || busy || !data || !detail || data.status !== 'ready' || !['admin', 'manager'].includes(user?.role || '')) return;
+    if (offline || busy || loading || decisionPending.current || !data || detail?.kind !== 'plans' ||
+        data.id !== detail.id || !canDecide(scope, data, action) || !['admin', 'manager'].includes(user?.role || '')) return;
     if (reason.trim().length < 3 || (action === 'approve' && data.shortage_count > 0 && !acknowledge)) return;
     const payload = { expected_version: data.version, reason: reason.trim(), acknowledge_shortage: acknowledge };
     const fingerprint = JSON.stringify({ id: data.id, action, ...payload });
     if (decisionKey.current?.fingerprint !== fingerprint) decisionKey.current = { fingerprint, key: `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}` };
     const key = decisionKey.current.key;
-    setBusy(true); setError('');
+    const version = loadVersion.current;
+    decisionPending.current = true; setBusy(true); setError('');
     try {
       const result = await session.request<Row>(`/plans/${encodeURIComponent(data.id)}/${action}`, { method: 'POST', body: JSON.stringify(payload), headers: { 'Idempotency-Key': key } });
-      setData(result); setReason(''); setAcknowledge(false);
-    } catch (error) { report(error); }
-    finally { setBusy(false); }
+      if (version === loadVersion.current) { setData(result); setReason(''); setAcknowledge(false); }
+    } catch (error) { if (version === loadVersion.current) report(error); }
+    finally { decisionPending.current = false; setBusy(false); }
   }
   function confirm(action: 'approve' | 'reject') {
+    const version = loadVersion.current;
     Alert.alert(t('Шешімді растаңыз', 'Подтвердите решение'), t('Бұл әрекет жеткізушіге тапсырыс жібермейді.', 'Это действие не отправляет заказ поставщику.'), [
       { text: t('Бас тарту', 'Отмена'), style: 'cancel' },
-      { text: action === 'approve' ? t('Бекіту', 'Утвердить') : t('Қабылдамау', 'Отклонить'), onPress: () => { void decide(action); } },
+      { text: action === 'approve' ? t('Бекіту', 'Утвердить') : t('Қабылдамау', 'Отклонить'), onPress: () => { if (version === loadVersion.current) void decide(action); } },
     ]);
   }
   const button = (label: string, onPress: () => void, disabled = false, secondary = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}><Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text></Pressable>;
@@ -172,7 +207,11 @@ function AppContent() {
   return <SafeAreaView style={styles.shell} edges={['top', 'bottom']}>
     <StatusBar barStyle="dark-content" backgroundColor="#f4f6f2"/>
     <View style={styles.header}><View style={styles.logo}><Text style={styles.logoText}>p</Text></View><View style={{ flex: 1 }}><Text style={styles.brand}>predas</Text><Text style={styles.subtitle}>{t('Ертеңгі сұранысты бүгін біліңіз', 'Знайте завтрашний спрос сегодня')}</Text></View><Pressable accessibilityRole="button" onPress={() => setLanguage(language === 'kk' ? 'ru' : 'kk')} style={styles.language}><Text>{language === 'kk' ? 'RU' : 'ҚАЗ'}</Text></Pressable></View>
-    <View style={styles.demo}><Text style={styles.demoText}>{t('Демо: жасанды деректер', 'Демо: синтетические данные')} · 01.01.2026</Text></View>
+    {user && <View style={styles.demo}><Text style={styles.demoText}>{scope ? workspaceLabel(scope, language) :
+      t('Дерек көзі расталмаған', 'Источник данных пока не подтверждён')}</Text></View>}
+    {user && scope?.origin === 'REAL' && <View style={styles.warning}><Text style={styles.warningText}>{t(
+      'Осы кабинеттегі сатылымды, қойманы және сатып алуды Predas веб-нұсқасында ашыңыз. Телефондағы қолданба профильді көрсетеді.',
+      'Откройте веб-кабинет Predas для работы с продажами, складом и закупками этой организации. В мобильном приложении доступен профиль.')}</Text></View>}
     {offline && <View style={styles.warning}><Text style={styles.warningText}>{t('Сервермен байланыс жоқ. Әрекеттер жіберілмейді.', 'Нет связи с сервером. Действия не отправляются.')}</Text></View>}
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {!!error && <View accessibilityRole="alert" style={styles.error}><Text style={styles.errorText}>{error}</Text></View>}
@@ -188,11 +227,12 @@ function AppContent() {
         {apiUnavailable && button(t('Сессияны қайта тексеру', 'Проверить сохранённую сессию'), () => { setApiUnavailable(false); setError(''); session.restore().catch(report); }, busy, true)}
       </> : <>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.branches}>{(branches.length ? branches : user.branch_ids.map(id => ({ branch_id: id, branch_name: `${t("Бөлімше", "Филиал")} ${id}` }))).map(item => <Pressable key={item.branch_id} accessibilityRole="button" accessibilityState={{ selected: item.branch_id === branch }} disabled={busy} style={[styles.chip, item.branch_id === branch && styles.chipActive]} onPress={() => { if (item.branch_id !== branch) { resetView(); setBranch(item.branch_id); } }}><Text style={item.branch_id === branch ? styles.chipActiveText : styles.chipText}>{item.branch_name}</Text></Pressable>)}</ScrollView>
-        <View style={styles.titleRow}><Text style={styles.pageTitle}>{t(tabs.find(item => item.id === tab)!.kk, tabs.find(item => item.id === tab)!.ru)}</Text>{tab !== 'more' && button(t('Жаңарту', 'Обновить'), () => { void load(); }, loading || busy || network.isConnected === false, true)}</View>
+        <View style={styles.titleRow}><Text style={styles.pageTitle}>{t(tabs.find(item => item.id === tab)!.kk, tabs.find(item => item.id === tab)!.ru)}</Text>{button(t('Жаңарту', 'Обновить'), () => { void load(); }, loading || busy || network.isConnected === false, true)}</View>
         {!!loadedAt && <Text style={styles.meta}>{t('Серверден алынды', 'Получено с сервера')}: {loadedAt}{offline ? t(' · ескірген деректер', ' · данные могут устареть') : ''}</Text>}
         {detail && button(t('← Тізімге', '← К списку'), () => { resetView(); }, busy, true)}
         {loading && <ActivityIndicator color="#166b53" style={{ margin: 20 }}/>}
-        {!loading && !data && !items.length && tab !== 'more' && !error && <Text style={styles.empty}>{t('Әзірге деректер жоқ. Веб-жүйеде есеп құрып, жаңартыңыз.', 'Пока нет данных. Создайте расчёт в веб-системе и обновите.')}</Text>}
+        {!loading && tab === 'inventory' && scope?.origin && !scope.inventoryDate && <Text style={styles.empty}>{t('Осы бөлімшеде расталған қалдық кесіндісі жоқ.', 'У филиала пока нет подтверждённого складского пересчёта.')}</Text>}
+        {!loading && !data && !items.length && tab !== 'more' && nativeOperations(scope) && (tab !== 'inventory' || !!scope?.inventoryDate) && !error && <Text style={styles.empty}>{t('Әзірге деректер жоқ. Веб-жүйеде есеп құрып, жаңартыңыз.', 'Пока нет данных. Создайте расчёт в веб-системе и обновите.')}</Text>}
         {tab === 'overview' && data && <>
           {card(t('Соңғы сатылым күні', 'Последний день продаж'), <><Text style={styles.big}>{quantity(data.sold_portions)} <Text style={styles.unit}>{t('порция', 'порций')}</Text></Text>{line(t('Күні', 'Дата'), data.as_of)}{line(t('Шартты түсім', 'Условная выручка'), money(data.revenue))}</>)}
           {card(t('Сатып алу шолуы', 'Обзор закупок'), <>{line(t('Соңғы жоспар құны', 'Стоимость последнего плана'), money(data.procurement_cost))}{line(t('Тапшылықты ингредиенттер', 'Ингредиенты с дефицитом'), data.total_shortages ?? '—')}</>)}
@@ -212,21 +252,22 @@ function AppContent() {
           {data.status === 'ready' && ['manager', 'admin'].includes(user.role) && card(t('Менеджер шешімі', 'Решение менеджера'), <>
             <Text style={styles.note}>{t('Бұл әрекет жеткізушіге тапсырыс жібермейді.', 'Это действие не отправляет заказ поставщику.')}</Text>
             <TextInput accessibilityLabel={t('Шешім себебі', 'Причина решения')} placeholder={t('Себеп (кемінде 3 таңба)', 'Причина (минимум 3 символа)')} value={reason} onChangeText={setReason} editable={!busy} maxLength={1000} multiline style={[styles.input, { minHeight: 80 }]}/>
+            {data.input_freshness !== 'unchanged' && <Text style={styles.warningText}>{t('Бастапқы деректердің өзектілігі расталмады. Бекіту үшін жоспарды қайта есептеңіз.', 'Для утверждения пересчитайте план: актуальность исходных данных не подтверждена.')}</Text>}
             {data.shortage_count > 0 && <View style={styles.line}><Text style={[styles.label, { flex: 1 }]}>{t('Тапшылықты көрдім және растаймын', 'Я ознакомился с дефицитом')}</Text><Switch accessibilityLabel={t('Тапшылықты растау', 'Подтверждение дефицита')} value={acknowledge} onValueChange={setAcknowledge} disabled={busy || offline}/></View>}
-            {button(t('Жоспарды бекіту', 'Утвердить план'), () => confirm('approve'), busy || offline || reason.trim().length < 3 || !data.constraints_valid || (data.shortage_count > 0 && !acknowledge))}
-            {button(t('Қабылдамау', 'Отклонить'), () => confirm('reject'), busy || offline || reason.trim().length < 3, true)}
+            {button(t('Жоспарды бекіту', 'Утвердить план'), () => confirm('approve'), busy || loading || offline || !canDecide(scope, data, 'approve') || reason.trim().length < 3 || (data.shortage_count > 0 && !acknowledge))}
+            {button(t('Қабылдамау', 'Отклонить'), () => confirm('reject'), busy || loading || offline || !canDecide(scope, data, 'reject') || reason.trim().length < 3, true)}
           </>)}
         </>}
-        {tab === 'inventory' && items.map((item, index) => card(item.ingredient_name || item.ingredient_id, <>{line(t('Партия', 'Партия'), item.lot_id)}{line(t('Қалдық', 'Остаток'), `${quantity(item.on_hand_qty)} ${item.unit}`)}{line(t('Қор кесіндісі', 'Дата снимка'), item.snapshot_date)}{line(t('Жарамды күні', 'Годен до'), item.expiry_date)}{item.expired && <Text style={styles.warningText}>{t('Сценарий күніне жарамсыз', 'Просрочено на дату сценария')}</Text>}</>, `${item.lot_id}-${index}`))}
+        {tab === 'inventory' && items.map((item, index) => card(item.ingredient_name || item.ingredient_id, <>{line(t('Партия', 'Партия'), item.lot_id)}{line(t('Қалдық', 'Остаток'), `${quantity(item.on_hand_qty)} ${item.unit}`)}{line(t('Қор кесіндісі', 'Дата снимка'), item.snapshot_date)}{line(t('Жарамды күні', 'Годен до'), item.expiry_date)}{item.expired && <Text style={styles.warningText}>{t('Түгендеу күніне жарамдылық мерзімі өткен', 'Срок истёк на дату пересчёта')}</Text>}</>, `${item.lot_id}-${index}`))}
         {cursor && !detail && button(t('Тағы жүктеу', 'Загрузить ещё'), () => { void load(true); }, loading || offline, true)}
         {tab === 'more' && <>
           {card(t('Профиль', 'Профиль'), <>{line(t('Пошта', 'Почта'), user.email)}{line(t('Рөл', 'Роль'), user.role)}{line(t('Ұйым', 'Организация'), user.organization_id)}</>)}
-          {card(t('Қосымша туралы', 'О приложении'), <Text style={styles.note}>{t('SYNTHETIC · Бір күндік сценарий. Есептеу серверде орындалады. Бұл құрылғыда деректер кэші және офлайн әрекет кезегі жоқ.', 'SYNTHETIC · Однодневный сценарий. Расчёты выполняются на сервере. На устройстве нет кеша данных и очереди офлайн-действий.')}</Text>)}
+          {card(t('Қосымша туралы', 'О приложении'), <Text style={styles.note}>{t('Болжам мен сатып алу жоспары серверде есептеледі. Жаңарту үшін серверге қосылыңыз.', 'Сервер рассчитывает прогноз и план закупки. Для обновления подключитесь к серверу.')}</Text>)}
           {button(t('Жүйеден шығу', 'Выйти'), () => { void logout(); }, busy, true)}
         </>}
       </>}
     </ScrollView>
-    {user && <View style={styles.tabs}>{tabs.map(item => <Pressable accessibilityRole="tab" accessibilityState={{ selected: item.id === tab }} key={item.id} onPress={() => { if (!busy && (item.id !== tab || detail)) { resetView(); setTab(item.id); } }} style={[styles.tab, item.id === tab && styles.tabActive]}><Text style={[styles.tabMark, item.id === tab && styles.tabTextActive]}>{item.mark}</Text><Text style={[styles.tabText, item.id === tab && styles.tabTextActive]}>{t(item.kk, item.ru)}</Text></Pressable>)}</View>}
+    {user && <View style={styles.tabs}>{tabs.filter(item => item.id === 'more' || nativeOperations(scope) && (user.role !== 'warehouse' || item.id === 'inventory')).map(item => <Pressable accessibilityRole="tab" accessibilityState={{ selected: item.id === tab }} key={item.id} onPress={() => { if (!busy && (item.id !== tab || detail)) { resetView(); setTab(item.id); } }} style={[styles.tab, item.id === tab && styles.tabActive]}><Text style={[styles.tabMark, item.id === tab && styles.tabTextActive]}>{item.mark}</Text><Text style={[styles.tabText, item.id === tab && styles.tabTextActive]}>{t(item.kk, item.ru)}</Text></Pressable>)}</View>}
   </SafeAreaView>;
 }
 export default function App() { return <SafeAreaProvider><AppContent/></SafeAreaProvider>; }

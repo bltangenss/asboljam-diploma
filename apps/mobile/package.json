@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test .test-build/apps/mobile/src/session.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test .test-build/apps/mobile/src/session.test.js .test-build/apps/mobile/src/workspace.test.js",
     "export:android": "expo export --platform android --output-dir ../../.cache/mobile-export"
   },
   "dependencies": {
