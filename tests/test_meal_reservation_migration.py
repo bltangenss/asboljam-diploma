@@ -31,7 +31,8 @@ class MealReservationMigrationTests(unittest.TestCase):
         self.assertEqual(migrate(self.engine),())
         with self.engine.connect() as conn:
             self.assertEqual(conn.scalar(select(func.count()).select_from(MealReservation)),0)
-            self.assertEqual(dict(conn.execute(select(StockReceiptPrice)).mappings().one()),evidence | {'receipt_basis': None})
+            self.assertEqual(dict(conn.execute(select(StockReceiptPrice)).mappings().one()),evidence | {
+                'receipt_basis': None, 'invoice_ledger_id': None, 'supplier_invoice_number': None})
 
     def test_existing_conflicting_table_is_preserved(self):
         self.old_schema()
