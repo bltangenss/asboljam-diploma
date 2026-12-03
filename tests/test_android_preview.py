@@ -45,13 +45,15 @@ class AndroidPreviewTests(unittest.TestCase):
             (app/'src/main').mkdir(parents=True)
             main = app/'src/main/AndroidManifest.xml'
             main.write_bytes(b'<manifest/>')
-            (app/'build.gradle').write_text('react {\n    bundleCommand = "export:embed"\n}\n',encoding='utf-8')
+            (app/'build.gradle').write_text('react {\n    bundleCommand = "export:embed"\n}\nandroid {\n}\n',encoding='utf-8')
             preview.configure_native(app, True)
             self.assertEqual(main.read_bytes(), b'<manifest/>')
             application = ET.parse(app/'src/release/AndroidManifest.xml').find('application')
             self.assertEqual(application.get(preview.ANDROID+'networkSecurityConfig'), '@xml/predas_preview_network')
             self.assertEqual(application.get(preview.ANDROID+'usesCleartextTraffic'), 'false')
             self.assertFalse((app/'src/debug').exists())
+            self.assertIn('buildStagingDirectory', (app/'build.gradle').read_text(encoding='utf-8'))
+            self.assertIn('CMAKE_JOB_POOL_COMPILE=predas_preview', (app.parent/'predas-preview.init.gradle').read_text(encoding='utf-8'))
 
     def test_embedded_bundle_requires_selected_endpoint_hermes_and_exactly_one_native_abi(self):
         with tempfile.TemporaryDirectory() as folder:

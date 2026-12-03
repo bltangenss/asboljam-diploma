@@ -96,11 +96,28 @@ def configure_native(app, usb):
     manifest.write_bytes(ET.tostring(root, encoding='utf-8', xml_declaration=True))
     gradle = app/'build.gradle'
     source = gradle.read_text(encoding='utf-8')
-    if source.count('    bundleCommand = "export:embed"') != 1:
+    if source.count('    bundleCommand = "export:embed"') != 1 or source.count('\nandroid {\n') != 1:
         raise ValueError('Review the changed Expo bundle configuration.')
-    gradle.write_text(source.replace('    bundleCommand = "export:embed"',
-                                    '    bundleCommand = "export:embed"\n    extraPackagerArgs = ["--max-workers", "1"]'),
-                      encoding='utf-8')
+    source = source.replace('    bundleCommand = "export:embed"',
+                            '    bundleCommand = "export:embed"\n    extraPackagerArgs = ["--max-workers", "1"]')
+    # The SDK's Ninja can reject Windows paths over 260 characters, even with OS long paths enabled.
+    source = source.replace('\nandroid {\n', '\nandroid {\n    externalNativeBuild { cmake { buildStagingDirectory = rootProject.file("../../../cx") } }\n')
+    gradle.write_text(source, encoding='utf-8')
+    # AGP invokes Ninja directly. CMAKE_BUILD_PARALLEL_LEVEL alone does not bound simultaneous compilers.
+    (app.parent/'predas-preview.init.gradle').write_text('''
+gradle.beforeProject { p ->
+    ["com.android.application", "com.android.library"].each { plugin ->
+        p.pluginManager.withPlugin(plugin) {
+            p.extensions.getByName("androidComponents").finalizeDsl { dsl ->
+                dsl.defaultConfig.externalNativeBuild.cmake.arguments.addAll([
+                    "-DCMAKE_JOB_POOLS=predas_preview=1", "-DCMAKE_JOB_POOL_COMPILE=predas_preview",
+                    "-DCMAKE_JOB_POOL_LINK=predas_preview"
+                ])
+            }
+        }
+    }
+}
+''', encoding='utf-8')
 
 
 def embedded_assets(apk, abi, endpoint):
@@ -148,7 +165,7 @@ def build(args, work, out):
 
     def run(argv, cwd=mobile, output=False):
         return subprocess.run(argv, cwd=cwd, env=env, check=True, creationflags=flags,
-                              stdout=subprocess.PIPE if output else None).stdout
+                              stdout=subprocess.PIPE if output else sys.stdout, stderr=sys.stderr).stdout
 
     run([npm,'ci','--no-audit','--no-fund'])
     env['NODE_ENV'] = 'production'
@@ -166,7 +183,8 @@ def build(args, work, out):
     for abi in args.abi:
         print('Assembling internal preview:', abi, flush=True)
         run([str(wrapper),':app:assembleRelease','--no-daemon','--max-workers=1','--no-configuration-cache',
-             '--init-script',str(work/'scripts/android-gradle.init.gradle'),'-Dorg.gradle.parallel=false',
+             '--init-script',str(work/'scripts/android-gradle.init.gradle'),'--init-script',str(android/'predas-preview.init.gradle'),
+             '-Dorg.gradle.parallel=false',
              '-Dorg.gradle.vfs.watch=false','-Dorg.gradle.jvmargs=-Xmx1408m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8',
              '-Pkotlin.compiler.execution.strategy=in-process','-PreactNativeArchitectures='+abi,'--console=plain'], cwd=android)
         apk = app/'build/outputs/apk/release/app-release.apk'
@@ -203,13 +221,14 @@ def main():
     parser.add_argument('--build-tools', default='36.0.0')
     parser.add_argument('--gradle-cache', type=Path, default=ROOT/'.cache/gradle')
     parser.add_argument('--npm-cache', type=Path, default=ROOT/'.cache/npm')
+    parser.add_argument('--work-root', type=Path, default=ROOT/'.cache', help='Parent for a new private build tree. Use a short physical path on Windows.')
     parser.add_argument('--out', type=Path, required=True, help='New output directory, must not exist.')
     args = parser.parse_args()
     target = args.out.resolve()
     if target.exists() or len(args.abi) != len(set(args.abi)):
         parser.error('Choose a new output directory and specify each ABI only once.')
-    cache = ROOT/'.cache'
-    cache.mkdir(exist_ok=True)
+    cache = args.work_root.resolve()
+    cache.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='ap-', dir=cache))
     print('Isolated build directory:', work, flush=True)
     target.parent.mkdir(parents=True, exist_ok=True)
