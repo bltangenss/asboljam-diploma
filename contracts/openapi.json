@@ -3651,6 +3651,89 @@
         }
       }
     },
+    "/api/v1/kitchen-losses/unserved": {
+      "get": {
+        "summary": "Unserved Portions",
+        "operationId": "unserved_portions_api_v1_kitchen_losses_unserved_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnservedReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kitchen-loss-valuation": {
       "get": {
         "summary": "Valuation",
@@ -14535,6 +14618,185 @@
         ],
         "title": "StockOpenCommit"
       },
+      "StockoutCoverage": {
+        "properties": {
+          "calendar_days": {
+            "type": "integer",
+            "title": "Calendar Days"
+          },
+          "closed_service_days": {
+            "type": "integer",
+            "title": "Closed Service Days"
+          },
+          "closed_without_service_days": {
+            "type": "integer",
+            "title": "Closed Without Service Days"
+          },
+          "draft_days": {
+            "type": "integer",
+            "title": "Draft Days"
+          },
+          "missing_days": {
+            "type": "integer",
+            "title": "Missing Days"
+          },
+          "excluded_closed_days": {
+            "type": "integer",
+            "title": "Excluded Closed Days"
+          },
+          "distinct_stockout_days": {
+            "type": "integer",
+            "title": "Distinct Stockout Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calendar_days",
+          "closed_service_days",
+          "closed_without_service_days",
+          "draft_days",
+          "missing_days",
+          "excluded_closed_days",
+          "distinct_stockout_days"
+        ],
+        "title": "StockoutCoverage"
+      },
+      "StockoutMeal": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "title": "Meal Id"
+          },
+          "meal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Name"
+          },
+          "stockout_days": {
+            "type": "integer",
+            "title": "Stockout Days"
+          },
+          "counted_cases": {
+            "type": "integer",
+            "title": "Counted Cases"
+          },
+          "zero_cases": {
+            "type": "integer",
+            "title": "Zero Cases"
+          },
+          "unknown_cases": {
+            "type": "integer",
+            "title": "Unknown Cases"
+          },
+          "unserved_from_counted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unserved From Counted"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/StockoutObservation"
+            },
+            "type": "array",
+            "title": "Observations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "meal_name",
+          "stockout_days",
+          "counted_cases",
+          "zero_cases",
+          "unknown_cases",
+          "unserved_from_counted",
+          "observations"
+        ],
+        "title": "StockoutMeal"
+      },
+      "StockoutObservation": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "closure_version": {
+            "type": "integer",
+            "title": "Closure Version"
+          },
+          "unserved_portions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unserved Portions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "closure_version",
+          "unserved_portions"
+        ],
+        "title": "StockoutObservation"
+      },
+      "StockoutTotals": {
+        "properties": {
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "counted_cases": {
+            "type": "integer",
+            "title": "Counted Cases"
+          },
+          "zero_cases": {
+            "type": "integer",
+            "title": "Zero Cases"
+          },
+          "unknown_cases": {
+            "type": "integer",
+            "title": "Unknown Cases"
+          },
+          "unserved_from_counted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unserved From Counted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cases",
+          "counted_cases",
+          "zero_cases",
+          "unknown_cases",
+          "unserved_from_counted"
+        ],
+        "title": "StockoutTotals"
+      },
       "SuggestionBasis": {
         "properties": {
           "capacity": {
@@ -15176,6 +15438,95 @@
           "mapping_version"
         ],
         "title": "TransferSource"
+      },
+      "UnservedReport": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "data_origin": {
+            "type": "string",
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparisonSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/StockoutCoverage"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StockoutTotals"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/StockoutMeal"
+            },
+            "type": "array",
+            "title": "Meals"
+          },
+          "total_meals": {
+            "type": "integer",
+            "title": "Total Meals"
+          },
+          "cursor": {
+            "type": "integer",
+            "title": "Cursor"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "date_from",
+          "date_to",
+          "data_origin",
+          "usage_mode",
+          "source",
+          "coverage",
+          "totals",
+          "meals",
+          "total_meals",
+          "cursor",
+          "limit",
+          "next_cursor"
+        ],
+        "title": "UnservedReport"
       },
       "UserAccess": {
         "properties": {

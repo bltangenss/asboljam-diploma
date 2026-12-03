@@ -72,5 +72,22 @@ test('a manager records outstanding requested portions separately from observed 
   expect(sales.items[0]).not.toHaveProperty('unserved_portions');
   expect(f.baseline_date).not.toBe(day);
   expect((await get(dayPath(f.baseline_date))).meals[0].entry).toBeNull();
+  await page.goto('/kitchen-losses?date_from='+day+'&date_to='+day);
+  const period=page.getByTestId('unserved-period');
+  const reading=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/kitchen-losses/unserved');
+  await period.locator(':scope>summary').click();
+  const periodResponse=await reading;
+  expect(periodResponse.status()).toBe(200);
+  const report=await periodResponse.json();
+  expect(report).toMatchObject({branch_id:f.branch_id,date_from:day,date_to:day,data_origin:'REAL',usage_mode:'TEST',
+    coverage:{calendar_days:1,closed_service_days:1,distinct_stockout_days:1,excluded_closed_days:0},
+    totals:{cases:1,counted_cases:1,zero_cases:0,unknown_cases:0,unserved_from_counted:7}});
+  expect(report.meals[0].observations).toEqual([{business_date:day,closure_version:archive.version,unserved_portions:7}]);
+  await expect(period.getByText(/Не выдано по подсчитанным случаям/)).toContainText('7 порц.');
+  await period.locator('.unserved-meal-report summary').filter({hasText:f.meal_name}).click();
+  const archivedDate=period.getByRole('link',{name:day.split('-').reverse().join('.')});
+  await expect(archivedDate).toHaveAttribute('href','/day-close?date='+day);
+  await archivedDate.click();
+  await expect(page.locator('.is-closed .day-unserved-list')).toContainText(f.meal_name+' · 7 порц.');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });

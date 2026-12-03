@@ -5,6 +5,7 @@ import {wasteReasons} from './KitchenAccounting';
 import KitchenLossPrint from './KitchenLossPrint';
 import KitchenLossValuation from './KitchenLossValuation';
 import KitchenLossComparison from './KitchenLossComparison';
+import UnservedReport from './UnservedReport';
 import './kitchen.css';
 
 // This view reports observed cooked portions only. It never values waste at a selling price.
@@ -37,6 +38,9 @@ function KitchenLossWorkspace({context:c}:{context:Context}){
   <DataState state={state} t={c.t} retry={c.refresh}>{data&&<>
    <section className="kitchen-coverage" aria-label={w('Есептің толықтығы','Полнота учёта')}><p><strong>{w('Кезең','Период')}: {date(data.date_from)} — {date(data.date_to)}</strong> · {c.branchName||c.branch}</p><p>{w('Жабылған күндер','Закрыто дней')}: {coverage.closed_days} / {coverage.calendar_days}. {w('Жоба','Черновиков')}: {coverage.draft_days}. {w('Жазбасы жоқ күндер','Дней без записи')}: {coverage.missing_days}.</p><p>{w('Асүй есебі бар тағам-күндер','Сочетаний «блюдо × день» с учётом кухни')}: <strong>{coverage.measured_meal_days} / {coverage.offered_meal_days}</strong>. {w('Өлшенбеген','Не измерено')}: {coverage.unmeasured_meal_days}. {Number(coverage.excluded_meal_days)>0&&<strong>{w('Сәйкессіздікке байланысты есептен шығарылған','Исключено из отчёта из-за расхождений')}: {coverage.excluded_meal_days}.</strong>}</p><p>{w('Қамтылмаған тағамдар мен күндер нөлдік шығын деп саналмайды.','Неучтённые блюда и дни не считаются днями без потерь.')}</p></section>
    {data.branch_id===c.branch&&<KitchenLossComparison key={JSON.stringify([data.branch_id,data.date_from,data.date_to,data.data_origin,data.usage_mode,c.dataContext?.source])} context={c} report={data}/>}
+   {data.branch_id===c.branch&&(!period||(data.date_from===period.from&&data.date_to===period.to))&&<UnservedReport
+    key={JSON.stringify([data.branch_id,data.date_from,data.date_to,data.data_origin,data.usage_mode,c.dataContext?.source])}
+    context={c} from={data.date_from} to={data.date_to}/>}
    {totals?<>
     <dl className="kitchen-summary"><div><dt>{w('Есептен шығарылды','Списано')}</dt><dd>{fmt(totals.waste_portions)}<small>{w('дайын тағам порциясы','порций готовых блюд')}</small></dd></div><div><dt>{w('Әр 100 сатылған порцияға','На 100 проданных порций')}</dt><dd>{data.waste_per_100_sold==null?'—':fmt(data.waste_per_100_sold,1)}<small>{w('өлшенген жолдардағы есептен шығару','списания в измеренных строках')}</small></dd></div><div><dt>{w('Дайындалды','Приготовлено')}</dt><dd>{fmt(totals.prepared_portions)}<small>{w('өлшенген жолдар бойынша','по измеренным строкам')}</small></dd></div><div><dt>{w('Қызметкерлер тамағы / басқа шығыс','Персонал / прочий расход')}</dt><dd>{fmt(totals.staff_portions)} / {fmt(totals.other_out_portions)}<small>{w('есептен шығаруға қосылмайды','не включено в списания')}</small></dd></div></dl>
     <KitchenLossValuation key={JSON.stringify([data.branch_id,data.date_from,data.date_to])} context={c} report={data}/>

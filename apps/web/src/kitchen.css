@@ -23,3 +23,8 @@
 .kitchen-waste-row select,.kitchen-waste-row input{max-width:100%;min-width:0}
 .kitchen-waste-note{grid-column:1/-1}
 @media(max-width:600px){.kitchen-waste-row{grid-template-columns:minmax(0,1fr) 85px}.kitchen-waste-row>button{grid-column:1/-1;justify-self:end}}
+.unserved-meal-report{list-style:none;padding:0;margin:12px 0;overflow-wrap:anywhere}
+.unserved-meal-report>li{padding:8px 0;border-bottom:1px solid var(--p-line)}
+.unserved-meal-report summary{cursor:pointer}
+.unserved-meal-report summary span{display:block;margin:3px 0;color:var(--p-ink-2);font-size:13px}
+.unserved-meal-report li li{margin:6px 0}
