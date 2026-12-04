@@ -75,6 +75,7 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   const supplierGroup=(actor:Page)=>actor.locator('.supplier-order-group').filter({hasText:'Artificial supplier'});
   await expect(supplierGroup(m)).toBeVisible();
   await expect(supplierGroup(m).getByRole('button',{name:'Принять на склад'})).toHaveCount(0);
+  await expect(supplierGroup(m).getByRole('button',{name:/Текст для поставщика/})).toHaveCount(0);
   await post(m,{...managerHeaders,'Idempotency-Key':randomUUID()},'/plans/'+planId+'/approve',
    {expected_version:draft.version,reason:'Manager confirmed four half-kilogram packs',acknowledge_shortage:true});
   const approved=await read(m,'/plans/'+planId);
@@ -86,6 +87,19 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   const orderFile=await m.request.get('/api/v1/plans/'+planId+'/supplier-order',{params:{supplier_id:supplier,version:approved.version,language:'ru'}});
   expect(orderFile.status()).toBe(200);
   expect(await orderFile.text()).toContain('Artificial supplier');
+  await m.reload();
+  const supplierText=supplierGroup(m).getByRole('button',{name:/Текст для поставщика/});
+  const messageResponse=m.waitForResponse(resp=>{
+   const u=new URL(resp.url());
+   return u.pathname==='/api/v1/plans/'+planId+'/supplier-order'&&u.searchParams.get('format')==='text';
+  });
+  await supplierText.click();
+  const reply=await messageResponse;expect(reply.status()).toBe(200);
+  const savedText=await reply.text();
+  expect(savedText).toContain('SYNTHETIC / DEMO');expect(savedText).toContain('Версия '+approved.version);
+  expect(savedText).toContain(supplier);expect(savedText).toMatch(/4 уп\. × 0\.5\d* kg = 2(?:\.0+)? kg/);
+  await expect(supplierGroup(m).getByRole('textbox',{name:'Проверьте перед передачей'})).toHaveValue(savedText);
+  await supplierText.click();
   const reportPath='/stock/order-reconciliation?'+new URLSearchParams({branch_id:f.branch_id,as_of:f.baseline_date,
    plan_id:planId,plan_version:String(approved.version),supplier_id:supplier});
   const reports=async()=>read(w,reportPath);

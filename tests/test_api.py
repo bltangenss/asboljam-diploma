@@ -89,6 +89,8 @@ class ApiTests(unittest.TestCase):
         params = dict(supplier_id='007', version=2, language='ru')
         client = self.client_for('manager@test.local')
         self.assertEqual(client.get(url,params=params).json()['detail']['code'],'SUPPLIER_ORDER_NOT_APPROVED')
+        message_params = params | dict(format='text')
+        self.assertEqual(client.get(url,params=message_params).json()['detail']['code'],'SUPPLIER_ORDER_NOT_APPROVED')
         decision = client.post('/api/v1/plans/'+plan_id+'/approve',headers={'Idempotency-Key':'supplier-'+plan_id},
                                json=dict(expected_version=1, reason='Reviewed for supplier', acknowledge_shortage=True))
         self.assertEqual(decision.status_code,200,decision.text)
@@ -109,6 +111,37 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client_for('warehouse@test.local').get(url,params=params).status_code,403)
         self.assertIn('Барлығы',self.client_for('analyst@test.local').get(url,params=params|dict(language='kk')).text)
         self.assertEqual(client.get(url,params=params).content,response.content)
+        self.assertEqual(client.get(url,params=params|dict(format='csv')).content,response.content)
+        audit_before = client.get('/api/v1/audit?branch_id=1').json()
+        message = client.get(url,params=message_params)
+        self.assertEqual(message.status_code,200,message.text)
+        self.assertEqual(message.headers['content-type'],'text/plain; charset=utf-8')
+        self.assertIn('no-store',message.headers['cache-control'])
+        self.assertEqual(json.loads(message.headers['x-predas-order-scope']),
+                         dict(organization='demo',branch='1',plan=plan_id,version=2,supplier='007',language='ru'))
+        for value in ('Vendor 007 [007]', '3 уп. × 0.75 kg = 2.25 kg', '537.21 ₸/kg · 1208.7225 ₸',
+                      '0 ₸/L · 0 ₸', 'Итого · 1208.7225 ₸', 'SYNTHETIC / DEMO', '2026-01-01', 'Версия 2'):
+            self.assertIn(value,message.text)
+        for private in ('909999','Vendor 008','Private item from other order','Reviewed for supplier','actor_id','shortage'):
+            self.assertNotIn(private,message.text)
+        self.assertEqual(client.get(url,params=message_params).content,message.content)
+        self.assertIn('Барлығы · 1208.7225 ₸',self.client_for('analyst@test.local').get(
+            url,params=message_params|dict(language='kk')).text)
+        self.assertEqual(client.get(url,params=message_params|dict(version=1)).json()['detail']['code'],'STALE_VERSION')
+        self.assertEqual(client.get(url,params=message_params|dict(supplier_id='009')).status_code,404)
+        self.assertEqual(self.client_for('foreign@test.local').get(url,params=message_params).status_code,404)
+        self.assertEqual(self.client_for('warehouse@test.local').get(url,params=message_params).status_code,403)
+        self.assertEqual(client.get(url,params=message_params|dict(format='send')).status_code,422)
+        self.assertEqual(client.get('/api/v1/audit?branch_id=1').json(),audit_before)
+        with self.factory.begin() as db:
+            db.get(Plan,plan_id).branch_id = '2'
+        self.assertEqual(client.get(url,params=message_params).status_code,404)
+        rejected_id = self.ready_plan()
+        decision = client.post('/api/v1/plans/'+rejected_id+'/reject', headers={'Idempotency-Key':'reject-'+rejected_id},
+                               json=dict(expected_version=1,reason='Do not use this plan',acknowledge_shortage=False))
+        self.assertEqual(decision.status_code,200,decision.text)
+        refusal = client.get('/api/v1/plans/'+rejected_id+'/supplier-order',params=message_params)
+        self.assertEqual((refusal.status_code,refusal.json()['detail']['code']),(409,'SUPPLIER_ORDER_NOT_APPROVED'))
     def test_branch_and_organization_isolation(self):
         c=self.client_for('manager@test.local')
         self.assertEqual(c.get('/api/v1/branches').json()['total'],1)

@@ -1,0 +1,5 @@
+.supplier-order-message { min-width: 0; }
+.supplier-order-message.expanded { flex-basis: 100%; }
+.supplier-order-message label { display: grid; gap: .4rem; margin: .75rem 0; }
+.supplier-order-message textarea { width: 100%; max-width: 100%; min-height: 8rem; resize: vertical; line-height: 1.5; }
+.supplier-order-message p { margin: .5rem 0; }

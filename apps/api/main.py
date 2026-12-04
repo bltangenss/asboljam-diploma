@@ -64,7 +64,7 @@ from .meal_reservations import register_reservation_routes
 from .menu_launch import register_menu_launch_routes
 from .workday_price_rises import register_workday_price_rises
 from .stock_dependencies import prepare_procurement_stock
-from .supplier_order import SupplierOrderError, supplier_order_csv
+from .supplier_order import SupplierOrderError, supplier_order_csv, supplier_order_text
 from .production import public_document, register_production_routes, require_fresh, validate_production_binding
 from .tenants import organization_active, organization_json
 from .data_policy import (DataPolicyError, ensure_rows, execution_context, metadata,
@@ -861,19 +861,33 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         rows += [{**common,'row_type':'purchase',**r} for r in plan.result.get('lines',[])]
         return Response(safe_csv(rows),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':f'attachment; filename="plan-{plan.id}.csv"'})
     @app.get('/api/v1/plans/{plan_id}/supplier-order', response_class=Response,
-             responses={200: {'content': {'text/csv': {}}}})
+             responses={200: {
+                 'content': {'text/csv': {}, 'text/plain': {}},
+                 'headers': {'X-Predas-Order-Scope': {
+                     'description': 'Present for format=text. JSON object identifying the organization, branch, '
+                                    'plan, version, supplier and language of the returned text.',
+                     'schema': {'type': 'string'},
+                 }},
+             }})
     def export_supplier_order(plan_id: str, supplier_id: str = Query(pattern=r'^[A-Za-z0-9_-]{1,64}$'),
                               version: int = Query(ge=1), language: Literal['kk', 'ru'] = 'kk',
+                              output_format: Literal['csv', 'text'] = Query('csv', alias='format'),
                               user=Depends(current), db=Depends(get_db)):
         roles(user, 'admin', 'manager', 'analyst')
         plan = scoped(db, Plan, user, plan_id)
         try:
-            sheet = supplier_order_csv(plan, supplier_id, version, language, result_metadata(plan.result))
+            render = supplier_order_text if output_format == 'text' else supplier_order_csv
+            sheet = render(plan, supplier_id, version, language, result_metadata(plan.result))
         except SupplierOrderError as exc:
             fail(exc.code, {'SUPPLIER_ORDER_NOT_APPROVED': 'Алдымен жоспарды бекітіңіз.',
                             'STALE_VERSION': 'Жоспардың нұсқасы өзгерді.',
                             'SUPPLIER_ORDER_EMPTY': 'Осы жеткізушіге арналған тауар жоқ.',
                             'SUPPLIER_ORDER_INCOMPLETE': 'Сақталған өтінім деректері толық емес.'}[exc.code], exc.status)
+        if output_format == 'text':
+            scope = dict(organization=plan.organization_id, branch=plan.branch_id, plan=plan.id,
+                         version=plan.version, supplier=supplier_id, language=language)
+            return Response(sheet, media_type='text/plain; charset=utf-8', headers={
+                'X-Predas-Order-Scope': json.dumps(scope, separators=(',', ':'), ensure_ascii=True)})
         return Response(sheet, media_type='text/csv; charset=utf-8', headers={
             'Content-Disposition': f'attachment; filename="order-{supplier_id}-v{version}.csv"'})
     @app.get('/api/v1/audit')

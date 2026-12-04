@@ -7625,13 +7625,36 @@
               "default": "kk",
               "title": "Language"
             }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "csv",
+                "text"
+              ],
+              "type": "string",
+              "default": "csv",
+              "title": "Format"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
-              "text/csv": {}
+              "text/csv": {},
+              "text/plain": {}
+            },
+            "headers": {
+              "X-Predas-Order-Scope": {
+                "description": "Present for format=text. JSON object identifying the organization, branch, plan, version, supplier and language of the returned text.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {

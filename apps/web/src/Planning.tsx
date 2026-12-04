@@ -1,5 +1,6 @@
 import InputProvenance from './InputProvenance';
 import SupplierOrderDownload from './SupplierOrderDownload';
+import SupplierOrderMessage from './SupplierOrderMessage';
 import DecisionReceipt from './DecisionReceipt';
 import ProcurementBudgetRecovery from './ProcurementBudgetRecovery';
 import ProcurementMenuCapacity from './ProcurementMenuCapacity';
@@ -324,6 +325,10 @@ export function Procurement(c:Context & {id?:string}) {
     {id && d.id===id && d.status==='approved' && d.branch_id===branch && <div className="supplier-order-actions">
       <SupplierOrderDownload key={JSON.stringify([c.user.id,branch,id,d.version,group.key])}
         planId={id} version={d.version} supplier={group.key} supplierName={supplierName(group.rows[0])} lang={lang}/>
+      {['admin','manager','analyst'].includes(user.role)&&<SupplierOrderMessage
+        key={JSON.stringify([user.organization_id,user.id,user.role,branch,c.route,id,d.version,group.key,lang])}
+        organization={user.organization_id} branch={branch} planId={id} version={d.version}
+        supplier={group.key} supplierName={supplierName(group.rows[0])} lang={lang}/>}
       <button type="button" className="text-button" onClick={()=>go('/inventory?'+new URLSearchParams({
         task:canPlan?'receipt':'orders',branch_id:branch,receipt_plan:id,receipt_version:String(d.version),receipt_supplier:group.key}))}>
         {canPlan?wording(lang,'Қоймаға қабылдау','Принять на склад'):wording(lang,'Қабылдауды салыстыру','Сверить приёмку')}<ArrowRight size={15}/>
