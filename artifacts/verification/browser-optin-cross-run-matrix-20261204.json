@@ -1,0 +1,1191 @@
+{
+  "historical_default": "dedd30f5",
+  "comparison_default": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+  "generated_fixture_only": true,
+  "external_accounts_used": false,
+  "historical_opt_in_tests": 60,
+  "historical_verified_in_one_or_more_fixture_variants": 60,
+  "historical_verified_in_all_declared_fixture_variants": 60,
+  "comparison_default_opt_in_tests": 62,
+  "additional_opt_in_tests": 2,
+  "additional_opt_in_tests_confirmed": 2,
+  "checkpoints": [
+    {
+      "id": "checkpoint_1",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/history-toppaghm/result.json",
+      "receipt_sha256": "e7e44aa2c9ed04fd5f9ecc95c88062837405ebfa190cbb95d7d10ab4524a1c9b"
+    },
+    {
+      "id": "checkpoint_2",
+      "operating_environment": "Windows Chrome",
+      "web_serving_mode": "development",
+      "product_commit": null,
+      "local_checkpoint": "artifacts/verification/browser-operations-first-attempts-20261204.json",
+      "receipt_sha256": "ac1e149e406169c36e7b2ae67cdae51fd859a5d7381bf6c41317159a73e8c222"
+    },
+    {
+      "id": "checkpoint_3",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "development",
+      "product_commit": "52058dc3159313437475c9ba57194d7cf71c9f38",
+      "local_checkpoint": ".cache/paid-receipts-dec02/linux-52058dc3-live-hvv2wo9j/result.json",
+      "receipt_sha256": "c70d421037d58913a73dfa3fbb3c4f826b8541ab75a0c0ebb6508ec0cfb94830"
+    },
+    {
+      "id": "checkpoint_4",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/isolated-fgsmgweq/result.json",
+      "receipt_sha256": "ce20436c8476f51199c1de0eb8071645feca8ee79ff24ffb8c937bbb85e4b9bb"
+    },
+    {
+      "id": "checkpoint_5",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/service-9u1zlgao/result.json",
+      "receipt_sha256": "25e211e1bce47ff688d022d68814d0096bc456048f07049c715ae8687a210697"
+    },
+    {
+      "id": "checkpoint_6",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/service-g587_6y6/result.json",
+      "receipt_sha256": "3f4339f6722e5f5eaf6c93a4a64672f3b4029babf192b40a7c0d0b3ec325eda8"
+    },
+    {
+      "id": "checkpoint_7",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-corrected/forecast_debrief-7b5qhox2/result.json",
+      "modified_test_files": [
+        {
+          "path": "tests/e2e/forecast_debrief_live.spec.ts",
+          "before_sha256": "caa5b7be6689a65fe754bbfd64502ed4557aa2a1af5b2f9f301faece41678f28",
+          "after_sha256": "078633a4091d8b341e54510ce54406321882267db1c7fddf612157bdf7de98d5"
+        }
+      ],
+      "receipt_sha256": "7bcaddf8c2a10729ac95a311f3d286b807aa6fe76d14e80b978e8af0548c8b92"
+    },
+    {
+      "id": "checkpoint_8",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/operations-88r088wi/result.json",
+      "receipt_sha256": "3895c4b9dd247c7172244ac901569db9f4a615f4bea900d8c5a1714b56871e9b"
+    },
+    {
+      "id": "checkpoint_9",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-corrected/onboarding_start-85lgqcqa/result.json",
+      "modified_test_files": [
+        {
+          "path": "tests/e2e/onboarding_start_live.spec.ts",
+          "before_sha256": "61bba7a616f7cb1d294757d23a91790bf8355f68af72bc8a59713d9c7ea3e1f6",
+          "after_sha256": "580a1c9d16ab891d49e8815a466e023b7e9b11a1d788730857774cdba7d3f360"
+        }
+      ],
+      "receipt_sha256": "2c2319206c836b96e769388439fcf1f3cb84340af2122bb8add16de911eb6fde"
+    },
+    {
+      "id": "checkpoint_10",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/pilot-br3tw0ci/result.json",
+      "receipt_sha256": "921b46f0919672bf13d811a07a293fd4621b0b713e1c616cb1e50bd4ce4796bd"
+    },
+    {
+      "id": "checkpoint_11",
+      "operating_environment": "WSL Chromium",
+      "web_serving_mode": "production",
+      "product_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+      "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-corrected/stock_ledger-u2b7us6g/result.json",
+      "modified_test_files": [
+        {
+          "path": "tests/e2e/stock_ledger_live.spec.ts",
+          "before_sha256": "4e0a2273def833aca6dc641073c0bf9a8d824929646c9c6e05c5669a939f05d0",
+          "after_sha256": "c65f037bfda2c203375003faacf211865919cf9c7fcb166fbf00d05275e50145"
+        }
+      ],
+      "receipt_sha256": "4f25e237668e73eb9d53522f993cc75e068dc6dd29381df1646326a3dd231d5b"
+    }
+  ],
+  "historical_specs": [
+    {
+      "file": "auto_history_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_1",
+          "case": "auto_history_84",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        },
+        {
+          "checkpoint": "checkpoint_1",
+          "case": "auto_history_112",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "budget_recovery_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "budget_recovery",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "cash_day_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "cash_day",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "cash_drawer_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "cash_drawer",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "cash_weekday_comparison_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "cash_weekday_comparison",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "continuous_tail_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "continuous_tail",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "day_close_menu_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "day_close_menu",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "day_close_transfer_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "day_close_transfer",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        },
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "day_close_transfer_unicode",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "day_close_unserved_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "day_close_unserved",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "demand_outlook_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_1",
+          "case": "demand_outlook",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "expiry_actions_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "expiry_actions",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "factor_procurement_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_5",
+          "case": "factor_procurement",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "first_branch_entry_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "first_branch_entry",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "food_cost_target_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "food_cost_target",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "forecast_debrief_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_5",
+          "case": "forecast_debrief",
+          "status": "failed",
+          "tests_passed": 0,
+          "tests_skipped": 0,
+          "expected_tests": 1,
+          "individual_results": [
+            {
+              "title": "manager keeps distinct post-shift observations and hypotheses and analyst sees a corrected fact",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "tobevisible",
+                "tocontaintext"
+              ],
+              "spec_coordinates": [
+                [
+                  58,
+                  58
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "forecast_debrief",
+          "status": "failed",
+          "tests_passed": 0,
+          "tests_skipped": 0,
+          "expected_tests": 1,
+          "individual_results": [
+            {
+              "title": "manager keeps distinct post-shift observations and hypotheses and analyst sees a corrected fact",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "toequal"
+              ],
+              "spec_coordinates": [
+                [
+                  58,
+                  58
+                ]
+              ],
+              "debrief_versions": [
+                {
+                  "type": "expected_only",
+                  "field": "hypothesis",
+                  "version": 1
+                },
+                {
+                  "type": "both",
+                  "field": "observation",
+                  "version": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "checkpoint": "checkpoint_7",
+          "case": "forecast_debrief",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "forecast_meal_reliability_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "forecast_meal_reliability",
+          "status": "failed",
+          "tests_passed": 0,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        },
+        {
+          "checkpoint": "checkpoint_8",
+          "case": "forecast_meal_reliability",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "forecast_portion_adjustment_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "forecast_portion_adjustment",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "forecast_upper_reserve_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_1",
+          "case": "forecast_upper_reserve",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "kitchen_capacity_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "kitchen_capacity",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "kitchen_close_live.spec.ts",
+      "skipped_in_default": 2,
+      "historical_tests_verified": 2,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "kitchen_close",
+          "status": "passed",
+          "tests_passed": 2,
+          "tests_skipped": 0,
+          "expected_tests": 2
+        }
+      ]
+    },
+    {
+      "file": "kitchen_loss_comparison_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_5",
+          "case": "kitchen_loss_comparison",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "kitchen_loss_valuation_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "kitchen_loss_valuation",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "kitchen_picklist_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "kitchen_picklist",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "kitchen_waste_breakdown_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "kitchen_waste_breakdown",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "kitchen_workload_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "kitchen_workload",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "manual_ingredient_entry_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "manual_ingredient_entry",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "manual_menu_entry_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "manual_menu_entry",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "market_receipt_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "market_receipt",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "meal_reservations_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "meal_reservations",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "menu_channel_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "menu_channel",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "menu_launch_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_1",
+          "case": "menu_launch",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "onboarding_start_live.spec.ts",
+      "skipped_in_default": 3,
+      "historical_tests_verified": 3,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "onboarding_start",
+          "status": "failed",
+          "tests_passed": 2,
+          "tests_skipped": 0,
+          "expected_tests": 3,
+          "individual_results": [
+            {
+              "title": "clean signup loads the local Kazakhstan menu without files and opens the correct forecast date",
+              "attempt_statuses": [
+                "passed"
+              ]
+            },
+            {
+              "title": "partly imported synthetic cabinet continues setup without offering a rejected demo reload",
+              "attempt_statuses": [
+                "passed"
+              ]
+            },
+            {
+              "title": "operator-configured empty REAL/TEST venue imports its first branch and reaches a first shift with zero sales",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "timeout"
+              ],
+              "spec_coordinates": [
+                [
+                  77,
+                  2
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "checkpoint": "checkpoint_9",
+          "case": "onboarding_start",
+          "status": "passed",
+          "tests_passed": 3,
+          "tests_skipped": 0,
+          "expected_tests": 3
+        }
+      ]
+    },
+    {
+      "file": "owner_price_navigation_live.spec.ts",
+      "skipped_in_default": 4,
+      "historical_tests_verified": 4,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "owner_price_navigation",
+          "status": "failed",
+          "tests_passed": 0,
+          "tests_skipped": 3,
+          "expected_tests": 4
+        },
+        {
+          "checkpoint": "checkpoint_10",
+          "case": "owner_price_navigation",
+          "status": "passed",
+          "tests_passed": 4,
+          "tests_skipped": 0,
+          "expected_tests": 4
+        }
+      ]
+    },
+    {
+      "file": "platform_settlements_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "platform_settlements",
+          "status": "failed",
+          "tests_passed": 0,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        },
+        {
+          "checkpoint": "checkpoint_10",
+          "case": "platform_settlements",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "pos_full_import_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "pos_full_import",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "poster_draft_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "poster_draft",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "procurement_lead_times_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "procurement_lead_times",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "procurement_menu_capacity_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "procurement_menu_capacity",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "production_costs_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "production_costs",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "production_planning_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "production_planning",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        },
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "production_planning_real",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "production_portion_history_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "production_portion_history",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "real_evening_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "real_evening",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "receipt_cost_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "receipt_cost",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "serving_interruptions_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_6",
+          "case": "serving_interruptions",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "stock_count_anchors_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "stock_count_anchors",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "stock_count_bridge_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "stock_count_bridge",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "stock_count_entry_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "stock_count_entry",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        },
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "stock_count_entry_first_date",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "stock_ledger_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_4",
+          "case": "stock_ledger",
+          "status": "failed",
+          "tests_passed": 0,
+          "tests_skipped": 0,
+          "expected_tests": 1,
+          "individual_results": [
+            {
+              "title": "live counted opening, activated recipe, receipt, consumption, reversal, reconciliation and procurement evidence",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "locator.click",
+                "pointer_intercepted",
+                "timeout"
+              ],
+              "spec_coordinates": [
+                [
+                  29,
+                  532
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "checkpoint": "checkpoint_11",
+          "case": "stock_ledger",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "stock_receipt_table_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "stock_receipt_table",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "stock_supplier_price_comparison_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "stock_supplier_price_comparison",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "supplier_invoice_number_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "supplier_invoice_number",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "supplier_order_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "supplier_order",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "today_purchase_prices_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_3",
+          "case": "today_purchase_prices",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    },
+    {
+      "file": "weekly_baseline_live.spec.ts",
+      "skipped_in_default": 1,
+      "historical_tests_verified": 1,
+      "unverified_fixture_variants": [],
+      "attempts": [
+        {
+          "checkpoint": "checkpoint_2",
+          "case": "weekly_baseline",
+          "status": "passed",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "expected_tests": 1
+        }
+      ]
+    }
+  ],
+  "additional_cases": [
+    {
+      "checkpoint": "checkpoint_3",
+      "case": "production_unserved",
+      "status": "passed",
+      "tests_passed": 1,
+      "tests_skipped": 0,
+      "expected_tests": 1
+    },
+    {
+      "checkpoint": "checkpoint_3",
+      "case": "day_close_table",
+      "status": "passed",
+      "tests_passed": 1,
+      "tests_skipped": 0,
+      "expected_tests": 1
+    }
+  ],
+  "interpretation": "Results from separate checkouts and isolated generated databases. The first Windows operations run used a working tree and is not attributed to a commit. A passing later run does not erase a failed attempt. No real customer database or third-party transfer is tested."
+}

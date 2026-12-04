@@ -1,0 +1,248 @@
+{
+  "application_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+  "test_environment": "WSL Ubuntu, Chromium, one worker, production Vite bundle, isolated generated SQLite/API; worker for forecast and procurement",
+  "first_acceptance_distinct_tests": 37,
+  "first_acceptance_tests_confirmed_on_pinned_source": 34,
+  "first_acceptance_remaining_distinct_tests": 3,
+  "distinct_tests_reexecuted_after_local_test_fixes": 5,
+  "explanation": "The original application checkout was kept intact. Each follow-up used a new copy verified against the same commit, with only the named Playwright test modified. Every raw assertion and mutation used the running application and regenerated test fixtures. The corrected runs were not performed on a Git commit containing those test changes.",
+  "receipts": [
+    {
+      "case": "forecast_debrief",
+      "suite": "service",
+      "changed_test_file": "tests/e2e/forecast_debrief_live.spec.ts",
+      "original_git_blob": "a885c09c3837fa2be59db65653297eb12eb2eb6b",
+      "original_sha256": "caa5b7be6689a65fe754bbfd64502ed4557aa2a1af5b2f9f301faece41678f28",
+      "corrected_git_blob": "c5115a39d913c761c09e5f6a6412ec85d6097d8b",
+      "corrected_sha256": "078633a4091d8b341e54510ce54406321882267db1c7fddf612157bdf7de98d5",
+      "verified_published_source_files_before_applying_test_change": 930,
+      "corrected_test_receipt": {
+        "status": "passed",
+        "expected_tests": 1,
+        "passed_tests": 1,
+        "skipped_tests": 0,
+        "elapsed_seconds": 17.51,
+        "named_outcomes": [
+          {
+            "title": "manager keeps distinct post-shift observations and hypotheses and analyst sees a corrected fact",
+            "attempt_statuses": [
+              "passed"
+            ]
+          }
+        ],
+        "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-corrected/forecast_debrief-7b5qhox2/result.json",
+        "sanitized_observer_sha256": "78afb6b7eab80178f041dd96bb3ff4ba98f825445881be19ee1fef0a80eba219"
+      },
+      "earlier_attempts": [
+        {
+          "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/service-9u1zlgao/result.json",
+          "status": "failed",
+          "expected_tests": 1,
+          "passed_tests": 0,
+          "skipped_tests": 0,
+          "elapsed_seconds": 14.43,
+          "spec_line": 58,
+          "spec_column": 58,
+          "named_outcomes": [
+            {
+              "title": "manager keeps distinct post-shift observations and hypotheses and analyst sees a corrected fact",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "tobevisible",
+                "tocontaintext"
+              ],
+              "spec_coordinates": [
+                [
+                  58,
+                  58
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/service-g587_6y6/result.json",
+          "status": "failed",
+          "expected_tests": 1,
+          "passed_tests": 0,
+          "skipped_tests": 0,
+          "elapsed_seconds": 15.42,
+          "spec_line": 58,
+          "spec_column": 58,
+          "named_outcomes": [
+            {
+              "title": "manager keeps distinct post-shift observations and hypotheses and analyst sees a corrected fact",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "toequal"
+              ],
+              "spec_coordinates": [
+                [
+                  58,
+                  58
+                ]
+              ],
+              "debrief_versions": [
+                {
+                  "type": "expected_only",
+                  "field": "hypothesis",
+                  "version": 1
+                },
+                {
+                  "type": "both",
+                  "field": "observation",
+                  "version": 1
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "reproduce_after_applying_test_change": "python scripts/verify_pilot_browser.py --suite service --case forecast_debrief --channel chromium --production-web"
+    },
+    {
+      "case": "stock_ledger",
+      "suite": "isolated",
+      "changed_test_file": "tests/e2e/stock_ledger_live.spec.ts",
+      "original_git_blob": "7b63f7b9a495a44fa038a635f2cb2c07d05dd850",
+      "original_sha256": "4e0a2273def833aca6dc641073c0bf9a8d824929646c9c6e05c5669a939f05d0",
+      "corrected_git_blob": "2a75306c2c720eeb862fe19325ff4c44e8f69ec4",
+      "corrected_sha256": "c65f037bfda2c203375003faacf211865919cf9c7fcb166fbf00d05275e50145",
+      "verified_published_source_files_before_applying_test_change": 930,
+      "corrected_test_receipt": {
+        "status": "passed",
+        "expected_tests": 1,
+        "passed_tests": 1,
+        "skipped_tests": 0,
+        "elapsed_seconds": 20.0,
+        "named_outcomes": [
+          {
+            "title": "live counted opening, activated recipe, receipt, consumption, reversal, reconciliation and procurement evidence",
+            "attempt_statuses": [
+              "passed"
+            ]
+          }
+        ],
+        "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-corrected/stock_ledger-u2b7us6g/result.json",
+        "sanitized_observer_sha256": "78afb6b7eab80178f041dd96bb3ff4ba98f825445881be19ee1fef0a80eba219"
+      },
+      "earlier_attempts": [
+        {
+          "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/isolated-fgsmgweq/result.json",
+          "status": "failed",
+          "expected_tests": 1,
+          "passed_tests": 0,
+          "skipped_tests": 0,
+          "elapsed_seconds": 34.12,
+          "spec_line": 29,
+          "spec_column": 532,
+          "named_outcomes": [
+            {
+              "title": "live counted opening, activated recipe, receipt, consumption, reversal, reconciliation and procurement evidence",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "locator.click",
+                "pointer_intercepted",
+                "timeout"
+              ],
+              "spec_coordinates": [
+                [
+                  29,
+                  532
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "reproduce_after_applying_test_change": "python scripts/verify_pilot_browser.py --suite isolated --case stock_ledger --channel chromium --production-web"
+    },
+    {
+      "case": "onboarding_start",
+      "suite": "isolated",
+      "changed_test_file": "tests/e2e/onboarding_start_live.spec.ts",
+      "original_git_blob": "fb5c02c6a81e34dd4cd8a6a8d69c7b71a12d18e2",
+      "original_sha256": "61bba7a616f7cb1d294757d23a91790bf8355f68af72bc8a59713d9c7ea3e1f6",
+      "corrected_git_blob": "5e85af9e430468f4f636aef62ea3450025f2fc5b",
+      "corrected_sha256": "580a1c9d16ab891d49e8815a466e023b7e9b11a1d788730857774cdba7d3f360",
+      "verified_published_source_files_before_applying_test_change": 930,
+      "corrected_test_receipt": {
+        "status": "passed",
+        "expected_tests": 3,
+        "passed_tests": 3,
+        "skipped_tests": 0,
+        "elapsed_seconds": 15.75,
+        "named_outcomes": [
+          {
+            "title": "clean signup loads the local Kazakhstan menu without files and opens the correct forecast date",
+            "attempt_statuses": [
+              "passed"
+            ]
+          },
+          {
+            "title": "partly imported synthetic cabinet continues setup without offering a rejected demo reload",
+            "attempt_statuses": [
+              "passed"
+            ]
+          },
+          {
+            "title": "operator-configured empty REAL/TEST venue imports its first branch and reaches a first shift with zero sales",
+            "attempt_statuses": [
+              "passed"
+            ]
+          }
+        ],
+        "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-corrected/onboarding_start-85lgqcqa/result.json",
+        "sanitized_observer_sha256": "78afb6b7eab80178f041dd96bb3ff4ba98f825445881be19ee1fef0a80eba219"
+      },
+      "earlier_attempts": [
+        {
+          "local_checkpoint": ".cache/paid-receipts-dec02/browser-optin-linux-4638eb8-production/isolated-fgsmgweq/result.json",
+          "status": "failed",
+          "expected_tests": 3,
+          "passed_tests": 2,
+          "skipped_tests": 0,
+          "elapsed_seconds": 31.45,
+          "spec_line": 77,
+          "spec_column": 2,
+          "named_outcomes": [
+            {
+              "title": "clean signup loads the local Kazakhstan menu without files and opens the correct forecast date",
+              "attempt_statuses": [
+                "passed"
+              ]
+            },
+            {
+              "title": "partly imported synthetic cabinet continues setup without offering a rejected demo reload",
+              "attempt_statuses": [
+                "passed"
+              ]
+            },
+            {
+              "title": "operator-configured empty REAL/TEST venue imports its first branch and reaches a first shift with zero sales",
+              "attempt_statuses": [
+                "failed"
+              ],
+              "operation_or_error_class": [
+                "timeout"
+              ],
+              "spec_coordinates": [
+                [
+                  77,
+                  2
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "reproduce_after_applying_test_change": "python scripts/verify_pilot_browser.py --suite isolated --case onboarding_start --channel chromium --production-web"
+    }
+  ]
+}

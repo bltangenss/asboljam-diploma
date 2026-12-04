@@ -73,6 +73,8 @@ test('operator-configured empty REAL/TEST venue imports its first branch and rea
  const settings=await (await page.request.get('/api/v1/settings?branch_id='+f.branch_id)).json();expect(settings.data_context).toMatchObject({data_origin:'REAL',usage_mode:'TEST',history_end:null});
  await page.locator('.next-action button').first().click();await expect(page).toHaveURL(/\/imports/);
  await expect(page.getByRole('combobox',{name:'Данные',exact:true})).toHaveValue('meals');
+ const csvMode=page.getByRole('group',{name:'Способ ввода меню'}).getByRole('button',{name:'Файл CSV',exact:true});
+ await csvMode.click();await expect(csvMode).toHaveAttribute('aria-pressed','true');
  const menu='meal_id,meal_name,base_price_kzt,data_origin\nM1,Учебное блюдо REAL TEST,1500,REAL\n';
  await page.locator('input[type=file]').setInputFiles({name:'meals.csv',mimeType:'text/csv',buffer:Buffer.from(menu)});
  await page.getByRole('button',{name:'Предпросмотр',exact:true}).click();await page.getByRole('button',{name:'Импортировать',exact:true}).click();
@@ -81,4 +83,6 @@ test('operator-configured empty REAL/TEST venue imports its first branch and rea
  await actions.getByRole('button',{name:'Учесть сегодняшнюю смену'}).click();await expect(page).toHaveURL(new RegExp('/day-close\\?date='+settings.data_context.business_date));
  await page.getByRole('button',{name:'Да, работало',exact:true}).click();
  await expect(page.locator('main')).toContainText('Учебное блюдо REAL TEST');
+ const sales=await page.request.get('/api/v1/sales?'+new URLSearchParams({branch_id:f.branch_id,meal_id:'M1'}));
+ expect(sales.status()).toBe(200);expect((await sales.json()).total).toBe(0);
 });
