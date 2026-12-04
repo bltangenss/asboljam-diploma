@@ -40,6 +40,30 @@ async function install(page:Page,options:{lang?:'kk'|'ru';real?:boolean;error?:b
 }
 const root=(page:Page)=>page.getByTestId('expiry-actions');
 
+test('cook can find a dated lot or a dish without hiding expired stock or changing the count',async({page})=>{
+ const state=await install(page);await page.goto('/expiry-actions');
+ const candidates=page.getByRole('region',{name:'Партии с близким сроком',exact:true});
+ const search=candidates.getByRole('searchbox',{name:'Поиск по ингредиенту, партии или блюду'});
+ for(const term of ['БУРГЕР   мясом','lot-TODAY','MEAT','burger']){
+  await search.fill(term);
+  await expect(candidates.getByRole('article')).toHaveCount(1);
+  await expect(candidates.getByRole('article')).toContainText('lot-today');
+ }
+ await search.fill('соус');await expect(candidates.getByRole('article')).toContainText('2.5 L');
+ await search.fill('такой партии нет');
+ await expect(candidates.getByRole('status')).toContainText('0 / 2');
+ await expect(candidates.getByRole('article')).toHaveCount(0);
+ await expect(page.locator('.expiry-expired')).toContainText('lot-expired');
+ await expect(root(page)).toContainText('Остатки части ингредиентов неизвестны');
+ await candidates.getByRole('button',{name:'Очистить поиск',exact:true}).click();
+ await expect(search).toBeFocused();await expect(candidates.getByRole('article')).toHaveCount(2);
+ await search.fill('lot-today');
+ await root(page).getByRole('combobox',{name:'Период вперёд',exact:true}).selectOption('7');
+ await root(page).getByRole('button',{name:'Показать',exact:true}).click();
+ await expect(search).toHaveValue('');await expect(candidates.getByRole('article')).toHaveCount(2);
+ expect(state.reads.map(read=>read.window)).toEqual([2,7]);expect(state.mutations).toEqual([]);
+});
+
 test('counted lots show units, expiry, recipe links and unknown coverage without recommending expired food',async({page})=>{
  const state=await install(page);await page.goto('/expiry-actions');
  await expect(root(page).getByRole('heading',{level:1})).toHaveText('Что использовать первым');
@@ -90,6 +114,9 @@ test('Kazakh expiry review fits a 390px screen and keeps unknown stock explicit'
  await page.setViewportSize({width:390,height:844});const state=await install(page,{lang:'kk'});const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  await page.goto('/expiry-actions');await expect(root(page).getByRole('heading',{level:1})).toHaveText('Алдымен нені пайдалану керек');
  await expect(root(page)).toContainText('Кейбір ингредиенттердің қалдығы белгісіз');await expect(page.locator('.expiry-expired')).toContainText('Мерзімі өткен');
+ await page.getByRole('searchbox',{name:'Ингредиент, партия немесе тағам бойынша іздеу'}).fill('lot-soon');
+ await expect(root(page).getByRole('status')).toContainText('1 / 2');
+ await expect(page.locator('.expiry-expired')).toContainText('lot-expired');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);expect(state.mutations).toEqual([]);
  await page.screenshot({path:'.cache/night-expiry-mock-mobile-kk.png',fullPage:true});await page.screenshot({path:'.cache/night-expiry-mock-mobile-viewport.png'});
 });

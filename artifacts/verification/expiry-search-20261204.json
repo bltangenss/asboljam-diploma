@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-04",
+  "web_build": "production Vite",
+  "platform": "Windows Chrome",
+  "mocked_browser": {
+    "files": [
+      "tests/e2e/expiry_actions.spec.ts"
+    ],
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 15.5,
+    "raw_output_sha256": "dcea864886461ebdcc7786471ce152f4af50884e24b0df9a42d9ec7da843349f"
+  },
+  "real_http": {
+    "suite": "isolated",
+    "channel": "chrome",
+    "web_mode": "production",
+    "status": "completed",
+    "cases": [
+      {
+        "case": "expiry_actions",
+        "expected_tests": 1,
+        "status": "passed",
+        "passed_tests": 1,
+        "skipped_tests": 0,
+        "elapsed_seconds": 18.15
+      }
+    ],
+    "pending_cases": []
+  },
+  "real_http_receipt_sha256": "3ae836c5002e138a31c652bb14e438bdc95dc39a05e52c9473edcc841a1827e7",
+  "observations": [
+    "Desktop and 390px. Lookup by ingredient, dish, raw code or lot without additional API calls. Confirmed dates and quantities remain visible.",
+    "An expired lot remains outside the suggested cooking lots even when searched by exact code. Quantity and stock movement are unchanged.",
+    "Isolated generated SYNTHETIC/DEMO database; no physical inventory or business operator participated."
+  ]
+}

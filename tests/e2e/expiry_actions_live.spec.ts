@@ -22,6 +22,15 @@ test('real HTTP expiry review preserves counted dates, separates expired lots an
  expect(result.expired).toHaveLength(1);expect(result.expired[0].recipes).toBeUndefined();expect(result.unit_totals).toEqual([{unit:'kg',near_expiry_qty:'10',expired_qty:'2'}]);
  await expect(page.locator('.expiry-expired')).toContainText('expired-generated-lot');await expect(page.locator('.expiry-expired')).not.toContainText('Artificial stock meal');
  await expect(root).toContainText('Остатки части ингредиентов неизвестны');await expect(root.getByRole('button',{name:'Открыть планирование кухни',exact:true})).toBeVisible();
+ const candidates=root.getByRole('region',{name:'Партии с близким сроком',exact:true});
+ const search=candidates.getByRole('searchbox',{name:'Поиск по ингредиенту, партии или блюду'});
+ await search.fill(fixture.meal_id);
+ await expect(candidates.getByRole('article')).toHaveCount(1);
+ await expect(candidates.getByRole('article')).toContainText(result.near_expiry[0].lot_id);
+ await search.fill('expired-generated-lot');
+ await expect(candidates.getByRole('status')).toContainText('0 / 1');
+ await expect(page.locator('.expiry-expired')).toContainText('expired-generated-lot');
+ await candidates.getByRole('button',{name:'Очистить поиск'}).click();
  await page.screenshot({path:'.cache/night-expiry-live-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.cache/night-expiry-live-mobile.png',fullPage:true});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await root.getByLabel('Дата пересчёта',{exact:true}).fill('2025-12-31');await root.getByRole('button',{name:'Показать',exact:true}).click();
