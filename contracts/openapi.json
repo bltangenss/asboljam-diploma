@@ -14781,6 +14781,39 @@
               }
             ],
             "title": "Unserved Portions"
+          },
+          "stockout_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockout Time"
+          },
+          "replenished_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replenished Time"
+          },
+          "recorded_interval_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Interval Minutes"
           }
         },
         "type": "object",

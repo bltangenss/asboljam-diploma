@@ -18,7 +18,8 @@ test('a manager can consult a signed unserved count while entering portions for 
  const settings=await get('/settings?branch_id='+branch);expect(settings.data_context).toMatchObject({business_date:day,branch_id:f.branch_id,usage_mode:'TEST'});
  expect(me.user.organization_id).toBe(f.organization_id);
  const base={business_date:day,branch_id:f.branch_id},headers=()=>({Origin:new URL(page.url()).origin,'X-CSRF-Token':me.csrf_token,'Idempotency-Key':randomUUID()});
- const row={meal_id:f.meal_id,state:'sold',units_sold:2,available_portions:2,stockout_flag:1,unserved_portions:7,promo:0,price_kzt:'1500'};
+ const row={meal_id:f.meal_id,state:'sold',units_sold:2,available_portions:2,stockout_flag:1,unserved_portions:7,
+  stockout_time:'13:30',replenished_time:'13:55',promo:0,price_kzt:'1500'};
  const draft=await page.request.put('/api/v1/day-close',{headers:headers(),data:{...base,expected_version:0,is_open:1,lines:[row]}});
  expect(draft.status()).toBe(200);
  const close=await page.request.post('/api/v1/day-close/close',{headers:headers(),data:{...base,expected_version:1,
@@ -43,6 +44,8 @@ test('a manager can consult a signed unserved count while entering portions for 
   date_from:offset(day,-27),date_to:day,total_meals:1,coverage:{closed_service_days:1,distinct_stockout_days:1},
   totals:{cases:1,counted_cases:1,zero_cases:0,unknown_cases:0,unserved_from_counted:7}});
  const panel=page.getByRole('dialog');await expect(panel).toContainText('Не выдано порций по подсчитанным случаям · 7');
+ await panel.getByText('Отметки времени по дням').click();
+ await expect(panel.getByRole('listitem')).toContainText('Закончилось · 13:30. Снова выдавали · 13:55. Между отметками · 25 мин.');
  await panel.getByRole('button',{name:'Закрыть'}).click();await expect(portions).toHaveValue('19');
  // Reopening invalidates the shift signature. The next lookup reads the current closures.
  const reopen=await page.request.post('/api/v1/day-close/reopen',{headers:headers(),data:{...base,expected_version:2,reason:'Учебная сверка источника после повторного открытия.'}});

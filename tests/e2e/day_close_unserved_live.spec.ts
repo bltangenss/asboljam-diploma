@@ -35,8 +35,8 @@ test('a manager records outstanding requested portions separately from observed 
   await line.getByLabel('Продано, порций',{exact:true}).fill('2');
   await line.getByLabel('Было готово, порций',{exact:true}).fill('2');
   await line.getByRole('group',{name:'Закончилось?',exact:true}).getByRole('button',{name:'Да',exact:true}).click();
-  await line.getByLabel('Когда закончилось',{exact:true}).fill('12:10');
-  await line.getByLabel('Пополнили',{exact:true}).fill('13:15');
+  await line.getByLabel('Когда закончилось',{exact:true}).fill('13:30');
+  await line.getByLabel('Пополнили',{exact:true}).fill('13:55');
   const unserved=line.getByLabel('Запрошено, но не выдано, порций',{exact:true});
   await expect(unserved).toHaveValue('');
   await unserved.fill('7');
@@ -45,7 +45,7 @@ test('a manager records outstanding requested portions separately from observed 
   const save=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/day-close'&&r.request().method()==='PUT');
   await page.getByRole('button',{name:'Сохранить',exact:true}).click();
   expect((await save).status()).toBe(200);
-  const entered={state:'sold',units_sold:2,available_portions:2,stockout_flag:1,unserved_portions:7,replenished_time:'13:15'};
+  const entered={state:'sold',units_sold:2,available_portions:2,stockout_flag:1,unserved_portions:7,stockout_time:'13:30',replenished_time:'13:55'};
   expect((await get(dayPath(day))).meals[0].entry).toMatchObject(entered);
   expect((await get(salesPath)).total).toBe(0);
   await page.reload();
@@ -82,9 +82,11 @@ test('a manager records outstanding requested portions separately from observed 
   expect(report).toMatchObject({branch_id:f.branch_id,date_from:day,date_to:day,data_origin:'REAL',usage_mode:'TEST',
     coverage:{calendar_days:1,closed_service_days:1,distinct_stockout_days:1,excluded_closed_days:0},
     totals:{cases:1,counted_cases:1,zero_cases:0,unknown_cases:0,unserved_from_counted:7}});
-  expect(report.meals[0].observations).toEqual([{business_date:day,closure_version:archive.version,unserved_portions:7}]);
+  expect(report.meals[0].observations).toEqual([{business_date:day,closure_version:archive.version,unserved_portions:7,
+   stockout_time:'13:30',replenished_time:'13:55',recorded_interval_minutes:25}]);
   await expect(period.getByText(/Не выдано по подсчитанным случаям/)).toContainText('7 порц.');
   await period.locator('.unserved-meal-report summary').filter({hasText:f.meal_name}).click();
+  await expect(period.getByText(/Между отметками · 25 мин/)).toBeVisible();
   const archivedDate=period.getByRole('link',{name:day.split('-').reverse().join('.')});
   await expect(archivedDate).toHaveAttribute('href','/day-close?date='+day);
   await archivedDate.click();

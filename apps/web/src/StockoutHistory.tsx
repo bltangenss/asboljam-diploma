@@ -1,3 +1,4 @@
+import {clockMinutes} from './servingTime';
 import {useMemo,useState} from 'react';
 import {type Context,type Row,date,name} from './shared';
 import {matchesWorkspaceSource} from './workspaceSource';
@@ -7,10 +8,6 @@ function calendarDay(value:unknown):value is string{
  if(typeof value!=='string'||!dayPattern.test(value))return false;
  const stamp=Date.parse(value+'T00:00:00Z');
  return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===value;
-}
-function minutes(value:unknown){
- if(typeof value!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))return null;
- return Number(value.slice(0,2))*60+Number(value.slice(3));
 }
 type Outage={day:string;start:string|null;end:string|null;duration:number|null;conflict:boolean};
 type Meal={id:string;label:string;offered:number;notOffered:number;events:Outage[]};
@@ -35,7 +32,7 @@ function collect(report:Row){
    if(row.fact_status!=='closed'||typeof row.stockout!=='boolean'||(!row.stockout&&(row.stockout_time!=null||row.replenished_time!=null)))continue;
    meal.offered++;
    if(!row.stockout)continue;
-   const start=minutes(row.stockout_time),end=minutes(row.replenished_time);
+   const start=clockMinutes(row.stockout_time),end=clockMinutes(row.replenished_time);
    const conflict=(row.stockout_time!=null&&start===null)||(row.replenished_time!=null&&end===null)||
      (start!==null&&end!==null&&end<start);
    meal.events.push({day:day.date,start:start===null?null:row.stockout_time,end:end===null?null:row.replenished_time,
@@ -54,7 +51,7 @@ function StockoutPeriod({context:c,report}:{context:Context;report:Row}){
  if(!evidence||report.branch_id!==c.branch||report.timezone!==c.dataContext?.timezone||!matchesWorkspaceSource(report,c))return <p role="status">{w('Кезеңнің расталған деректері жоқ.','Данные периода и источника не подтверждены.')}</p>;
  const meal=evidence.meals.find(r=>r.id===selected)??evidence.meals[0];
  if(!meal)return <p role="status">{w('Бұл кезеңде тағамның сатылымға қойылғаны расталған ауысым жоқ.','За этот период нет подтверждённых записей о том, какие блюда были в продаже.')}</p>;
- const at=minutes(cutoff),unknown=meal.events.filter(e=>e.conflict||e.start===null).length;
+ const at=clockMinutes(cutoff),unknown=meal.events.filter(e=>e.conflict||e.start===null).length;
  const early=at===null?0:meal.events.filter(e=>!e.conflict&&e.start!==null&&e.start<=cutoff).length;
  return <><div className="filters"><label>{c.t('meal')}<select value={meal.id} onChange={e=>choose(e.target.value)}>{evidence.meals.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
    <label>{w('Қай уақытқа дейін','К какому времени')}<input type="time" value={cutoff} onChange={e=>setCutoff(e.target.value)}/></label></div>

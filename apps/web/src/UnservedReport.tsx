@@ -1,3 +1,4 @@
+import UnservedObservations from './UnservedObservations';
 import {useState} from 'react';
 import {date,fmt,name,type Context,type Row} from './shared';
 import {useWorkdayData} from './workdayData';
@@ -36,10 +37,7 @@ export default function UnservedReport({context:c,from,to}:{context:Context;from
          {' '}{w('Нөл порция тіркелді','Записали ноль порций')} · {row.zero_cases}.
          {' '}{w('Саналған жағдайлардағы порциялар','Порций по подсчитанным случаям')} · <strong>{row.unserved_from_counted===null?w('белгісіз','неизвестно'):fmt(row.unserved_from_counted)}</strong>.</span>
        </summary>
-       <ul>{row.observations.map((obs:Row)=><li key={obs.business_date}>
-        <a href={'/day-close?date='+obs.business_date} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();c.go('/day-close?date='+obs.business_date)}}}>{date(obs.business_date)}</a>
-        {' · '}{obs.unserved_portions===null?w('саналмаған','не считали'):fmt(obs.unserved_portions)+' '+w('порция','порц.')}
-       </li>)}</ul>
+       <UnservedObservations context={c} rows={row.observations} archive/>
       </details></li>)}</ul>
       {r.total_meals>limit&&<div className="kitchen-actions">
        <button type="button" className="button secondary" disabled={!cursor} onClick={()=>setCursor(Math.max(0,cursor-limit))}>{w('Алдыңғы тағамдар','Предыдущие блюда')}</button>

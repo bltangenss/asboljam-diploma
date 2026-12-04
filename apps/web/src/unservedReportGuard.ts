@@ -1,5 +1,6 @@
 import {shiftDate,type Context,type Row} from './shared';
 import {matchesWorkspaceSource} from './workspaceSource';
+import {clockMinutes} from './servingTime';
 
 const whole=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0;
 
@@ -34,6 +35,10 @@ export function checkedUnservedReport(report:Row|null,c:Context,from:string,to:s
    const d=obs?.business_date,q=obs?.unserved_portions;
    if(typeof d!=='string'||shiftDate(d,0)!==d||d<from||d>to||dates.has(d)||!whole(obs.closure_version)||obs.closure_version<1
       ||(q!==null&&(!whole(q)||q>1_000_000_000)))return false;
+   const start=clockMinutes(obs.stockout_time),end=clockMinutes(obs.replenished_time);
+   if((obs.stockout_time!=null&&start===null)||(obs.replenished_time!=null&&end===null))return false;
+   const duration=start!==null&&end!==null&&end>=start?end-start:null;
+   if((obs.recorded_interval_minutes??null)!==duration)return false;
    dates.add(d);days.add(d);
    if(q!==null){counted++;sum+=q;if(q===0)zeroCases++}
   }

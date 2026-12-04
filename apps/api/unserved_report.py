@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from .data_policy import DataPolicyError, policy_context
-from .day_close import DayCloseError, day_policy
+from .day_close import TIME, DayCloseError, day_policy
 from .day_finalization import _closure_document, _digest
 from .db import DayClosure, DayFinalization, Record
 from .importing import natural_key
@@ -19,6 +19,9 @@ class StockoutObservation(BaseModel):
     business_date: date
     closure_version: int
     unserved_portions: int | None
+    stockout_time: str | None = None
+    replenished_time: str | None = None
+    recorded_interval_minutes: int | None = None
 
 
 class StockoutMeal(BaseModel):
@@ -68,6 +71,21 @@ class UnservedReport(BaseModel):
     next_cursor: int | None
 
 
+def _recorded_clock(value):
+    return value if isinstance(value, str) and value.isascii() and TIME.fullmatch(value) else None
+
+
+def _recorded_timing(line):
+    start = _recorded_clock(line.get('stockout_time'))
+    end = _recorded_clock(line.get('replenished_time'))
+    if start is None and end is None:
+        return {}
+    interval = None
+    if start is not None and end is not None and start <= end:
+        interval = (int(end[:2]) - int(start[:2])) * 60 + int(end[3:]) - int(start[3:])
+    return dict(stockout_time=start, replenished_time=end, recorded_interval_minutes=interval)
+
+
 def _stockouts(lines):
     """Return one observation per distinct dish, or None if the archived day is ambiguous."""
     if not isinstance(lines, list) or not 1 <= len(lines) <= 1000:
@@ -88,7 +106,7 @@ def _stockouts(lines):
         if count is not None and (not stockout or type(count) is not int or not 0 <= count <= 1_000_000_000):
             return None
         if stockout:
-            observations.append((meal, count))
+            observations.append((meal, dict(unserved_portions=count, **_recorded_timing(line))))
     return observations
 
 
@@ -161,15 +179,16 @@ def unserved_report(db, org, branch, start, end, cursor, limit, *, meal_id=None,
             coverage['excluded_closed_days'] += 1
             continue
         if meal_id is not None:
-            observations = [(dish, count) for dish, count in observations if dish == meal_id]
+            observations = [(dish, fact) for dish, fact in observations if dish == meal_id]
         coverage['closed_service_days'] += 1
         if observations:
             coverage['distinct_stockout_days'] += 1
-        for dish_id, value in observations:
+        for dish_id, fact in observations:
             meal = by_meal.setdefault(dish_id, dict(meal_id=dish_id, counted_cases=0, zero_cases=0, observations=[],
                                                     unserved_from_counted=None))
-            meal['observations'].append((closure.business_date, closure.version, value))
+            meal['observations'].append(dict(business_date=closure.business_date, closure_version=closure.version, **fact))
             cases += 1
+            value = fact['unserved_portions']
             if value is not None:
                 meal['counted_cases'] += 1
                 meal['unserved_from_counted'] = (meal['unserved_from_counted'] or 0) + value
@@ -184,9 +203,7 @@ def unserved_report(db, org, branch, start, end, cursor, limit, *, meal_id=None,
     for row in page:
         observations = row['observations']
         row.update(meal_name=names.get(row['meal_id']), stockout_days=len(observations),
-                   unknown_cases=len(observations) - row['counted_cases'],
-                   observations=[dict(business_date=day, closure_version=version, unserved_portions=value)
-                                 for day, version, value in observations])
+                   unknown_cases=len(observations) - row['counted_cases'])
     return dict(branch_id=branch, date_from=start.isoformat(), date_to=end.isoformat(),
                 **({'meal_id': meal_id} if meal_id is not None else {}),
                 **({'before_plan_date': before_plan_date} if before_plan_date is not None else {}),

@@ -33,6 +33,9 @@ async function scenario(page:Page,options:Options={}){
   const dish=q.get('meal_id'),counts=empty?[]:control.mode==='known-zero'?[0]:dish==='001'?[7,0,null]:[null];
   const known=counts.filter((n):n is number=>n!==null),zeros=known.filter(n=>n===0).length;
   const end=q.get('date_to')!,observations=counts.map((unserved_portions,i)=>({unserved_portions,closure_version:2,
+   ...(dish==='001'&&i===0?{stockout_time:'13:30',replenished_time:'13:55',recorded_interval_minutes:25}:
+    dish==='001'&&i===1?{stockout_time:'23:50',replenished_time:'00:10',recorded_interval_minutes:null}:
+    dish==='001'?{replenished_time:'17:15',stockout_time:null,recorded_interval_minutes:null}:{}),
    business_date:new Date(Date.parse(end)-i*86400000).toISOString().slice(0,10)}));
   const facts={counted_cases:known.length,zero_cases:zeros,unknown_cases:counts.length-known.length,
    unserved_from_counted:known.length?known.reduce((x,y)=>x+y,0):null};
@@ -59,6 +62,12 @@ for(const kk of [true,false])test('dated unserved counts preserve a manually ent
  expect(calls.map(q=>Object.fromEntries(q))).toEqual([{branch_id:'B-1',meal_id:'001',before_plan_date:kk?'2026-01-01':'2026-01-04',
   date_from:kk?'2025-12-04':'2025-12-06',date_to:kk?'2025-12-31':'2026-01-02',cursor:'0',limit:'1'}]);
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=window.innerWidth)).toBe(true);
+ await dialog.getByText(kk?'Күндер бойынша уақыт белгілері':'Отметки времени по дням').click();
+ const entries=dialog.getByRole('listitem');
+ await expect(entries.nth(0)).toContainText(kk?'Екі белгі арасы · 25 мин':'Между отметками · 25 мин');
+ await expect(entries.nth(1)).toContainText('23:50');await expect(entries.nth(1)).toContainText('00:10');
+ await expect(entries.nth(1)).toContainText(kk?'Бір күн ішіндегі уақыт аралығын анықтау мүмкін емес':'Интервал в пределах одного дня определить нельзя');
+ await expect(entries.nth(2)).toContainText(kk?'Тағам таусылды · уақыты белгісіз':'Закончилось · время неизвестно');await expect(entries.nth(2)).toContainText('17:15');
  await page.keyboard.press('Escape');await expect(button('Сорпа')).toBeFocused();await expect(portions).toHaveValue('13');await button('Көже').click();
  await expect(dialog).toContainText(kk?'саны белгісіз':'количество неизвестно');expect(calls[1].get('meal_id')).toBe('1');
  expect(state.requests.filter(r=>r.method!=='GET')).toEqual([]);

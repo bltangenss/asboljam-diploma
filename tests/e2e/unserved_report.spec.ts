@@ -10,7 +10,9 @@ function meal(id:string,name:string,counts:readonly (readonly [string,number|nul
  const known=counts.filter(([,q])=>q!==null);
  return {meal_id:id,meal_name:name,stockout_days:counts.length,counted_cases:known.length,zero_cases:known.filter(([,q])=>q===0).length,
   unknown_cases:counts.length-known.length,unserved_from_counted:known.length?known.reduce((sum,[,v])=>sum+(v??0),0):null,
-  observations:counts.map(([business_date,unserved_portions])=>({business_date,unserved_portions,closure_version:2}))};
+  observations:counts.map(([business_date,unserved_portions])=>({business_date,unserved_portions,closure_version:2,
+   ...(id==='a'&&unserved_portions===7?{stockout_time:'13:30',replenished_time:'13:55',recorded_interval_minutes:25}:
+     id==='a'&&unserved_portions===0?{stockout_time:'00:00',replenished_time:'00:00',recorded_interval_minutes:0}:{})}))};
 }
 const base={...scope,cursor:0,limit:25,next_cursor:null,total_meals:3,
  coverage:{calendar_days:4,closed_service_days:3,closed_without_service_days:0,draft_days:0,missing_days:1,excluded_closed_days:0,distinct_stockout_days:3},
@@ -50,12 +52,22 @@ for(const lang of ['kk','ru'] as const) test('phone '+lang+' separates uncounted
  await expect(dishes.filter({hasText:'Күріш'})).toContainText(lang==='kk'?'порциялар · 0':'случаям · 0');
  await soup.locator('summary').click();const link=soup.getByRole('link',{name:'30.12.2025'});
  await expect(link).toHaveAttribute('href','/day-close?date=2025-12-30');
+ const between=lang==='kk'?'Екі белгі арасы':'Между отметками';
+ await expect(soup.getByRole('listitem').filter({hasText:'30.12.2025'})).toContainText(between+' · 25 мин');
+ await expect(soup.getByRole('listitem').filter({hasText:'29.12.2025'})).toContainText(between+' · 0 мин');
  await expect(soup.getByRole('listitem').filter({hasText:'28.12.2025'})).toContainText(lang==='kk'?'саналмаған':'не считали');
  expect(calls.map(q=>Object.fromEntries(q))).toEqual([{branch_id:'B-1',date_from:from,date_to:to,cursor:'0',limit:'25'}]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await link.click();await expect(page).toHaveURL(/\/day-close\?date=2025-12-30$/);
  await expect(page.locator('.is-closed .day-unserved-list')).toContainText('Сорпа · 7');
  expect(store.requests.filter(r=>r.method!=='GET')).toEqual([]);
+});
+
+test('an inconsistent reported time interval is withheld from the period report',async({page})=>{
+ const body=structuredClone(base),obs=body.meals[0].observations[0];Object.assign(obs,{recorded_interval_minutes:100});
+ const {panel}=await prepare(page,'ru',()=>body);
+ await expect(panel.getByRole('alert')).toContainText('Не удалось подтвердить сведения');
+ await expect(panel.locator('.unserved-meal-report')).toHaveCount(0);
 });
 
 test('a wrong subtotal or source remains unavailable until the user retries a verifiable response',async({page})=>{

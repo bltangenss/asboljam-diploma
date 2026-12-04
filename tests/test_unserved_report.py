@@ -20,7 +20,7 @@ class UnservedReportTests(unittest.TestCase):
             insert_rows(db, 'fixture', 'meals', [dict(self.rows['meals'][0], meal_id=mid, meal_name=mid)
                                                  for mid in extra_meals])
 
-    def write(self, day, observations, *, version=0, finish=True, menu=('test-meal', 'only-unknown', 'known-zero')):
+    def write(self, day, observations, *, version=0, finish=True, menu=('test-meal', 'only-unknown', 'known-zero'), times=None):
         lines = []
         if observations is not None:
             for meal in menu:
@@ -31,6 +31,8 @@ class UnservedReportTests(unittest.TestCase):
                             stockout_flag=1, promo=0, price_kzt='100')
                 if observations[meal] is not None:
                     line['unserved_portions'] = observations[meal]
+                if times and meal in times:
+                    line['stockout_time'], line['replenished_time'] = times[meal]
                 lines.append(line)
         saved = self.command('', dict(branch_id=fixture.BRANCH, business_date=day, expected_version=version,
                                       is_open=int(observations is not None), lines=lines), method='PUT')
@@ -144,6 +146,33 @@ class UnservedReportTests(unittest.TestCase):
         late = self.get('2026-05-07','2026-06-03',meal_id='001',before_plan_date='2026-07-01')
         self.assertEqual(late.status_code,200,late.text)  # Business date is June 3 at the fixture's clock.
         self.assertEqual(self.get(branch='other-branch', meal_id='001', **base).status_code,403)
+
+    def test_signed_time_marks_keep_only_a_same_day_recorded_interval(self):
+        self.add_menu()
+        self.write('2026-05-29', {'test-meal':7,'known-zero':0},
+                   times={'test-meal':('13:30','13:55'),'known-zero':('00:00','00:00')})
+        self.write('2026-05-30', {'test-meal':None,'known-zero':0},
+                   times={'test-meal':('23:50','00:10'),'known-zero':('09:05',None)})
+        self.write('2026-05-31', {'test-meal':None,'known-zero':None},times={'test-meal':(None,'18:45')})
+        report = self.get().json()
+        marks = {(row['meal_id'],obs['business_date']):obs for row in report['meals'] for obs in row['observations']}
+        for key, expected in {
+            ('test-meal','2026-05-29'): ('13:30','13:55',25), ('known-zero','2026-05-29'): ('00:00','00:00',0),
+            ('test-meal','2026-05-30'): ('23:50','00:10',None), ('known-zero','2026-05-30'): ('09:05',None,None),
+            ('test-meal','2026-05-31'): (None,'18:45',None),
+        }.items():
+            with self.subTest(key=key):
+                self.assertEqual(tuple(marks[key][k] for k in ('stockout_time','replenished_time','recorded_interval_minutes')),expected)
+        self.assertNotIn('recorded_interval_minutes',marks['known-zero','2026-05-31'])
+        self.assertEqual(report['totals']['unserved_from_counted'],7)
+        for invalid in ('25:00','1:04','12:60','13:30\n','١٣:٣٠',1355):
+            old = _stockouts([dict(meal_id='m',state='sold',stockout_flag=1,stockout_time=invalid,replenished_time='14:50')])[0][1]
+            self.assertEqual((old['stockout_time'],old['replenished_time'],old['recorded_interval_minutes']), (None,'14:50',None))
+        with self.factory.begin() as db:
+            closure = db.get(DayClosure, ('fixture',fixture.BRANCH,'2026-05-29'))
+            closure.lines = [dict(row,stockout_time='12:10') if row['meal_id']=='test-meal' else row for row in closure.lines]
+        amended = self.get('2026-05-29','2026-05-29').json()
+        self.assertEqual((amended['coverage']['excluded_closed_days'],amended['meals']),(1,[]))
 
     def test_range_increase_does_not_add_per_day_or_per_meal_queries(self):
         self.add_menu()
