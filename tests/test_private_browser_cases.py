@@ -15,6 +15,36 @@ from scripts import verify_pilot_browser as runner
 
 
 class PrivateBrowserCaseTests(unittest.TestCase):
+    def test_production_bundle_shared_by_two_cases_is_removed_after_the_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('node_modules/vite/package.json', 'node_modules/@playwright/test/cli.js'):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            report = root / 'production.json'
+            argv = ['verify_pilot_browser', '--production-web', '--suite', 'operations',
+                    '--case', 'kitchen_workload', '--case', 'kitchen_capacity', '--report', str(report)]
+            bundles = []
+            def build(node, output):
+                output.mkdir()
+                (output/'index.html').write_text('Release fixture')
+                return True
+            def run(name, node, channel, folder, *, built_web):
+                self.assertEqual((built_web/'index.html').read_text(), 'Release fixture')
+                self.assertNotEqual(built_web.parent, folder)
+                bundles.append(built_web)
+                return {'status':'passed', 'passed_tests':1, 'skipped_tests':0}
+            with patch.object(runner, 'ROOT', root), patch.object(runner.shutil, 'which', return_value='node'), \
+                    patch.object(runner.sys, 'argv', argv), patch.object(runner, 'build_production_web', side_effect=build) as builder, \
+                    patch.object(runner, 'run_case', side_effect=run), redirect_stdout(io.StringIO()):
+                self.assertEqual(runner.main(), 0)
+            builder.assert_called_once()
+            self.assertEqual(len(bundles), 2)
+            self.assertEqual(bundles[0], bundles[1])
+            self.assertFalse(bundles[0].exists())
+            self.assertEqual(json.loads(report.read_bytes())['web_mode'], 'production')
+
     def test_preexisting_or_external_workspace_is_refused_before_any_process_or_files_are_touched(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

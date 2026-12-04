@@ -54,6 +54,25 @@ renameSync(file + '.tmp', file);
 """
 
 
+BUILD_WEB = """
+import { build } from 'vite';
+const [output] = process.argv.slice(1);
+await build({envDir:false, logLevel:'error', build:{outDir:output, emptyOutDir:false}});
+"""
+
+SERVE_BUILT = """
+import { preview } from 'vite';
+import { writeFileSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
+const [folder, target, output] = process.argv.slice(1);
+const server = await preview({envDir:false, logLevel:'error', build:{outDir:output},
+  preview:{host:'127.0.0.1',port:0,strictPort:true,proxy:{'/api':target}}});
+const file = join(folder,'web.port');
+writeFileSync(file+'.tmp',String(server.httpServer.address().port));
+renameSync(file+'.tmp',file);
+"""
+
+
 def environment(folder, database):
     allowed = {
         'PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'HOME', 'USERPROFILE',
@@ -145,7 +164,16 @@ def wait_until(check, alive, reason):
     raise CaseFailure(reason)
 
 
-def run_case(name, node, channel, folder):
+def build_production_web(node, output):
+    env = environment(output.parent, output.parent / 'unused.sqlite')
+    try:
+        with process([node, '--input-type=module', '-e', BUILD_WEB, str(output)], env) as child:
+            return child.wait(timeout=240) == 0 and (output / 'index.html').is_file()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def run_case(name, node, channel, folder, *, built_web=None):
     case = CASES[name]
     folder = folder.resolve()
     if folder.parent != (ROOT/'.cache').resolve() or not folder.is_dir() or any(folder.iterdir()):
@@ -176,7 +204,8 @@ def run_case(name, node, channel, folder):
         listener.bind(('127.0.0.1', 0))
         listener.listen(128)
         api_url = 'http://127.0.0.1:' + str(listener.getsockname()[1])
-        web = owned.enter_context(process([node,'--input-type=module','-e',SERVE_WEB,str(folder),api_url], env))
+        serve = [SERVE_WEB, str(folder), api_url] if built_web is None else [SERVE_BUILT, str(folder), api_url, str(built_web)]
+        web = owned.enter_context(process([node,'--input-type=module','-e',*serve], env))
         port = wait_until(lambda:int((folder/'web.port').read_text()), lambda:web.poll() is None, 'vite_startup_failed')
         origin = f'http://127.0.0.1:{port}'
         env['ALLOWED_ORIGINS'] = origin
@@ -206,10 +235,10 @@ def run_case(name, node, channel, folder):
         return test_results(report,filename,child.returncode,case.expected_titles)
 
 
-def write_progress(path, suite, channel, selected, summary, status, *, first=False):
+def write_progress(path, suite, channel, selected, summary, status, *, first=False, web_mode='development'):
     if path is None:
         return
-    contents = json.dumps(dict(suite=suite, channel=channel, status=status, cases=summary,
+    contents = json.dumps(dict(suite=suite, channel=channel, web_mode=web_mode, status=status, cases=summary,
                                pending_cases=selected[len(summary):]), indent=2) + '\n'
     if first:
         with path.open('x', encoding='utf8', newline='\n') as stream:
@@ -227,6 +256,11 @@ def write_progress(path, suite, channel, selected, summary, status, *, first=Fal
 
 
 def main():
+    with ExitStack() as resources:
+        return run_checks(resources)
+
+
+def run_checks(resources):
     parser = argparse.ArgumentParser(description=__doc__,
         epilog='Requires installed Python requirements, npm ci and the selected browser. '
                'Runs sequentially on loopback. A skipped or failed selected test returns nonzero.')
@@ -238,6 +272,8 @@ def main():
     parser.add_argument('--channel', choices=('chromium','chrome'), default='chromium',
                         help='Playwright Chromium or installed Google Chrome; default: chromium')
     parser.add_argument('--report', type=Path, help='also create a new JSON summary with case statuses only')
+    parser.add_argument('--production-web', action='store_true',
+                        help='build the web app once into a temporary directory and serve those assets for every case')
     parser.add_argument('--pause-file', type=Path,
                         help='stop before the next case if this marker exists; completed cases remain in the report')
     args = parser.parse_args()
@@ -257,9 +293,11 @@ def main():
     cache = ROOT/'.cache'
     cache.mkdir(exist_ok=True)
     summary = []
+    bundle = None
     def checkpoint(status, *, first=False):
         try:
-            write_progress(args.report,args.suite,args.channel,selected,summary,status,first=first)
+            write_progress(args.report,args.suite,args.channel,selected,summary,status,first=first,
+                           web_mode='production' if args.production_web else 'development')
         except OSError:
             parser.exit(1, 'Could not update the requested summary file.\n')
     checkpoint('running',first=True)
@@ -268,13 +306,23 @@ def main():
             checkpoint('paused')
             print(f'Paused at a case boundary. {len(summary)} completed; {len(selected) - len(summary)} pending.',flush=True)
             return 2
+        if args.production_web and bundle is None:
+            workspace = Path(resources.enter_context(tempfile.TemporaryDirectory(dir=cache, prefix='pilot-assets-')))
+            bundle = workspace / 'web'
+            if not installed or not build_production_web(node, bundle):
+                checkpoint('build_failed')
+                print('The private production build failed; no browser case started.', flush=True)
+                return 1
         print('Running '+name,flush=True)
         started = time.monotonic()
         try:
             if not installed:
                 raise CaseFailure('node_or_installed_project_dependencies_missing')
             with tempfile.TemporaryDirectory(dir=cache, prefix='pilot-browser-') as workspace:
-                result = run_case(name,node,args.channel,Path(workspace))
+                if bundle is None:
+                    result = run_case(name,node,args.channel,Path(workspace))
+                else:
+                    result = run_case(name,node,args.channel,Path(workspace),built_web=bundle)
         except CaseFailure as exc:
             result = dict(status='failed', reason=str(exc))
         except subprocess.TimeoutExpired:
