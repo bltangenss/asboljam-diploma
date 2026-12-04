@@ -1,0 +1,385 @@
+{
+  "source_sha": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+  "started_at": "2026-12-04T00:45:19.694Z",
+  "duration_ms": 2132452.685,
+  "counts": {
+    "passed": 577,
+    "skipped": 62,
+    "failed": 2,
+    "flaky": 0,
+    "expected_other": 0
+  },
+  "channel": "chrome",
+  "workers": 1,
+  "retries": 0,
+  "browser_exit": 1,
+  "private_sqlite": true,
+  "temporary_services_data_removed": true,
+  "verified_font_assets": [
+    "cyrillic",
+    "cyrillic-ext",
+    "latin-ext",
+    "symbols",
+    "math"
+  ],
+  "global_error_count": 0,
+  "failures": [
+    {
+      "file": "ux_planning_flow.spec.ts",
+      "line": 38,
+      "title": "kk: meal portions precede optional analysis and continue to exact forecast stock context",
+      "attempts": [
+        "failed"
+      ],
+      "error_locations": [
+        {
+          "file": "ux_planning_flow.spec.ts",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "file": "ux_planning_flow.spec.ts",
+      "line": 38,
+      "title": "ru: meal portions precede optional analysis and continue to exact forecast stock context",
+      "attempts": [
+        "failed"
+      ],
+      "error_locations": [
+        {
+          "file": "ux_planning_flow.spec.ts",
+          "line": 41
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    {
+      "file": "auto_history_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a new isolated API, worker and synthetic sales fixture"
+    },
+    {
+      "file": "budget_recovery_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a new dedicated supplier-order fixture with its own worker"
+    },
+    {
+      "file": "cash_day_live.spec.ts",
+      "line": 7,
+      "reason": "Requires an isolated generated REAL/TEST branch"
+    },
+    {
+      "file": "cash_drawer_live.spec.ts",
+      "line": 6,
+      "reason": "Requires an isolated fresh REAL/TEST organization"
+    },
+    {
+      "file": "cash_weekday_comparison_live.spec.ts",
+      "line": 6,
+      "reason": "Requires new REAL/TEST prepare_stock_e2e.py data on isolated API and Vite"
+    },
+    {
+      "file": "continuous_tail_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a generated REAL/TEST branch with a counted ingredient shortage."
+    },
+    {
+      "file": "day_close_menu_live.spec.ts",
+      "line": 10,
+      "reason": "Requires a new isolated prepare_stock_e2e.py --real-test --day-close-transfer fixture"
+    },
+    {
+      "file": "day_close_table_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a new REAL/TEST day-close fixture."
+    },
+    {
+      "file": "day_close_transfer_live.spec.ts",
+      "line": 12,
+      "reason": "Requires a new isolated artificial REAL/TEST fixture and separately running API/web."
+    },
+    {
+      "file": "day_close_unserved_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a fresh prepare_stock_e2e.py --real-test --day-close-transfer fixture."
+    },
+    {
+      "file": "demand_outlook_live.spec.ts",
+      "line": 6,
+      "reason": "Use a separate prepare_stock_e2e.py --demand-outlook fixture and worker"
+    },
+    {
+      "file": "expiry_actions_live.spec.ts",
+      "line": 8,
+      "reason": "Requires explicitly isolated synthetic expiry fixtures and API/web servers."
+    },
+    {
+      "file": "factor_procurement_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a new isolated stock fixture"
+    },
+    {
+      "file": "first_branch_entry_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a new empty REAL/TEST organization"
+    },
+    {
+      "file": "food_cost_target_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a newly generated REAL/TEST stock fixture"
+    },
+    {
+      "file": "forecast_debrief_live.spec.ts",
+      "line": 9,
+      "reason": "Requires a fresh synthetic shift, API and worker"
+    },
+    {
+      "file": "forecast_meal_reliability_live.spec.ts",
+      "line": 7,
+      "reason": "Requires an isolated SYNTHETIC stock fixture"
+    },
+    {
+      "file": "forecast_portion_adjustment_live.spec.ts",
+      "line": 11,
+      "reason": "Requires its own generated stock fixture and worker"
+    },
+    {
+      "file": "forecast_upper_reserve_live.spec.ts",
+      "line": 6,
+      "reason": "Needs fresh, isolated SQLite/API/worker with 112 daily observations"
+    },
+    {
+      "file": "kitchen_capacity_live.spec.ts",
+      "line": 9,
+      "reason": "Requires a fresh isolated SYNTHETIC kitchen fixture"
+    },
+    {
+      "file": "kitchen_close_live.spec.ts",
+      "line": 21,
+      "reason": "Requires explicit opt-in and a fresh isolated SYNTHETIC kitchen fixture."
+    },
+    {
+      "file": "kitchen_close_live.spec.ts",
+      "line": 119,
+      "reason": "Requires explicit opt-in and a fresh isolated SYNTHETIC kitchen fixture."
+    },
+    {
+      "file": "kitchen_loss_comparison_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a fresh isolated synthetic stock fixture"
+    },
+    {
+      "file": "kitchen_loss_valuation_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a fresh local synthetic fixture"
+    },
+    {
+      "file": "kitchen_picklist_live.spec.ts",
+      "line": 9,
+      "reason": "Requires a dedicated FEFO fixture"
+    },
+    {
+      "file": "kitchen_waste_breakdown_live.spec.ts",
+      "line": 6,
+      "reason": "Requires a new isolated REAL/TEST stock fixture"
+    },
+    {
+      "file": "kitchen_workload_live.spec.ts",
+      "line": 7,
+      "reason": "Requires an isolated stock fixture, server and worker"
+    },
+    {
+      "file": "manual_ingredient_entry_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a new artificial REAL/TEST kitchen"
+    },
+    {
+      "file": "manual_menu_entry_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a new artificial REAL/TEST menu fixture"
+    },
+    {
+      "file": "market_receipt_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a disposable isolated stock fixture"
+    },
+    {
+      "file": "meal_reservations_live.spec.ts",
+      "line": 6,
+      "reason": "Requires an isolated synthetic reservation fixture"
+    },
+    {
+      "file": "menu_channel_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a new isolated synthetic stock fixture"
+    },
+    {
+      "file": "menu_launch_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a separate generated menu-launch fixture"
+    },
+    {
+      "file": "onboarding_start_live.spec.ts",
+      "line": 26,
+      "reason": "Needs an isolated empty onboarding fixture and enabled local self-registration"
+    },
+    {
+      "file": "onboarding_start_live.spec.ts",
+      "line": 43,
+      "reason": "Needs an isolated empty onboarding fixture and enabled local self-registration"
+    },
+    {
+      "file": "onboarding_start_live.spec.ts",
+      "line": 63,
+      "reason": "Needs an isolated empty onboarding fixture and enabled local self-registration"
+    },
+    {
+      "file": "owner_price_navigation_live.spec.ts",
+      "line": 27,
+      "reason": "Requires a fresh isolated REAL/TEST prepare_stock_e2e --day-close-transfer fixture"
+    },
+    {
+      "file": "owner_price_navigation_live.spec.ts",
+      "line": 27,
+      "reason": "Requires a fresh isolated REAL/TEST prepare_stock_e2e --day-close-transfer fixture"
+    },
+    {
+      "file": "owner_price_navigation_live.spec.ts",
+      "line": 27,
+      "reason": "Requires a fresh isolated REAL/TEST prepare_stock_e2e --day-close-transfer fixture"
+    },
+    {
+      "file": "owner_price_navigation_live.spec.ts",
+      "line": 27,
+      "reason": "Requires a fresh isolated REAL/TEST prepare_stock_e2e --day-close-transfer fixture"
+    },
+    {
+      "file": "platform_settlements_live.spec.ts",
+      "line": 6,
+      "reason": "Requires a disposable REAL/TEST prepare_stock_e2e.py branch"
+    },
+    {
+      "file": "pos_full_import_live.spec.ts",
+      "line": 25,
+      "reason": "Requires an isolated REAL/TEST SQLite, a running API and web application."
+    },
+    {
+      "file": "poster_draft_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a fresh isolated REAL/TEST SQLite and the artificial Poster reader"
+    },
+    {
+      "file": "procurement_lead_times_live.spec.ts",
+      "line": 7,
+      "reason": "Requires an isolated lead-time fixture and a running worker"
+    },
+    {
+      "file": "procurement_menu_capacity_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a fresh synthetic --supplier-order fixture with a worker"
+    },
+    {
+      "file": "production_costs_live.spec.ts",
+      "line": 8,
+      "reason": "Requires an isolated synthetic stock fixture and worker"
+    },
+    {
+      "file": "production_planning_live.spec.ts",
+      "line": 28,
+      "reason": "Requires a new isolated production fixture and explicit opt-in."
+    },
+    {
+      "file": "production_portion_history_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a fresh isolated portion history fixture and worker"
+    },
+    {
+      "file": "production_unserved_live.spec.ts",
+      "line": 9,
+      "reason": "Requires a fresh isolated REAL/TEST day-close-transfer fixture and a running forecast worker."
+    },
+    {
+      "file": "real_evening_live.spec.ts",
+      "line": 10,
+      "reason": "Requires a new isolated artificial REAL/TEST fixture and live API, worker and web."
+    },
+    {
+      "file": "receipt_cost_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a fresh isolated synthetic receipt fixture"
+    },
+    {
+      "file": "serving_interruptions_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a newly generated isolated SQLite service fixture"
+    },
+    {
+      "file": "stock_count_anchors_live.spec.ts",
+      "line": 23,
+      "reason": "Requires a fresh isolated REAL/TEST stock fixture and explicit opt-in."
+    },
+    {
+      "file": "stock_count_bridge_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a fresh isolated count reconciliation fixture"
+    },
+    {
+      "file": "stock_count_entry_live.spec.ts",
+      "line": 27,
+      "reason": "Requires explicit opt-in and a new isolated artificial REAL/TEST fixture."
+    },
+    {
+      "file": "stock_ledger_live.spec.ts",
+      "line": 15,
+      "reason": "Requires a fresh dedicated stock SQLite and explicit ASBOLJAM_STOCK_E2E=1."
+    },
+    {
+      "file": "stock_receipt_table_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a disposable REAL/TEST stock fixture"
+    },
+    {
+      "file": "stock_supplier_price_comparison_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a disposable REAL/TEST stock fixture with --supplier-order"
+    },
+    {
+      "file": "supplier_invoice_number_live.spec.ts",
+      "line": 8,
+      "reason": "Requires a disposable REAL/TEST stock fixture"
+    },
+    {
+      "file": "supplier_order_live.spec.ts",
+      "line": 9,
+      "reason": "Requires an isolated receiving fixture and worker"
+    },
+    {
+      "file": "today_purchase_prices_live.spec.ts",
+      "line": 8,
+      "reason": "Requires an isolated generated REAL/TEST branch"
+    },
+    {
+      "file": "weekly_baseline_live.spec.ts",
+      "line": 7,
+      "reason": "Requires a fresh synthetic fixture with a real API and worker"
+    }
+  ],
+  "raw_receipt_sha256": "42672e30ee8f8ec7ea6a8d8584cda3a77e2ef45605fc7e018e052dc2bd8baa41",
+  "scope": "Default desktop test discovery against disposable Windows Chrome, API, database and worker. Named opt-in cases require their own seeded fixtures.",
+  "targeted_followup": {
+    "phase": "after adding a separately addressable dish label and updating the assertion for its adjacent stockout-history action",
+    "runner": "Windows Chrome on built Vite assets; scoped fixture HTTP",
+    "file": "tests/e2e/ux_planning_flow.spec.ts",
+    "tests": 9,
+    "passed": 9,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 16.9,
+    "raw_output_sha256": "4817b21bfa9900edaab4ad5b49c8f21149292203b8aa2fdb0630120b86e73abb",
+    "canonical_lf_sha256": {
+      "tests/e2e/ux_planning_flow.spec.ts": "2f26e07fed374435f8377fba78f0cc4090dbbb8c01053e6cddee7e3ce458bea7",
+      "apps/web/src/ProductionPlanning.tsx": "d25f12484673cf8fbd26fbc4ff12372fb1465838c615b9c6d08645ad42994587"
+    }
+  }
+}

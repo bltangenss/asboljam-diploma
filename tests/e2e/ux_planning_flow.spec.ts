@@ -38,7 +38,10 @@ async function install(page:Page,language:'kk'|'ru'='ru',freshness='unchanged'){
 for(const lang of ['kk','ru'] as const)test(`${lang}: meal portions precede optional analysis and continue to exact forecast stock context`,async({page})=>{
  const state=await install(page,lang);await page.goto('/forecasts/day-forecast');
  await expect(page.getByText(lang==='ru'?'Прогноз порций — ориентир для приготовления. Это не утверждённый производственный план.':'Порция болжамы — дайындауға арналған бағдар. Бұл бекітілген өндірістік жоспар емес.',{exact:true})).toBeVisible();
- await expect(page.getByRole('cell',{name:'Бауырдақ',exact:true})).toBeVisible();
+ const dish=page.getByTestId('production-planning').getByRole('row').filter({has:page.getByText('Бауырдақ',{exact:true})});
+ await expect(dish.getByRole('cell',{name:'240',exact:true})).toBeVisible();
+ const historyLabel=(lang==='ru'?'Не выдано гостям':'Қонақтарға берілмеген порциялар')+' · Бауырдақ (meal-1)';
+ await expect(dish.getByRole('button',{name:historyLabel,exact:true})).toBeVisible();
  const chart=page.locator('.planning-chart-disclosure');await expect(chart).not.toHaveAttribute('open','');
  await expect(page.getByTestId('input-provenance')).toBeVisible();
  await page.setViewportSize({width:390,height:844});
