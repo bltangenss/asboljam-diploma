@@ -1,0 +1,182 @@
+{
+  "system_image": "android-24/default/x86_64",
+  "android_api": 24,
+  "abi": "x86_64",
+  "headless": true,
+  "private_avd": true,
+  "private_adb_server": true,
+  "package": "kz.asboljam.demo.preview",
+  "api_transport": "127.0.0.1 via adb reverse",
+  "api": "http://127.0.0.1:8000/api/v1",
+  "kazakh_login": true,
+  "login_rendered_before_api_tunnel": true,
+  "metro_tunnel_present": false,
+  "data_origin": "SYNTHETIC",
+  "usage": "DEMO",
+  "visible_date": "2026-01-01",
+  "verified_screen": "scoped dashboard and dated stock count",
+  "http_route_status_counts": [
+    {
+      "operation": "auth/refresh",
+      "status": 200,
+      "scope_checks": [],
+      "count": 2
+    },
+    {
+      "operation": "auth/token",
+      "status": 200,
+      "scope_checks": [],
+      "count": 1
+    },
+    {
+      "operation": "branches",
+      "status": 200,
+      "scope_checks": [],
+      "count": 2
+    },
+    {
+      "operation": "dashboard",
+      "status": 200,
+      "scope_checks": [
+        "selected_branch"
+      ],
+      "count": 2
+    },
+    {
+      "operation": "inventory",
+      "status": 200,
+      "scope_checks": [
+        "selected_branch",
+        "selected_snapshot"
+      ],
+      "count": 1
+    },
+    {
+      "operation": "meals",
+      "status": 200,
+      "scope_checks": [],
+      "count": 2
+    },
+    {
+      "operation": "session/logout",
+      "status": 200,
+      "scope_checks": [],
+      "count": 1
+    },
+    {
+      "operation": "settings",
+      "status": 200,
+      "scope_checks": [
+        "selected_branch"
+      ],
+      "count": 4
+    }
+  ],
+  "session_restored_after_force_stop": true,
+  "natural_expiry": {
+    "server_observed_lifetime_seconds": 899.99,
+    "seconds_elapsed_before_inventory_monotonic": 908.07,
+    "seconds_elapsed_before_inventory_wall": 908.07,
+    "observed_idle_seconds": 903.44,
+    "idle_api_requests": [],
+    "expiry_to_inventory": [
+      {
+        "elapsed_s": 910.09,
+        "operation": "auth/refresh",
+        "status": 200,
+        "scope": []
+      },
+      {
+        "elapsed_s": 910.27,
+        "operation": "settings",
+        "status": 200,
+        "scope": [
+          "selected_branch"
+        ]
+      },
+      {
+        "elapsed_s": 910.35,
+        "operation": "inventory",
+        "status": 200,
+        "scope": [
+          "selected_branch",
+          "selected_snapshot"
+        ]
+      }
+    ],
+    "rotation_mode": "proactive_before_protected_request",
+    "expiry_window_http_401": 0,
+    "continuous_same_foreground_process": true,
+    "securestore_force_stop_relaunch_routes": [
+      {
+        "elapsed_s": 915.61,
+        "operation": "auth/refresh",
+        "status": 200,
+        "scope": []
+      },
+      {
+        "elapsed_s": 915.79,
+        "operation": "settings",
+        "status": 200,
+        "scope": [
+          "selected_branch"
+        ]
+      },
+      {
+        "elapsed_s": 915.88,
+        "operation": "dashboard",
+        "status": 200,
+        "scope": [
+          "selected_branch"
+        ]
+      },
+      {
+        "elapsed_s": 915.9,
+        "operation": "branches",
+        "status": 200,
+        "scope": []
+      },
+      {
+        "elapsed_s": 916.33,
+        "operation": "meals",
+        "status": 200,
+        "scope": []
+      }
+    ],
+    "post_logout_relaunch_api_requests": 0,
+    "successful_logins": 1,
+    "post_logout_rows": {
+      "access_total": 3,
+      "families": 1,
+      "unrevoked_access": 0,
+      "refresh_total": 3,
+      "unused_unrevoked_refresh": 0,
+      "used_refresh": 2
+    }
+  },
+  "physical_arm64_tested": false,
+  "metro_server_started": false,
+  "status": "passed",
+  "source_commit": "d833a076065793f946d661b0a578f69dbd4536e5",
+  "backend_source_commit": "d833a076065793f946d661b0a578f69dbd4536e5",
+  "apk_sha256": "dbe40b545841cea1a7a8b0a7653e4d14ba6361767837e10da7f4fbc1f8b68920",
+  "hermes_bundle_sha256": "57319dcf7cfe52782477b6a330506d220d3ee8e76707d3b8e9ee7e1e8bd5d273",
+  "started_at_utc": "2026-12-04T01:38:40.926063+00:00",
+  "finished_at_utc": "2026-12-04T01:55:23.218077+00:00",
+  "elapsed_seconds": 1002.29,
+  "temporary_api_db_and_avd_removed": true,
+  "test_scope": "Headless Windows Android 24 x86_64 with an actual Expo SecureStore, a private SQLite database and synthetic DEMO fixtures. The native archive and matching backend were used without changing access-token TTL or system clocks.",
+  "basis": {
+    "binary_manifest": "artifacts/verification/android-preview-20261204.json",
+    "lifetime_seconds_by_source": 900,
+    "application_session": "apps/mobile/src/session.ts",
+    "secure_storage": "apps/mobile/App.tsx",
+    "auth_api": "apps/api/main.py"
+  },
+  "steps": [
+    "Start an isolated API and the verified preview. Connect the API through a single loopback adb reverse tunnel. Sign in with the temporary DEMO manager and wait for the dated dashboard to finish loading.",
+    "Keep the same app process in the foreground with the device awake. Observe its API responses passively. Compare the original access expiry with host wall time and elapsed monotonic time. Open inventory after 900 seconds and verify the selected branch and dated inventory.",
+    "Force-stop the package and confirm its process is gone. Relaunch. Verify that the new process performs refresh followed by the scoped dashboard, without another password login.",
+    "Use the app logout action. Inspect only aggregate row counts to verify revocation. Force-stop and relaunch once more. Verify that the login screen appears with no authenticated API request. Dispose of the emulator, private ADB and temporary database."
+  ]
+}
