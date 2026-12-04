@@ -8,7 +8,7 @@ services:
     runtime: python
     plan: free
     region: frankfurt
-    branch: main
+    branch: codex/cafe-pilot-20261110
     buildCommand: pip install -r requirements.lock
     startCommand: sh infra/render_start.sh
     healthCheckPath: /api/v1/health

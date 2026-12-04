@@ -1,5 +1,17 @@
 # Predas в облаке: Supabase + Render + Cloudflare Pages
 
+## Состояние обновления на 4 декабря 2026 года
+
+Действующий веб-адрес — `https://predas.pages.dev`. В Render сохранён сервис `predas-api`, последний успешный серверный деплой относится к `7d2e8bc` из `main`. Его прежняя база отсутствует в списке ресурсов, а журнал запуска сообщает об ошибке разрешения её внутреннего адреса. Владелец разрешил начать с пустой базы.
+
+Ветка `codex/cafe-pilot-20261110` содержит новый продукт. Cloudflare уже собрал её коммит `a8dcebd` по адресу `https://eddb7355.predas.pages.dev`, но запрос API вернул `503 API_NOT_CONFIGURED`. Поэтому успешная сборка клиента пока подтверждает только публикацию его файлов.
+
+Для завершения обновления используется прежний сервис Render с новой PostgreSQL-базой Supabase. Подключение задаётся в `DATABASE_URL`. В кабинете Cloudflare Pages проекта `predas` нужна переменная `API_ORIGIN=https://predas-api.onrender.com` и production-ветка `codex/cafe-pilot-20261110`. В Render `ALLOWED_ORIGINS` должен содержать точный пользовательский адрес `https://predas.pages.dev`. В Blueprint нужно выбрать эту же ветку до синхронизации, поскольку конфигурация в старой `main` создаёт отдельную базу Render.
+
+Вход в Render подтверждён. Панели Supabase и Cloudflare потребовали вход владельца. Новая база, обновление API и проверка рабочего процесса в облаке ещё ожидают выполнения. Эти действия следует завершить перед отметкой об успешном развёртывании.
+
+Бесплатная PostgreSQL на Render истекает через 30 дней, после чего действует окно восстановления через повышение тарифа. У Supabase Free возможно приостановление за неактивность. Состояние и условия конкретного проекта проверяются в панели при настройке. [Render Free](https://render.com/docs/free) · [Supabase Free](https://supabase.com/docs/guides/platform/free-project-pausing)
+
 Схема:
 
 ```text
@@ -17,7 +29,7 @@
 
 - **Один адрес для пользователя.** Клиент и API для браузера живут на одном адресе. Cookie сессии (`HttpOnly`, `SameSite=Lax`, `Path=/api`), проверка `Origin` и CSRF работают так же, как за nginx. CORS и сторонние cookie не нужны.
 - **Воркер в том же контейнере.** На бесплатном плане Render нет фоновых воркеров. Поэтому `infra/render_start.sh` запускает воркер в цикле перезапуска рядом с API, а Render проверяет только API (`/api/v1/health`).
-- **Схема базы создаётся при старте.** На свежей базе Supabase API сам применяет миграции `0001…0012`, под защитой `pg_advisory_xact_lock`.
+- **Схема базы создаётся при старте.** На свежей базе Supabase API сам применяет миграции `0001…0024`, под защитой `pg_advisory_xact_lock`.
 
 Файлы: `render.yaml` (обычная среда Python на Render без Docker: `pip install -r requirements.lock`, Python 3.13.9), `infra/render_start.sh`, `apps/web/public/_worker.js`. `infra/Dockerfile.api` тоже копирует стартовый скрипт — на случай перехода на Docker. Их проверяют `tests/test_cloud_config.py` и `tests/pages_worker_check.mjs`.
 
@@ -40,7 +52,7 @@
 ### 2. Render — API и воркер
 
 1. Войдите на render.com через GitHub и дайте Render доступ к приватному репозиторию `bltangenss/asboljam-diploma`.
-2. Выберите **New → Blueprint**, укажите репозиторий и ветку `main`. Render прочитает `render.yaml` и создаст сервис `predas-api` (Python, план Free, Frankfurt).
+2. Для нового стенда выберите **New → Blueprint**, укажите репозиторий и ветку `codex/cafe-pilot-20261110`. Render прочитает `render.yaml` и создаст сервис `predas-api` (Python, план Free, Frankfurt). Для существующего сервиса сначала проверьте настройки его Blueprint и выбранную ветку.
 3. Render попросит значения переменных с `sync: false`:
    - `DATABASE_URL` — строка из шага 1.2;
    - `ALLOWED_ORIGINS` — будущий адрес сайта, например `https://predas.pages.dev`. Без слэша на конце. Если имя проекта в Cloudflare будет другим, поменяйте это значение потом.
@@ -50,7 +62,7 @@
 
 1. Войдите на dash.cloudflare.com, откройте **Workers & Pages → Create → Pages → Connect to Git** и выберите тот же репозиторий.
 2. Настройки сборки:
-   - Production branch: `main`;
+   - Production branch: `codex/cafe-pilot-20261110`;
    - Build command: `npm run build`;
    - Build output directory: `dist/web`;
    - переменная `NODE_VERSION` = `22`.
