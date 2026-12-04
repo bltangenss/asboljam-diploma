@@ -1,0 +1,102 @@
+{
+  "checked_at": "2026-12-04",
+  "scope": "Actual Chrome on production Cloudflare Pages, Render Free 512 MB and Supabase; isolated synthetic test tenant only.",
+  "product_commit": "08105bc6a9e9f2ef3180ee75b6306a392ea19bd5",
+  "branch": "codex/cafe-pilot-20261110",
+  "web_url": "https://predas.pages.dev",
+  "render": {
+    "plan": "Free",
+    "deployment": "dep-dc96k568bjmc738h02k0",
+    "status": "Live",
+    "instance": "m5nfc",
+    "latest_observed_oom_local": "2026-12-04 11:52 Asia/Qyzylorda (previous 5ef847b deployment)",
+    "no_new_oom_observed_during_acceptance": true
+  },
+  "cloudflare": {
+    "deployment": "f7027f4c-a394-414e-b6c7-4f759e5b3f7a",
+    "github_check_status": "completed",
+    "github_check_conclusion": "success"
+  },
+  "supabase": {
+    "project": "predas",
+    "plan": "Free",
+    "new_database_authorized": true,
+    "legacy_data_migrated": false
+  },
+  "verified_browser_flow": [
+    "registration",
+    "synthetic demo load",
+    "logout and login",
+    "invalid sales CSV rejected",
+    "CSV preview and commit: 0 inserted / 0 updated / 2 unchanged",
+    "sales history and sales CSV download",
+    "exact-date inventory snapshot",
+    "HGB forecast recovered after expired lease and completed",
+    "procurement completed",
+    "explicit approval with reason: version 1 to 2",
+    "audit plan.approved: matching plan id, branch and version",
+    "approved plan CSV downloaded"
+  ],
+  "forecast": {
+    "id": "ab843e7a2d824cc9b79dc2ec483beeb1",
+    "model": "hist_gradient_boosting",
+    "status": "succeeded",
+    "audit_time_utc": "2026-12-04 07:24:25",
+    "history_end": "2025-12-31",
+    "target_date": "2026-01-01",
+    "source": "SYNTHETIC"
+  },
+  "procurement": {
+    "id": "91f2f90c7d274b94843c791d5a9c5541",
+    "queued_audit_time_utc": "2026-12-04 07:25:34",
+    "completed_audit_time_utc": "2026-12-04 07:25:48",
+    "approval_audit_time_utc": "2026-12-04 07:26:46",
+    "approved_version": 2,
+    "approval_events_observed": 1,
+    "supplier_order_sent": false,
+    "budget_kzt": "150000",
+    "cost_kzt": "76194",
+    "shortage_count": 0
+  },
+  "export": {
+    "file": "plan-91f2f90c7d274b94843c791d5a9c5541.csv",
+    "sha256": "12611f9747c9bb9cea80ac04d0058d0daf66e068cf6366136f0dc62694c8e4c5",
+    "row_types": {
+      "summary": 1,
+      "requirement": 14,
+      "purchase": 8
+    },
+    "total_packs": "30",
+    "independent_checks_passed": [
+      "integer packs",
+      "min and max packs",
+      "zero-day offer lead time",
+      "line cost = packs * pack_qty * unit_cost",
+      "total and budget",
+      "yield applied once",
+      "per-ingredient purchase quantities",
+      "storage capacity",
+      "required purchase and zero shortages",
+      "approved version, target date and SYNTHETIC marker"
+    ]
+  },
+  "targeted_local_regression": {
+    "command": "python -X utf8 -m unittest discover -s tests -p test_run_status.py -v",
+    "passed": 8,
+    "seconds": 6.267
+  },
+  "not_tested": [
+    "real enterprise data",
+    "concurrent customer load / sustained operation within 512 MB",
+    "cold-start recovery after prolonged idle",
+    "native device or APK deployment",
+    "cloud deficient-plan approval negative cases (covered in separate local tests)",
+    "automatic supplier delivery"
+  ],
+  "limitations": [
+    "This is one end-to-end synthetic cloud acceptance, not a production capacity guarantee.",
+    "Two earlier Render memory failures are retained in deployment history. Global eager imports and status snapshot loading were reduced.",
+    "Cloudflare urllib request was blocked with 403/1010; browser checks used normal Chrome without weakening protection.",
+    "The test organization was retained as clearly labelled SYNTHETIC. Create an owner account for actual use."
+  ]
+}
