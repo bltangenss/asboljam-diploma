@@ -1,0 +1,96 @@
+{
+  "server_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "transport": "TCP loopback HTTP, HTTPX and Uvicorn",
+  "fresh_schemas": 7,
+  "attempted": 7,
+  "http_status_counts": {
+    "200": 60,
+    "403": 1,
+    "409": 3,
+    "422": 7
+  },
+  "passed": true,
+  "tests": [
+    {
+      "test": "test_signed_time_marks_keep_only_a_same_day_recorded_interval",
+      "passed": true,
+      "failure_locations": []
+    },
+    {
+      "test": "test_distinct_days_zero_unknown_partial_pagination_csv_isolation_and_reopen",
+      "passed": true,
+      "failure_locations": []
+    },
+    {
+      "test": "test_planning_filters_exact_dish_and_current_closures_before_plan",
+      "passed": true,
+      "failure_locations": []
+    },
+    {
+      "test": "test_separator_line_preserves_original_proof_and_only_maps_the_actual_header",
+      "passed": true,
+      "failure_locations": []
+    },
+    {
+      "test": "test_separator_line_in_pasted_sales_and_error_row",
+      "passed": true,
+      "failure_locations": []
+    },
+    {
+      "test": "test_preview_apply_replay_and_audit_bind_original_file_even_if_decoded_text_is_identical",
+      "passed": true,
+      "failure_locations": []
+    },
+    {
+      "test": "test_excel_utf16_header_and_byte_hash_gate_one_sale",
+      "passed": true,
+      "failure_locations": []
+    }
+  ],
+  "business_source_commit": "4638eb87241322b287519f4e0c4b8d21dc63c146",
+  "private_cluster_removed": true,
+  "no_database_download": true,
+  "completed_utc": "2026-12-04T00:57:45.430377+00:00",
+  "elapsed_seconds": 55.41,
+  "verifier": {
+    "path": "scripts/verify_postgres_pos_unserved.py",
+    "sha256": "05d3f039959286e4a9785bc17cf86f445d0bb898e8c92ed5762a552069204f39"
+  },
+  "environment": {
+    "http_client_and_server": "Windows",
+    "database_server": "Ubuntu on WSL",
+    "python": "3.13.9",
+    "packages": {
+      "SQLAlchemy": "2.0.48",
+      "psycopg": "3.3.3",
+      "httpx": "0.28.1",
+      "uvicorn": "0.53.0"
+    }
+  },
+  "total_http_responses": 71,
+  "data_scope": "Artificial fixtures only. Closed-shift and draft-transfer fixtures use the REAL/TEST source policy. The canonical POS commit uses the SYNTHETIC source policy.",
+  "assertions": [
+    "Signed closure reports seven recorded unserved portions and both observed times 13:30 and 13:55, giving 25 minutes. Midnight to midnight gives zero minutes. An end before start or a missing mark gives no duration.",
+    "An otherwise unchanged signed closure with its recorded time edited fails the recorded fingerprint. Reopening a day removes its observation from the current closed-day report.",
+    "A selected dish and its 28-day planning window respect exact IDs (001, 1), observed zero, unknown, branch scope, plan date and the current business date.",
+    "The Excel sep=; line and UTF-16LE BOM are included in the verified file fingerprint. The actual header maps to the same canonical records as the equivalent text without that line.",
+    "The draft transfer prefills a shift from the sales file. Identical decoded text in different bytes cannot replace the preview. Reapplying the same bytes and key returns the same draft, with zero new daily sales and one draft audit.",
+    "Wrong delimiter and original-hash mismatch each return 422 and leave zero import batches and zero sales. A valid preview writes zero sales. Two explicit confirmations with one idempotency key leave a single daily sale (branch 001, dish 0009, 7 portions, price 1250.10 KZT) and one import receipt."
+  ],
+  "reproduce": {
+    "requirements": "Use the repository Python requirements with psycopg, and PostgreSQL 16. Check out the recorded business_source_commit and include the matching verifier file, or run both from the later commit that contains this evidence.",
+    "cluster": "Create a private empty temporary cluster with an unused loopback port and its own socket directory. The database name must be asboljam_security_ followed by 32 lowercase hex digits. The dedicated role needs to create schemas in that empty database.",
+    "observed_commands_with_placeholders": [
+      "initdb -D <private-pgdata> -L <postgres-16-share> --no-locale --encoding=UTF8 -U <temporary-role> --auth-local=trust --auth-host=scram-sha-256 --pwfile <private-one-use-file>",
+      "pg_ctl -w -t 35 -D <private-pgdata> -l <private-log> -o \"-h 127.0.0.1 -p <unused-port> -k <private-socket-dir> -c jit=off -c log_statement=none -c shared_buffers=20MB -c max_connections=30\" start",
+      "createdb -h <private-socket-dir> -p <unused-port> -U <temporary-role> <new-database-name>",
+      "python -X utf8 scripts/verify_postgres_pos_unserved.py --report <new-report.json>",
+      "pg_ctl -w -t 35 -D <private-pgdata> -m fast stop"
+    ],
+    "environment": "Pass the private loopback URL for that new database via ASBOLJAM_SECURITY_TEST_DATABASE_URL. Keep it out of command lines and generated reports. Each selected test provisions its own schema.",
+    "cleanup": "The run removed the one-use password file following initdb. After stopping the private cluster and checking that postmaster.pid disappeared it removed its private temporary directory."
+  },
+  "scope_limits": [
+    "No merchant exports, production credentials, hosted database, browser, full test suite or multi-user load are included in this verification."
+  ]
+}
