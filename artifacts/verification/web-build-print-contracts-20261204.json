@@ -1,0 +1,71 @@
+{
+  "base_commit": "3a77c23107b429f0ad5b3d9be1beb800cec522fa",
+  "initial_source_files_verified_against_git": 966,
+  "selected_files": {
+    "apps/web/src/production-print.css": {
+      "original_git_blob": "09be10923a2bf241e7a3dbc788ae581878874c9a",
+      "tested_git_blob": "83e3cf8464ff14323dc1a1776f03165d1a4530d8",
+      "tested_sha256": "e578f6582014a109a1163f1b74c6af6e91e5862c063f7a024b4bd93362153e31"
+    },
+    "tests/e2e/production_print.spec.ts": {
+      "original_git_blob": "a9054569e2083a2a2c463d6ce95c74eb8840b495",
+      "tested_git_blob": "0c30efcf527af382ab818cd97886b3872853834c",
+      "tested_sha256": "7d044d4e16f87cd27a4eedf2e762be728e2f4e0a54bccc1d950621d48942a3e4"
+    }
+  },
+  "system": "Ubuntu / WSL",
+  "dependencies": "local installation verified against the matching pinned npm and Python inputs",
+  "node": "v24.14.1",
+  "npm": "11.11.0",
+  "npm_run_build_exit": 0,
+  "release_assets": {
+    "html_sha256": "1e26a5920ed2ee56728f9ec126093f8814ae4bf97f9440ed5f2b22a00f4aac8d",
+    "verified_html_asset_references": 2,
+    "javascript": 24,
+    "stylesheets": 10
+  },
+  "regenerated": {
+    "contracts/data_manifest.json": {
+      "byte_identical_to_base": true,
+      "sha256": "5b20d672e507dac516e6d8756922c8729a9eb710edd55b357281c44af35c739e",
+      "git_blob": "3e4e55a7df8108845b157a14c615ea1255fb4465"
+    },
+    "design/copy.kk.json": {
+      "byte_identical_to_base": true,
+      "sha256": "7122e4175818442f9a365a61abf16b6df2c73151995fa9982441b184740f67ad",
+      "git_blob": "9f71e4158f130594740d6e6c3b4053927623dbd2"
+    },
+    "design/copy.ru.json": {
+      "byte_identical_to_base": true,
+      "sha256": "8d8cd1e22418c52ea9da9e5580d0ba8a9e6fc55c662dea3e26e6d91b0cb3eb46",
+      "git_blob": "11c2b8796b6ecaa0ef8bb3a2a283350f221d0adb"
+    },
+    "design/screens.json": {
+      "byte_identical_to_base": true,
+      "sha256": "5e9bdd02979fff86a3bd8fff07789ea6214b9a83b6d41caea2b871c1ba1645ed",
+      "git_blob": "51caf4887cdb8fba128428c62caa7bd87a5cd4c8"
+    },
+    "design/tokens.json": {
+      "byte_identical_to_base": false,
+      "sha256": "02bd93e7307d424b344cd2cd277e296e89f1ee89d9d58a2f8390da6bc412997a",
+      "git_blob": "f6b9f32ff3c288529782865656771bf5a4359fa7"
+    },
+    "contracts/openapi.json": {
+      "byte_identical_to_base": true,
+      "semantic_equal": true,
+      "sha256": "42949664cfb86265fb00965036c0ca31ec5d8486d793b41a0b99aeeddb6a3b94",
+      "git_blob": "fe8f70fed73452e8d1112b0b81c28776ec358fec"
+    }
+  },
+  "status": "passed",
+  "build_command": "npm run build",
+  "runtime_source_change": "apps/web/src/production-print.css",
+  "generated_difference": "The one permitted difference from the base is the production-print.css SHA-256 recorded in design/tokens.json. Every other design/import/OpenAPI file matches the original blob byte for byte.",
+  "regeneration_commands": [
+    "python scripts/generate_contracts.py",
+    "json.dumps(app.openapi(), ensure_ascii=False, indent=2) + final newline"
+  ],
+  "raw_receipt_sha256": "b708951de6366b1cd974ae5ac5ea05e71cc108dafc0cd308a86067ba72640c59",
+  "build_log_sha256": "6249954c18543c92294d7b865c3eaff25ebfa3a9be53e152ec2fc2fb28ff5cdd",
+  "scope": "Production TypeScript/Vite compilation and independent regeneration in a Git-archive scratch copy using an in-memory database. The layout regression and physical PDF inspection have separate evidence."
+}

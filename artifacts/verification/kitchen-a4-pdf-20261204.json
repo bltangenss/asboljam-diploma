@@ -1,0 +1,298 @@
+{
+  "verified_on": "2026-12-04",
+  "status": "passed_after_print_css_fix",
+  "base_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "tested_source_sha256": {
+    "apps/web/src/production-print.css": "e578f6582014a109a1163f1b74c6af6e91e5862c063f7a024b4bd93362153e31",
+    "tests/e2e/production_print.spec.ts": "7d044d4e16f87cd27a4eedf2e762be728e2f4e0a54bccc1d950621d48942a3e4"
+  },
+  "source_hash_line_endings": "LF",
+  "browser": "Headless Chrome 158.0.8127.108",
+  "protocol": "Playwright page.pdf uses Chrome PDF printing. The original UI action mounted its saved-plan snapshot; the fixture suppressed the operating-system print dialog. CSS print media and the named A4 page were honored with preferCSSPageSize and no browser headers or footers.",
+  "before": {
+    "short_labels": [
+      {
+        "language": "kk",
+        "pdf_sha256": "95d6a10edc41812e828658bbe3d0d8c566e86c562007c8563975755f7d331a18"
+      },
+      {
+        "language": "ru",
+        "pdf_sha256": "99a0d5817cf5be892667842ee5c0fa98fc3a3b6f1c834757650c933298ad7f24"
+      }
+    ],
+    "short_label_observation": "In both languages the bottom border under the final quantity cell is open. The zero and its dish label are fully visible.",
+    "long_label": {
+      "language": "ru",
+      "pdf_sha256": "2f4cfcc7e0dfeeda9c4fc0cf03e9ca7f301b1ebc33f5d58d48fb8c1fe49e2a0d",
+      "dish_code_bbox_pt": [
+        528.52,
+        388.33,
+        555.67,
+        396.0
+      ],
+      "zero_bbox_pt": [
+        541.24,
+        388.42,
+        546.1,
+        398.18
+      ],
+      "text": "The original print inherited white-space:nowrap. A long dish name stayed on the same line as the [meal-b] code and both overlapped its zero quantity."
+    }
+  },
+  "after": {
+    "built_from": "Isolated archive of base_commit with only the two listed source files overlaid, built by Vite.",
+    "fixture": "tests/e2e/production_print.spec.ts; duplicate dish names enabled, one explicit alternative in the saved-variant selector. Only the selected variant is printed.",
+    "assertions": {
+      "selected_plan": "print-cooking",
+      "forecast": "print-forecast",
+      "target_date": "2026-01-01",
+      "scope": "SYNTHETIC / DEMO",
+      "matching_dish_name": "Бауырдақ",
+      "visible_plan_name_in_both_languages": "Обед для первой смены",
+      "foreign_variant_in_original_selector": "OTHER-KITCHEN-VARIANT",
+      "foreign_variant_text_in_printouts": false,
+      "mutating_http_requests": 0,
+      "validation": "Both final PDFs were parsed and rendered using PyMuPDF. The code and portion count occupy the same visual row, text is inside the A4 page margins, and the two rendered pages were reviewed."
+    },
+    "label_lengths": {
+      "long_name": 125,
+      "long_code": 87
+    },
+    "browser_run": {
+      "permanent_spec_tests": 14,
+      "actual_pdf_cases": 4,
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "elapsed_seconds": 37.4,
+      "local_log_sha256": "662f72dba3a3b194ce948c80d69acab8c030676ffcfc66b09e383b0a4b9bc44a"
+    },
+    "geometry": "Every label and unbroken dish code stays left of the table divider. Each quantity fits inside its own row. All four pages have a bottom rule under the last quantity. The PDFs were also visually checked.",
+    "outputs": [
+      {
+        "language": "ru",
+        "example": "short",
+        "pdf_sha256": "dad759e33da53cd22d5123f93fbf2171b4b53652eda63bc0591c73f516b29822",
+        "pdf_bytes": 100161,
+        "pages": 1,
+        "media_box_pt": [
+          594.96,
+          841.92
+        ],
+        "text_bbox_pt": [
+          39.75,
+          47.61,
+          543.66,
+          598.91
+        ],
+        "rows": [
+          {
+            "dish_code_length": 6,
+            "dish_code_suffix": "meal-a",
+            "portions": 15,
+            "label_lines": 1,
+            "label_right_pt": 131.49,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              531.43,
+              443.05,
+              543.66,
+              455.33
+            ],
+            "row_vertical_bounds_pt": [
+              433.5,
+              466.5
+            ]
+          },
+          {
+            "dish_code_length": 6,
+            "dish_code_suffix": "meal-b",
+            "portions": 0,
+            "label_lines": 1,
+            "label_right_pt": 131.96,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              537.55,
+              476.8,
+              543.66,
+              489.08
+            ],
+            "row_vertical_bounds_pt": [
+              467.25,
+              500.25
+            ]
+          }
+        ]
+      },
+      {
+        "language": "ru",
+        "example": "long",
+        "pdf_sha256": "0d92f13d7384c124c6ea74feef1ebb9345bae30baaa6b53b9345bb16135617f5",
+        "pdf_bytes": 104344,
+        "pages": 1,
+        "media_box_pt": [
+          594.96,
+          841.92
+        ],
+        "text_bbox_pt": [
+          39.75,
+          47.61,
+          543.66,
+          667.16
+        ],
+        "rows": [
+          {
+            "dish_code_length": 87,
+            "dish_code_suffix": "meal-a",
+            "portions": 15,
+            "label_lines": 4,
+            "label_right_pt": 406.15,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              531.43,
+              443.05,
+              543.66,
+              455.33
+            ],
+            "row_vertical_bounds_pt": [
+              433.5,
+              500.25
+            ]
+          },
+          {
+            "dish_code_length": 87,
+            "dish_code_suffix": "meal-b",
+            "portions": 0,
+            "label_lines": 4,
+            "label_right_pt": 406.15,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              537.55,
+              511.3,
+              543.66,
+              523.58
+            ],
+            "row_vertical_bounds_pt": [
+              501.0,
+              568.5
+            ]
+          }
+        ]
+      },
+      {
+        "language": "kk",
+        "example": "short",
+        "pdf_sha256": "cccd7ee71ce8edacbffcfdd3bf5c1706ce612d5ea637b80022ab1d827184c992",
+        "pdf_bytes": 103492,
+        "pages": 1,
+        "media_box_pt": [
+          594.96,
+          841.92
+        ],
+        "text_bbox_pt": [
+          39.75,
+          47.61,
+          555.07,
+          598.91
+        ],
+        "rows": [
+          {
+            "dish_code_length": 6,
+            "dish_code_suffix": "meal-a",
+            "portions": 15,
+            "label_lines": 1,
+            "label_right_pt": 131.49,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              531.43,
+              443.05,
+              543.66,
+              455.33
+            ],
+            "row_vertical_bounds_pt": [
+              433.5,
+              466.5
+            ]
+          },
+          {
+            "dish_code_length": 6,
+            "dish_code_suffix": "meal-b",
+            "portions": 0,
+            "label_lines": 1,
+            "label_right_pt": 131.96,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              537.55,
+              476.8,
+              543.66,
+              489.08
+            ],
+            "row_vertical_bounds_pt": [
+              467.25,
+              500.25
+            ]
+          }
+        ]
+      },
+      {
+        "language": "kk",
+        "example": "long",
+        "pdf_sha256": "c3cbe5359b2699e15245d776382f5416854b67f3c86e2245f80ee7ee68c71d95",
+        "pdf_bytes": 107787,
+        "pages": 1,
+        "media_box_pt": [
+          594.96,
+          841.92
+        ],
+        "text_bbox_pt": [
+          39.75,
+          47.61,
+          555.07,
+          667.16
+        ],
+        "rows": [
+          {
+            "dish_code_length": 87,
+            "dish_code_suffix": "meal-a",
+            "portions": 15,
+            "label_lines": 4,
+            "label_right_pt": 406.15,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              531.43,
+              443.05,
+              543.66,
+              455.33
+            ],
+            "row_vertical_bounds_pt": [
+              433.5,
+              500.25
+            ]
+          },
+          {
+            "dish_code_length": 87,
+            "dish_code_suffix": "meal-b",
+            "portions": 0,
+            "label_lines": 4,
+            "label_right_pt": 406.15,
+            "divider_pt": 420.75,
+            "quantity_bbox_pt": [
+              537.55,
+              511.3,
+              543.66,
+              523.58
+            ],
+            "row_vertical_bounds_pt": [
+              501.0,
+              568.5
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "Generated fixture data and a browser print engine. Neither physical printer hardware nor a remote production API was exercised.",
+    "Two equally named dishes fit on one A4 page. This run does not measure multipage pagination with a long menu."
+  ]
+}
