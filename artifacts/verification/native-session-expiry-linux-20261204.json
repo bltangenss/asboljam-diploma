@@ -1,0 +1,57 @@
+{
+  "status": "passed",
+  "runtime": {
+    "node": "v24.14.1",
+    "ts": "5.9.3",
+    "store": "parent process memory, shared via private IPC",
+    "api": "loopback FastAPI, generated SYNTHETIC org",
+    "clock": "unmodified",
+    "metro": false
+  },
+  "first": {
+    "phase": 1,
+    "expires_in_s": 900,
+    "idle_started_utc": "2026-12-03T23:28:58.603Z",
+    "due_utc": "2026-12-03T23:44:00.603Z",
+    "finished_utc": "2026-12-03T23:44:23.059Z",
+    "idle_ms": 902158,
+    "idle_http_requests": 0,
+    "old_access_http": 401,
+    "concurrent_reads_ok": 3,
+    "concurrent_refresh_posts": 1,
+    "concurrent_store_writes": 1,
+    "settings_org_matched": true,
+    "only_refresh_persisted": true,
+    "process_entry": "fresh_login",
+    "entry_password_logins": 1,
+    "entry_refreshes": 0
+  },
+  "second": {
+    "phase": 2,
+    "expires_in_s": 900,
+    "idle_started_utc": "2026-12-03T23:44:23.851Z",
+    "due_utc": "2026-12-03T23:59:25.851Z",
+    "finished_utc": "2026-12-04T00:00:00.018Z",
+    "idle_ms": 902199,
+    "idle_http_requests": 0,
+    "old_access_http": 401,
+    "concurrent_reads_ok": 3,
+    "concurrent_refresh_posts": 1,
+    "concurrent_store_writes": 1,
+    "settings_org_matched": true,
+    "only_refresh_persisted": true,
+    "process_entry": "fresh_process_restore",
+    "entry_password_logins": 0,
+    "entry_refreshes": 1,
+    "logout": {
+      "store_empty": true,
+      "public_user_empty": true,
+      "local_unauthenticated": true,
+      "subsequent_client_http": 0,
+      "logged_out_access_http": 401
+    }
+  },
+  "restarted_process": true,
+  "platform": "Ubuntu on local WSL, x86_64",
+  "source_commit": "5c8196e4d9cf25cd8512ef28ee9f652b9f139355"
+}

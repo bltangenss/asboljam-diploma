@@ -1,0 +1,37 @@
+{
+  "source_sha": "9824358f43258939bfe621d8bf46ef134893d3c5",
+  "execution_date": "2026-12-04",
+  "platform": "Ubuntu in local WSL, x86_64",
+  "input": "Git archive of the exact revision; three dependency lock files matched the isolated installation.",
+  "command": "python -X utf8 -m unittest discover -s tests -p 'test_*.py' -v",
+  "database": "Disposable SQLite",
+  "compute_threads": 1,
+  "status": "passed",
+  "exit_code": 0,
+  "tests": {
+    "ran": 1176,
+    "passed": 1176,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0,
+    "rerun_tests": 0
+  },
+  "unittest_seconds": 4125.417,
+  "whole_runner_wall_seconds": 4627.16,
+  "process_exit": "Normal exit observed after the unittest summary, without an interrupt or termination signal. Elapsed wall time includes WSL startup, setup within the runner and interpreter shutdown.",
+  "posix_worker_signal": {
+    "test": "test_worker_shutdown.WorkerShutdownTests.test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication",
+    "full_suite_outcome": "passed on the source revision above",
+    "separate_previous_execution": {
+      "source_sha": "95b735ec05da923e9dfc482e77fa299098e077b5",
+      "command": "python3 -X utf8 -m unittest -v test_worker_shutdown.WorkerShutdownTests.test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication",
+      "passed": 1,
+      "skipped": 0,
+      "unittest_seconds": 4.218
+    }
+  },
+  "scope_limits": [
+    "Local Ubuntu/WSL Python test discovery. PostgreSQL service, native phone, browser and deployment each require their own evidence.",
+    "No assertion about untested newer revisions. Test fixtures contain no customer operations."
+  ]
+}

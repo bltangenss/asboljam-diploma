@@ -1,0 +1,17 @@
+{
+  "platform": "Windows",
+  "source_commit": "90d96082d747432181cb76936e2fb011cbf77182",
+  "command": "python -X utf8 -m unittest discover -s tests -p \"test_*.py\" -v",
+  "run": 1151,
+  "passed": 1150,
+  "skipped": 1,
+  "failed": 0,
+  "errors": 0,
+  "elapsed_seconds": 1461.917,
+  "unittest_result": "OK",
+  "raw_log_sha256": "98bbda079e3bcb2425975b778136bb535c933a5dde0720398d9163f16943380d",
+  "skipped_tests": [
+    "test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication"
+  ],
+  "scope": "Historical pinned snapshot in this verification session. The later Linux and focused post-change results have their own individual source scopes."
+}
