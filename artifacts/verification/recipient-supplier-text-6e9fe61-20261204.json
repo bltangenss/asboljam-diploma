@@ -1,0 +1,84 @@
+{
+  "source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "zip_sha256": "6bea9fda32dbbc53e1dda9f1f65cbe2867d31b49dbc070134dcb19a342a11ea8",
+  "isolated_checkout_without_git": true,
+  "platform": "linux",
+  "fresh_dependencies": false,
+  "locally_overlaid_startup": false,
+  "launcher_exit": 0,
+  "launch_elapsed_s": 11.79,
+  "web_and_db_ready_at_first_probe": true,
+  "ready_after_launcher_s": 0.021,
+  "organization_mode": [
+    "SYNTHETIC",
+    "DEMO"
+  ],
+  "sales_csv": {
+    "invalid_duplicate_rejected_http": 422,
+    "unchanged_after_rejection": true,
+    "valid_preview_left_sales_unchanged": true,
+    "committed_rows": 1,
+    "units_sold": 2,
+    "identical_commit_replay": true,
+    "synthetic_sale_date": "2026-01-04"
+  },
+  "supplier_text": {
+    "languages": [
+      "ru",
+      "kk"
+    ],
+    "source": "SYNTHETIC/DEMO",
+    "items": 4,
+    "amount_kzt": "66023",
+    "verified_same_quantities_and_prices_as_csv": true,
+    "verified_response_scope": true,
+    "verified_supplier_date_plan_and_version_in_message": true,
+    "all_item_codes_packs_sizes_units_prices_matched": true,
+    "refused_before_approval": 409,
+    "refused_old_version": 409
+  },
+  "supplier_csv": {
+    "selected_supplier_id": "1",
+    "branch_id": "1",
+    "requested_version": 2,
+    "before_approval": {
+      "http": 409,
+      "code": "SUPPLIER_ORDER_NOT_APPROVED"
+    },
+    "old_version": {
+      "http": 409,
+      "code": "STALE_VERSION"
+    },
+    "selected_supplier_lines": 4,
+    "other_suppliers_in_plan": 1,
+    "packs": 21,
+    "amount_kzt": "66023",
+    "all_frozen_quantities_and_prices_matched": true,
+    "repeated_csv_identical": true,
+    "approval_audit_events": 1,
+    "new_events_on_download": 0,
+    "plan_unchanged_after_download": true,
+    "dispatch_observation": "Local GET downloads only. No supplier transmission requested; no additional audit event or plan change. External network traffic was not instrumented."
+  },
+  "job_types": [
+    "forecast",
+    "procurement"
+  ],
+  "forecast_model": "seasonal_naive_7",
+  "constraints_valid": true,
+  "shortage_count": 0,
+  "approved_version": 2,
+  "csv_rows": 23,
+  "audited_approval": true,
+  "zero_budget_shortages": 8,
+  "without_ack_http": 422,
+  "rejected_decision_did_not_change_version": true,
+  "explicit_ack_verified": true,
+  "identical_retry_one_audit_event": true,
+  "status": "passed",
+  "stop_exit": 0,
+  "both_listeners_released": true,
+  "raw_receipt_sha256": "e5e13bacfc8bae862b37b0a85e09887623c291e8414aadec8aac933f8473be77",
+  "source_files_verified_against_git": 954,
+  "scope": "Freshly extracted rehearsal ZIP on Ubuntu WSL, without Git metadata or startup overlays. Previously installed dependencies matched pinned lockfiles. The local HTTP exercise used an isolated, generated SYNTHETIC/DEMO SQLite database, worker and separate session. No real supplier or external delivery was exercised."
+}

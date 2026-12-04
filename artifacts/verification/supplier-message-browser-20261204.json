@@ -1,0 +1,55 @@
+{
+  "recorded_on": "2026-12-04",
+  "feature": "Approved order message for the selected supplier",
+  "status": "passed",
+  "fixture_browser": {
+    "spec": "tests/e2e/supplier_order_message.spec.ts",
+    "api": "Playwright route fixtures",
+    "workers": 1,
+    "passed": 4,
+    "skipped": 0,
+    "failed": 0,
+    "elapsed_seconds": 12.5,
+    "cases": [
+      {
+        "test": "Russian supplier message reads only the opened recipient and copies the exact preview on demand",
+        "elapsed_seconds": 2.1
+      },
+      {
+        "test": "Kazakh mobile supplier message selects the whole preview for manual copying",
+        "elapsed_seconds": 2.8
+      },
+      {
+        "test": "foreign scope and a stale approval never expose copyable text, retry refetches the approval",
+        "elapsed_seconds": 1.9
+      },
+      {
+        "test": "an in-flight response cannot restore the previous language when switching workspace language",
+        "elapsed_seconds": 2.3
+      }
+    ],
+    "raw_report": "dec04-fixture-supplier_order_message.spec.ts.log",
+    "raw_sha256": "c50f29fc1e7865d2c803714372739a2194f1dc20417f5f6286730deb3f46966b"
+  },
+  "live_browser": {
+    "spec": "tests/e2e/supplier_order_live.spec.ts",
+    "suite": "operations",
+    "web_mode": "production",
+    "channel": "chrome",
+    "fixture": "SYNTHETIC/DEMO, disposable local SQLite database and API",
+    "case": "supplier_order",
+    "passed": 1,
+    "skipped": 0,
+    "failed": 0,
+    "elapsed_seconds": 54.93,
+    "scope": "The draft has no supplier message control. After explicit manager approval the selected supplier text agrees with the server export and includes the approved version. Receiving and reconciliation are exercised within the same case.",
+    "reproduce": "python scripts/verify_pilot_browser.py --suite operations --case supplier_order --channel chrome",
+    "raw_report": "dec04-supplier-text-live.json",
+    "raw_sha256": "7e24276793a00c3cd38d0a663ad383bfe4bdd185d10a53d457b5ab0dc3946784"
+  },
+  "limits": [
+    "The four fixture checks control the API and clipboard behavior in the browser. The Kazakh mobile layout uses a 390 × 844 browser viewport.",
+    "The live test uses generated organization, supplier and purchase data. Its 54.93 seconds cover the entire supplier-order case.",
+    "No outbound supplier delivery, third-party messaging service, physical handset or real merchant transaction was exercised."
+  ]
+}

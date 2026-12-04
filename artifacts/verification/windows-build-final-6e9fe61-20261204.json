@@ -1,0 +1,12 @@
+{
+  "source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "platform": "Windows",
+  "date": "2026-12-04",
+  "exit_code": 0,
+  "raw_receipt_sha256": "11332cb8ba6c91d07877ae6b889221535023502c3729b646b59f03910159d3a6",
+  "typescript": true,
+  "vite_production": true,
+  "openapi_matches_fastapi": true,
+  "generated_data_and_design_contracts_match": true,
+  "command": "npm run build"
+}
