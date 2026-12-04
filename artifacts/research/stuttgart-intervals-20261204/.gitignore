@@ -1,0 +1,5 @@
+# Keep daily observed sales, forecasts and fitted objects in the local cache.
+*.csv
+*.csv.gz
+*.pkl
+*.joblib
