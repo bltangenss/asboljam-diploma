@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from apps.api.db import Job, Organization, User
 from api_fixture import create_app
 from apps.api.importing import insert_rows
@@ -52,6 +53,25 @@ class RunStatusTests(unittest.TestCase):
         self.assertEqual(response.headers['cache-control'],'no-store')
         self.assertNotIn('private',response.text)
         self.assertNotIn('actor_id',data);self.assertNotIn('snapshot',data);self.assertNotIn('payload',data)
+
+    def test_polling_and_history_do_not_read_frozen_inputs_from_database(self):
+        self.login()
+        statements=[]
+        def capture(connection,cursor,statement,parameters,context,executemany):
+            if 'FROM jobs' in statement:
+                statements.append(statement)
+        event.listen(self.app.state.engine,'before_cursor_execute',capture)
+        try:
+            for path in ['/api/v1/runs/visible','/api/v1/runs?branch_id=1&kind=forecast']:
+                statements.clear()
+                response=self.client.get(path)
+                self.assertEqual(response.status_code,200)
+                self.assertTrue(statements)
+                for statement in statements:
+                    self.assertNotIn('jobs.snapshot',statement)
+                    self.assertNotIn('jobs.payload',statement)
+        finally:
+            event.remove(self.app.state.engine,'before_cursor_execute',capture)
 
     def test_running_heartbeat_and_completed_timestamps_are_facts_not_percentages(self):
         self.login()

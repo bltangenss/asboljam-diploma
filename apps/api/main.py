@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import object_session
+from sqlalchemy.orm import load_only, object_session
 from .accounts import CredentialError, change_password, lock_user, revoke_user_access
 from .config import load_settings
 from .db import AuthSession, Audit, Forecast, Idempotency, ImportBatch, Job, LoginAttempt, Organization, Plan, ProductionPlan, Record, RefreshToken, User, make_engine, migrate, sessions
@@ -644,8 +644,13 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         db.commit()
         emit_event('job.queued',request_id=request.state.request_id,job_id=job_id,kind='forecast')
         return {'run_id':job_id,'status':'queued'}
+    run_fields=('id','kind','status','result_id','error','created_at','started_at','heartbeat_at','finished_at')
+    def observed_runs():
+        # Polling/history need status only. Loading every frozen sales snapshot
+        # here multiplies memory with the number of previous calculations.
+        return select(Job).options(load_only(*(getattr(Job,key) for key in run_fields),raiseload=True))
     def run_json(row,meta,observed_at):
-        return {k:getattr(row,k) for k in ('id','kind','status','result_id','error','created_at','started_at','heartbeat_at','finished_at')} | {'run_id':row.id,'observed_at':observed_at,**meta}
+        return {k:getattr(row,k) for k in run_fields} | {'run_id':row.id,'observed_at':observed_at,**meta}
     @app.get('/api/v1/runs',response_model=RunCollection)
     def run_list(response:Response,branch_id:str,kind:Literal['forecast','procurement'],
                  limit:int=Query(20,ge=1,le=50),cursor:int=Query(0,ge=0),
@@ -653,7 +658,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         roles(user,'admin','manager','analyst');branch_access(db,user,branch_id)
         scope=(Job.organization_id==user.organization_id,Job.branch_id==branch_id,Job.kind==kind)
         total=db.scalar(select(func.count()).select_from(Job).where(*scope))
-        rows=list(db.scalars(select(Job).where(*scope).order_by(Job.created_at.desc(),Job.id.desc()).offset(cursor).limit(limit)))
+        rows=list(db.scalars(observed_runs().where(*scope).order_by(Job.created_at.desc(),Job.id.desc()).offset(cursor).limit(limit)))
         meta=metadata(db,user.organization_id);observed=time.time()
         response.headers['Cache-Control']='no-store'
         return {'items':[run_json(row,meta,observed) for row in rows],'total':total,
@@ -661,7 +666,8 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     @app.get('/api/v1/runs/{run_id}',response_model=RunResponse)
     def run(run_id:str,response:Response,user=Depends(current),db=Depends(get_db)):
         roles(user,'admin','manager','analyst')
-        row=scoped(db,Job,user,run_id)
+        row=db.scalar(observed_runs().where(Job.id==run_id,Job.organization_id==user.organization_id,Job.branch_id.in_(user.branch_ids)))
+        if row is None: fail('NOT_FOUND','Жазба табылмады.',404)
         response.headers['Cache-Control']='no-store'
         return run_json(row,metadata(db,user.organization_id),time.time())
     @app.get('/api/v1/factors')
