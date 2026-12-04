@@ -1,6 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 
-type Options={lang?:'kk'|'ru';source?:'SYNTHETIC'|'REAL'|null;usage?:'DEMO'|'TEST';freshness?:'unchanged'|'changed'|null;mode?:'afterprint'|'noevent'|'throws';frozenZone?:string;organizationZone?:string;duplicateDishNames?:boolean;duplicateIds?:boolean};
+type Options={lang?:'kk'|'ru';source?:'SYNTHETIC'|'REAL'|null;usage?:'DEMO'|'TEST';freshness?:'unchanged'|'changed'|null;mode?:'afterprint'|'noevent'|'throws';frozenZone?:string;organizationZone?:string;duplicateDishNames?:boolean;duplicateIds?:boolean;portions?:typeof fixture.portions};
 const forecastId='print-forecast',productionId='print-cooking';
 const fixture={id:productionId,branch_id:'1',forecast_id:forecastId,target_date:'2026-01-01',basis:'manual_portions',name:'Обед для первой смены',reason:'Группа придёт к 12:00. Суп сегодня не готовим.',actor_id:'saved-manager',created_at:'2026-10-14T17:00:00Z',portions:[{meal_id:'meal-a',meal_name:'Бауырдақ',forecast_point:10.2,portions:15},{meal_id:'meal-b',meal_name:'Сорпа',forecast_point:6.1,portions:0}]};
 const buttonName=(lang='ru')=>lang==='kk'?'Дайындау жоспарын басып шығару':'Распечатать план приготовления';
@@ -19,7 +19,7 @@ async function install(page:Page,options:Options={}){
   };
  },{lang,mode});
  const source=options.source===undefined?'SYNTHETIC':options.source,usage=options.usage||'DEMO';
- const portions=fixture.portions.map(row=>({...row,meal_name:options.duplicateDishNames?'Бауырдақ':row.meal_name,
+ const portions=options.portions??fixture.portions.map(row=>({...row,meal_name:options.duplicateDishNames?'Бауырдақ':row.meal_name,
   meal_id:options.duplicateIds?'meal-a':row.meal_id}));
  const saved={...fixture,portions,data_origin:source,usage_mode:usage,input_freshness:options.freshness===undefined?'unchanged':options.freshness,execution_context:{timezone:options.frozenZone||'Asia/Qyzylorda'}};
  const forecast={id:forecastId,branch_id:'1',model:'rolling_mean_28',target_date:'2026-01-01',forecast_origin:'2025-12-31',input_freshness:'unchanged',data_origin:'SYNTHETIC',predictions:fixture.portions.map(row=>({meal_id:row.meal_id,meal_name:row.meal_name,point_forecast:row.forecast_point,p10:null,p50:null,p90:null}))};
@@ -42,6 +42,30 @@ async function install(page:Page,options:Options={}){
 }
 async function captures(page:Page){return page.evaluate(()=>(window as typeof window&{printCaptures:any[]}).printCaptures)}
 async function cleaned(page:Page){await expect(page.getByTestId('production-print-sheet')).toHaveCount(0);await expect(page.locator('body')).not.toHaveClass(/production-print-active/)}
+
+test('long printed dish names and unbroken codes wrap before the portion column',async({page})=>{
+ await page.setViewportSize({width:690,height:1000});
+ const name='Бауырдақ с тушёной говядиной, запечёнными овощами, домашним соусом из перца и зелёного лука, гарниром из риса и свежей кинзой';
+ const portions=fixture.portions.map(row=>({...row,meal_name:name,meal_id:'KITCHEN'+'7'.repeat(74)+row.meal_id}));
+ await install(page,{mode:'noevent',portions});
+ await page.getByRole('button',{name:buttonName(),exact:true}).click();
+ await expect.poll(async()=>(await captures(page)).length).toBe(1);
+ await page.emulateMedia({media:'print'});
+ const rows=page.getByTestId('production-print-sheet').locator('tbody tr');
+ const layout=await rows.evaluateAll(nodes=>nodes.map(node=>{
+  const cell=node.querySelector('th')!,amount=node.querySelector('td')!;
+  const range=document.createRange();range.selectNodeContents(cell);
+  const lines=Array.from(range.getClientRects());
+  return {text:cell.textContent,portions:amount.textContent,lines:lines.length,
+   textRight:Math.max(...lines.map(line=>line.right)),quantityStart:amount.getBoundingClientRect().left};
+ }));
+ expect(layout.map(row=>row.portions)).toEqual(['15','0']);
+ for(const [index,row] of layout.entries()){
+  expect(row.text).toBe(name+' ['+portions[index].meal_id+']');
+  expect(row.lines).toBeGreaterThan(1);
+  expect(row.textRight).toBeLessThan(row.quantityStart);
+ }
+});
 
 test('saved cooking print preserves frozen meal names, integer zero, reason, date and source without mutations',async({page})=>{
  const state=await install(page);await page.emulateMedia({media:'print'});
