@@ -1,0 +1,60 @@
+{
+  "status": "passed",
+  "verified_at_utc": "2026-12-04T02:11:22.002062+00:00",
+  "business_source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "existing_sql_predicate_commit": "788b86edc51436bebc855be5b2b8f8a2eee679ee",
+  "scope": "The signed-in manager can read two branches in the same artificial SYNTHETIC/DEMO organization. Both branches have daily sales on the same two dates.",
+  "behavior": {
+    "test": "test_sales_row_limit_applies_only_to_the_requested_branch",
+    "test_path": "tests/test_kitchen_loss_comparison.py",
+    "limit_in_test": 2,
+    "production_limit": 16000,
+    "small_branch": {
+      "daily_sales_rows": 2,
+      "closure_lines": 2,
+      "http": 200,
+      "matched_meal_days": 1,
+      "baseline_sold_portions": 10,
+      "comparison_waste_portions": 2
+    },
+    "busy_branch": {
+      "daily_sales_rows": 4,
+      "closure_lines": 0,
+      "http": 422,
+      "error_code": "KITCHEN_COMPARISON_LIMIT"
+    }
+  },
+  "sqlite_module": {
+    "command": "python -X utf8 -m unittest discover -s tests -p test_kitchen_loss_comparison.py -v",
+    "passed": 11,
+    "elapsed_seconds": 12.351
+  },
+  "postgresql_http": {
+    "version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "transport": "TCP loopback HTTP, HTTPX and Uvicorn",
+    "distinct_schemas": 8,
+    "passed": 8,
+    "status_counts": {
+      "200": 46,
+      "403": 3,
+      "422": 5
+    },
+    "tests": [
+      "test_bounds_overlap_future_and_missing_day",
+      "test_bulk_query_count_does_not_scale_with_calendar_and_large_comparisons_stop",
+      "test_published_kitchen_or_sales_changed_after_closing_is_excluded",
+      "test_real_closed_pair_reads_only_published_measured_quantities_and_is_scoped",
+      "test_revocation_missing_seals_and_different_sources_never_become_measured_zero",
+      "test_sales_row_limit_applies_only_to_the_requested_branch",
+      "test_source_identity_matches_settings_and_only_current_seals_and_names_are_used",
+      "test_synthetic_source_is_explicitly_null"
+    ],
+    "temporary_cluster_removed": true,
+    "elapsed_seconds": 93.07
+  },
+  "counterfactual": "Removing only the existing Record.branch_id SQL predicate from an in-memory copy made the regression fail with an erroneous 422 for the small branch. The checked-in business code already contained this predicate before its SQL limit.",
+  "openapi_matches": true,
+  "limits": [
+    "The deliberately lowered limit makes the boundary reproducible with six fixture rows. The check does not measure 16,000-row query latency or a production workload."
+  ]
+}

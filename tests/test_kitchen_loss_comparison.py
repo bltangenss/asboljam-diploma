@@ -9,6 +9,7 @@ import test_day_finalization as fixture
 from sqlalchemy import event, func, select
 
 from apps.api.day_finalization import revoke_finalization
+from apps.api.importing import insert_rows
 from apps.api.db import (
     Audit,
     DayClosure,
@@ -268,6 +269,43 @@ class LossComparisonApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()
         self.assertEqual((data['data_origin'], data['usage_mode'], data['source']), ('SYNTHETIC', 'DEMO', None))
+
+    def test_sales_row_limit_applies_only_to_the_requested_branch(self):
+        baseline, comparison = '2025-12-24', '2025-12-31'
+        branch, neighbor = fixture.BRANCH, 'busy-branch'
+        with self.factory.begin() as db:
+            db.get(Organization, 'fixture').data_policy = 'synthetic_only'
+            db.get(User, 'manager').branch_ids = [branch, neighbor]
+            insert_rows(db, 'fixture', 'branches', [
+                {'branch_id': neighbor, 'branch_name': 'Second fixture branch', 'data_origin': 'SYNTHETIC'},
+            ])
+            for day in (baseline, comparison):
+                line = dict(meal_id='test-meal', units_sold=10, available_portions=12,
+                            stockout_flag=0, promo=0, price_kzt='500')
+                sale = dict(line, date=day, is_open=1, data_origin='SYNTHETIC')
+                insert_rows(db, 'fixture', 'daily_sales', [
+                    dict(sale, branch_id=neighbor),
+                    dict(sale, branch_id=neighbor, meal_id='second-meal'),
+                    dict(sale, branch_id=branch),
+                ])
+                db.add(DayClosure(organization_id='fixture', branch_id=branch, business_date=day,
+                                  status='closed', version=2, is_open=1, data_origin='SYNTHETIC',
+                                  created_by='manager', updated_by='manager', batch_ids=[],
+                                  lines=[dict(line, state='sold', kitchen=kitchen(10, 2))]))
+
+        periods = dict(baseline_from=baseline, baseline_to=baseline,
+                       comparison_from=comparison, comparison_to=comparison)
+        with patch('apps.api.kitchen_loss_comparison.MAX_MEAL_DAYS', 2):
+            small = self.report(branch_id=branch, **periods)
+            busy = self.report(branch_id=neighbor, **periods)
+        self.assertEqual(small.status_code, 200, small.text)
+        report = small.json()
+        self.assertEqual((report['branch_id'], report['status'], report['coverage']['matched_meal_days']),
+                         (branch, 'ready', 1))
+        self.assertEqual((report['baseline']['sold_portions'], report['comparison']['waste_portions']), (10, 2))
+        # The second branch has no closure lines, so only the sales-row guard can produce this rejection.
+        self.assertEqual(busy.status_code, 422, busy.text)
+        self.assertEqual(busy.json()['detail']['code'], 'KITCHEN_COMPARISON_LIMIT')
 
     def test_published_kitchen_or_sales_changed_after_closing_is_excluded(self):
         self.pair()
