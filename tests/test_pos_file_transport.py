@@ -84,6 +84,27 @@ class PosFileTests(unittest.TestCase):
                     self.assertNotIn(text, serialized)
         self.assertEqual(self.count(Record,kind='daily_sales'), 0)
 
+    def test_separator_line_preserves_original_proof_and_only_maps_the_actual_header(self):
+        client = self.client()
+        text = self.source(bom=False)
+        original = client.post(self.preview_url, json=self.payload() | {'csv_text': text}).json()['batch']
+        marked = 'SeP=;\r\n' + text
+        binary = codecs.BOM_UTF16_LE + marked.encode('utf-16-le')
+        form = self.payload()
+        del form['csv_text']
+        form['file_base64'] = wire(binary)
+        wrong = client.post(self.preview_url, json=form | {'delimiter': ','})
+        self.assertEqual(wrong.status_code, 422)
+        self.assertIn('POS_DELIMITER_MISMATCH', wrong.text)
+        result = client.post(self.preview_url, json=form)
+        self.assertEqual(result.status_code, 200, result.text)
+        batch = result.json()['batch']
+        self.assertEqual(batch['canonical_rows_sha256'], original['canonical_rows_sha256'])
+        proof = batch['source']['pos_adapter']
+        self.assertEqual(proof['received_file_sha256'], sha(binary))
+        self.assertEqual(proof['received_pos_text_sha256'], sha(marked.encode()))
+        self.assertEqual(self.count(Record, kind='daily_sales'), 0)
+
     def test_invalid_binary_size_bom_and_hash_reject_without_rows_or_raw_input_echo(self):
         client = self.client()
         raw = codecs.BOM_UTF16_LE + self.source(bom=False).encode('utf-16-le')
@@ -133,6 +154,20 @@ class TransferFileTests(unittest.TestCase):
     apply = transfer_fixture.DayCloseTransferTests.apply
     counts = transfer_fixture.DayCloseTransferTests.counts
     assert_only_draft = transfer_fixture.DayCloseTransferTests.assert_only_draft
+
+    def test_separator_line_in_pasted_sales_and_error_row(self):
+        form = self.payload()
+        source = form['csv_text']
+        marked = 'sep=,\n' + source
+        before = self.counts()
+        plain = self.preview(form).json()
+        confirmed = self.preview(form | {'csv_text': marked})
+        self.assertEqual(confirmed.status_code, 200, confirmed.text)
+        self.assertEqual(confirmed.json()['preview'], plain['preview'])
+        self.assertEqual(confirmed.json()['received_text_sha256'], sha(marked.encode()))
+        invalid = self.preview(form | {'csv_text': marked.replace('test-meal', 'unknown-dish')})
+        self.assertTrue(any(x['code'] == 'MEAL_UNKNOWN' and x['row_number'] == 3 for x in invalid.json()['errors']))
+        self.assertEqual(self.counts(), before)
 
     def test_preview_apply_replay_and_audit_bind_original_file_even_if_decoded_text_is_identical(self):
         base = self.payload()

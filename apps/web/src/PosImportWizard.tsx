@@ -1,4 +1,4 @@
-import {readPosFile,posFileAccept,posFileError,posFileHint,posEncodingLabel,matchesPosFile,type PosFile} from './posFile';
+import {readPosFile,posFileAccept,posFileError,posFileHint,posEncodingLabel,matchesPosFile,posDelimiterMessage,type PosFile} from './posFile';
 import {useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
 import {api,Button,type Context,type ImportBatchView} from './shared';
@@ -38,6 +38,7 @@ export default function PosImportWizard({c,source,disabled,onInvalidate,onBusy,o
  function changeMapping(next:Mapping){invalidate();setConfirmed(false);setMapping(next)}
  function explain(e:unknown){
   const code=e instanceof ApiError?e.code:'';
+  if(code==='POS_DELIMITER_MISMATCH')return posDelimiterMessage(c.lang);
   if(code==='POS_SCOPE_AMBIGUOUS'&&e instanceof ApiError)return repeatedScopeMessage(e.details,label,copy);
   if(code==='POS_SCOPE_MAPPING_REQUIRED')return copy('Файлдағы күнді, филиалды және деректердің шығу тегін өз өрістерімен сәйкестендіріңіз.','Сопоставьте дату, филиал и происхождение из файла с их полями.');
   if(code==='POS_UNIT_MAPPING_INVALID')return copy('Валюта мен сату бірлігі бөлек бағандарда берілсе, файлды күнді жабу бетінде тексеріңіз.','Проверьте выгрузку с отдельными колонками валюты или единицы продаж на странице закрытия дня.');

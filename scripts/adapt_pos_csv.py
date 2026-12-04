@@ -56,6 +56,18 @@ class AdapterError(ValueError):
     """Public messages contain no source values or paths."""
 
 
+def pos_table(text: str, delimiter: str) -> tuple[io.StringIO, int]:
+    """Skip a declared separator line while keeping original row numbers and source hashes."""
+    directive = re.match(r"sep=([,;\t])(?:\r\n|\n|\r)", text, re.ASCII | re.IGNORECASE)
+    if directive and directive.group(1) != delimiter:
+        raise AdapterError("POS_DELIMITER_MISMATCH")
+    stream = io.StringIO(text, newline="")
+    if directive:
+        stream.seek(directive.end())
+        return stream, 2
+    return stream, 1
+
+
 def _problem(row: int, field: str, code: str) -> dict:
     return {"row_number": row, "field": field, "code": code}
 
@@ -183,20 +195,25 @@ def adapt(source: bytes | str, mapping: dict) -> tuple[list[dict], dict]:
         source_text = source.decode("utf-8-sig") if decoded is None else decoded.removeprefix('\ufeff')
     except UnicodeDecodeError:
         return reject("UTF8_REQUIRED")
-    reader = csv.DictReader(io.StringIO(source_text, newline=""), delimiter=mapping.get("delimiter", ","), strict=True)
+    delimiter = mapping.get("delimiter", ",")
+    try:
+        stream, header_row = pos_table(source_text, delimiter)
+    except AdapterError:
+        return reject("POS_DELIMITER_MISMATCH")
+    reader = csv.DictReader(stream, delimiter=delimiter, strict=True)
     rows, seen = [], set()
     branch_ids, entity_ids, units = set(), set(), set()
     try:
         fields = reader.fieldnames or []
         if any(FORBIDDEN_HEADERS.search(field) for field in fields):
-            return reject("PERSONAL_OR_ORACLE_COLUMN", field="header")
+            return reject("PERSONAL_OR_ORACLE_COLUMN", header_row, "header")
         if len(fields) != len(set(fields)) or set(fields) != set(columns.values()):
-            return reject("UNMAPPED_MISSING_OR_DUPLICATE_COLUMNS", field="header")
+            return reject("UNMAPPED_MISSING_OR_DUPLICATE_COLUMNS", header_row, "header")
         if kind == "daily_sales":
             issue = pos_headers.mapping_issue(pos_headers.classify(fields), columns)
             if issue:
-                return reject(issue, field="header")
-        for row_number, raw in enumerate(reader, 2):
+                return reject(issue, header_row, "header")
+        for row_number, raw in enumerate(reader, header_row + 1):
             report["source_rows"] += 1
             quality["rows_seen"] += 1
             if report["source_rows"] > MAX_ROWS:
@@ -255,7 +272,7 @@ def adapt(source: bytes | str, mapping: dict) -> tuple[list[dict], dict]:
         if not report["source_rows"] and not errors:
             errors.append(_problem(2, "file", "EMPTY_FILE"))
     except csv.Error:
-        add_error(max(1, reader.line_num), "file", "INVALID_CSV")
+        add_error(header_row - 1 + max(1, reader.line_num), "file", "INVALID_CSV")
         quality["stop_reason"] = "INVALID_CSV"
     if errors:
         quality["units"] = sorted(units)

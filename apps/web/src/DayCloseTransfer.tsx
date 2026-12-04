@@ -1,4 +1,4 @@
-import {readPosFile,posFileAccept,posFileError,posFileHint,posEncodingLabel,matchesPosFile,matchesPosText,pastedPosDigest,type PosFile} from './posFile';
+import {readPosFile,posFileAccept,posFileError,posFileHint,posEncodingLabel,matchesPosFile,matchesPosText,pastedPosDigest,declaredPosDelimiter,posDelimiterMessage,type PosFile} from './posFile';
 import {useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
 import {api,date,type Context,type Row} from './shared';
@@ -64,9 +64,12 @@ function CsvTransfer({c,data,disabledReason,onControl,onApplied,onReload,choose,
  }
  function changeText(text:string){
   invalidate();setPastedText(text);setPastedSha('');setHeaders([]);setHints(null);setMapping(blankMapping());setScopeAck(false);setPhase(text?'dirty':'clean');
+  const declared=declaredPosDelimiter(text);
+  if(declared)setDelimiter(declared);
  }
  function explain(problem:unknown){
   const code=problem instanceof ApiError?problem.code:'';
+  if(code==='POS_DELIMITER_MISMATCH')return posDelimiterMessage(c.lang);
   if(code==='POS_SCOPE_AMBIGUOUS'&&problem instanceof ApiError)return repeatedScopeMessage(problem.details,label,copy);
   if(code==='POS_UNIT_MAPPING_INVALID')return copy('Валюта мен сату бірлігін бөлек тексеріңіз. Бұл бағандарды тауарға немесе сатылған порция санына сәйкестендіруге болмайды.','Подтвердите отдельную проверку валюты и единицы продажи. Они не могут служить кодом блюда или количеством порций.');
   if(code==='POS_HEADER_FORBIDDEN')return copy('Жеке және зерттеу бағандарын файлдан алып тастаңыз. Оларды өткізіп жіберуге болмайды.','Удалите персональные и исследовательские колонки из файла. Их нельзя просто пропустить.');

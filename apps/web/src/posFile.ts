@@ -7,6 +7,15 @@ type Delimiter=','|';'|'\t';
 export type PosFile={base64:string;encoding:Encoding;sha256:string;delimiter:Delimiter|null};
 export const posEncodingLabel=(value:Encoding)=>({'utf-8':'UTF-8','utf-8-sig':'UTF-8 (BOM)','utf-16-le':'UTF-16LE','utf-16-be':'UTF-16BE'})[value];
 
+export function declaredPosDelimiter(text:string):Delimiter|null {
+ const match=/^\uFEFF?sep=([,;\t])(?:\r\n|\r|\n)/i.exec(text);
+ return match ? match[1] as Delimiter : null;
+}
+
+export function posDelimiterMessage(lang:Lang){
+ return lang==='kk'?'Файлдың бірінші жолында (sep=) көрсетілген бөлгішті таңдаңыз.':'Выберите разделитель, указанный в первой строке файла (sep=).';
+}
+
 export function matchesPosFile(file:PosFile|null,result:{received_file_sha256?:string;received_file_encoding?:string}|null|undefined){
  return file!=null&&result?.received_file_sha256===file.sha256&&result.received_file_encoding===file.encoding;
 }
@@ -78,7 +87,7 @@ export async function readPosFile(file:File):Promise<PosFile>{
  const text=new TextDecoder(decoder,{fatal:true}).decode(bytes);
  if(!text.trim()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text)||text.startsWith('%PDF-')||/^[\ufeff\ufffe]/.test(text))throw new Error('encoding');
  const sha256=await sha256Of(bytes);
- return {base64:encodeBase64(bytes),encoding,sha256,delimiter:/\.tsv$/i.test(file.name)?'\t':sampleDelimiter(text)};
+ return {base64:encodeBase64(bytes),encoding,sha256,delimiter:declaredPosDelimiter(text)??(/\.tsv$/i.test(file.name)?'\t':sampleDelimiter(text))};
 }
 
 export function posFileError(error:unknown,lang:Lang){

@@ -59,7 +59,11 @@ class PreviewInput(InspectInput):
 
 
 def inspect_text(document, delimiter, fail):
-    reader = csv.reader(io.StringIO(document.text.removeprefix('\ufeff'), newline=''), delimiter=delimiter, strict=True)
+    try:
+        stream, _ = adapter.pos_table(document.text.removeprefix('\ufeff'), delimiter)
+    except adapter.AdapterError:
+        fail('POS_DELIMITER_MISMATCH', 'Файлдың бірінші жолындағы бөлгішті таңдаңыз.', 422)
+    reader = csv.reader(stream, delimiter=delimiter, strict=True)
     try:
         headers = next(reader, [])
     except csv.Error:

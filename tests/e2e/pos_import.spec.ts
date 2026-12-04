@@ -36,6 +36,15 @@ async function read(page:Page,text=csv){await page.getByLabel('CSV файл ка
 async function map(page:Page){for(let index=0;index<fields.length;index++)await page.getByRole('combobox',{name:labels[index],exact:true}).selectOption(headers[index]);await page.getByRole('combobox',{name:'Формат даты в файле',exact:true}).selectOption('%d.%m.%Y');await page.getByRole('combobox',{name:'Десятичный разделитель',exact:true}).selectOption(',')}
 async function check(page:Page){await page.getByRole('checkbox',{name:/Подтверждаю: количество/}).check();await page.getByRole('button',{name:'Проверить строки',exact:true}).click()}
 
+test('a separator declared by the file takes precedence over its TSV extension',async({page})=>{
+ const calls=await install(page);
+ await open(page);
+ const bytes=Buffer.from('\ufeffsep=;\r\n'+csv.slice(1),'utf16le');
+ await page.getByLabel('CSV файл кассы',{exact:true}).setInputFiles({name:'night-export.tsv',mimeType:'text/plain',buffer:bytes});
+ await expect(page.getByRole('combobox',{name:'Разделитель',exact:true})).toHaveValue(';');
+ expect(calls.filter(call=>call.path.endsWith('/preview')||call.path.endsWith('/commit'))).toHaveLength(0);
+});
+
 test('explicit POS mapping preserves the file, uses canonical review and requires a separate commit',async({page})=>{
  const calls=await install(page);await open(page);await read(page);await map(page);
  await expect(page.getByRole('button',{name:'Проверить строки',exact:true})).toBeDisabled();

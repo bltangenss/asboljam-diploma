@@ -9,7 +9,6 @@ import csv
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import hashlib
-import io
 import json
 import re
 from typing import Annotated, Literal
@@ -109,10 +108,10 @@ def _parse(data, menu, document):
     def error(number, field, code):
         if len(report['errors']) < MAX_ERRORS:
             report['errors'].append({'row_number': number, 'field': field, 'code': code})
-    reader = csv.DictReader(io.StringIO(document.text.removeprefix('\ufeff'), newline=''),
-                            delimiter=data.delimiter, strict=True)
+    stream, header_row = adapter.pos_table(document.text.removeprefix('\ufeff'), data.delimiter)
+    reader = csv.DictReader(stream, delimiter=data.delimiter, strict=True)
     try:
-        for number, values in enumerate(reader, 2):
+        for number, values in enumerate(reader, header_row + 1):
             report['counts']['rows_seen'] += 1
             if report['counts']['rows_seen'] > MAX_ROWS:
                 error(number, 'file', 'TOO_MANY_ROWS'); break
@@ -169,9 +168,9 @@ def _parse(data, menu, document):
         else:
             report['scan_complete'] = True
     except (csv.Error, UnicodeError):
-        error(report['counts']['rows_seen'] + 2, 'file', 'CSV_INVALID')
+        error(report['counts']['rows_seen'] + header_row + 1, 'file', 'CSV_INVALID')
     if not report['counts']['rows_seen']:
-        error(1, 'file', 'NO_ROWS')
+        error(header_row, 'file', 'NO_ROWS')
     report['valid'] = not report['errors'] and report['scan_complete']
     return (rows if report['valid'] else []), report
 

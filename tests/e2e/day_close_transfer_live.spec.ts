@@ -23,7 +23,8 @@ test('live sparse CSV fills only the draft, then manual facts close today and ap
  const unicode=process.env.ASBOLJAM_TRANSFER_UNICODE_E2E==='1';
  const headers=unicode?['Код блюда','Сатылған порция саны','Цена порции, ₸','Сату күні','Код филиала','Происхождение данных','Выручка']:['meal_code','sold','unit_price','DATE','BRANCH_ID','DATA_ORIGIN','revenue'];
  const separator=unicode?'\t':';',fileName='generated-only-sparse-sales.'+(unicode?'txt':'csv');
- const csv=[headers,[fixture.meal_id,'20','1250,10',today,fixture.branch_id,'REAL','25002,00']].map(row=>row.join(separator)).join('\r\n')+'\r\n';
+ const table=[headers,[fixture.meal_id,'20','1250,10',today,fixture.branch_id,'REAL','25002,00']].map(row=>row.join(separator)).join('\r\n')+'\r\n';
+ const csv=unicode?'sep='+separator+'\r\n'+table:table;
  const raw=unicode?Buffer.from('\ufeff'+csv,'utf16le'):Buffer.from(csv);
  const fileEvidence={received_file_sha256:createHash('sha256').update(raw).digest('hex'),received_file_encoding:unicode?'utf-16-le':'utf-8'};
  await panel.getByLabel('CSV файл продаж',{exact:true}).setInputFiles({name:fileName,mimeType:'text/plain',buffer:raw});
