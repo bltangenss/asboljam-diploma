@@ -1,0 +1,105 @@
+{
+  "status": "passed",
+  "verified_on": "2026-12-04",
+  "source_commit": "da11e8a0131dc1e890c2389d434902571c65512b",
+  "browser": "Headless Chrome 158.0.8127.108",
+  "method": "Playwright triggered the application print action, then Chrome printed its mounted snapshot to PDF with the CSS A4 page size. Every page was extracted with PyMuPDF and visually reviewed in rendered page overviews.",
+  "source_check": "The finished Vite build has the same web inputs as this release. The only web-source difference from the base 6e9fe61b was checked byte-for-byte against the released print stylesheet after LF normalization. The print fixture also matches the release.",
+  "fixture": "60 distinct meal IDs KC-001 through KC-060, with 30 intentionally duplicated dish names to require visible identifiers. Twelve rows contain a long wrapped name. Recorded portions run from 101 to 159 and then 0 for the final dish.",
+  "assertions": "Every code, complete dish label and integer quantity occurs in the expected sequence and row. The entire label fits on the same page left of the divider, and the quantity fits inside that row to its right. All pages have a repeated table heading. Both final pages include the last ten rows and the selected plan footer.",
+  "plan": {
+    "id": "print-cooking",
+    "forecast": "print-forecast",
+    "target_date": "2026-01-01",
+    "scope": "SYNTHETIC / DEMO"
+  },
+  "outputs": [
+    {
+      "language": "kk",
+      "pages": 4,
+      "table_headings": [
+        "Тағам",
+        "Дайындау, порция"
+      ],
+      "rows_by_page": [
+        {
+          "page": 1,
+          "rows": 10,
+          "first": "KC-001",
+          "last": "KC-010"
+        },
+        {
+          "page": 2,
+          "rows": 20,
+          "first": "KC-011",
+          "last": "KC-030"
+        },
+        {
+          "page": 3,
+          "rows": 20,
+          "first": "KC-031",
+          "last": "KC-050"
+        },
+        {
+          "page": 4,
+          "rows": 10,
+          "first": "KC-051",
+          "last": "KC-060"
+        }
+      ],
+      "rows_verified": 60,
+      "wrapped_long_names": 12,
+      "page_size_pt": [
+        594.96,
+        841.92
+      ],
+      "bytes": 117585,
+      "sha256": "335cdb931b742b4dd87d7f48121d6977a1a1d6bd5b3d5cebd296cbe28571d2e7"
+    },
+    {
+      "language": "ru",
+      "pages": 4,
+      "table_headings": [
+        "Блюдо",
+        "Приготовить, порций"
+      ],
+      "rows_by_page": [
+        {
+          "page": 1,
+          "rows": 10,
+          "first": "KC-001",
+          "last": "KC-010"
+        },
+        {
+          "page": 2,
+          "rows": 20,
+          "first": "KC-011",
+          "last": "KC-030"
+        },
+        {
+          "page": 3,
+          "rows": 20,
+          "first": "KC-031",
+          "last": "KC-050"
+        },
+        {
+          "page": 4,
+          "rows": 10,
+          "first": "KC-051",
+          "last": "KC-060"
+        }
+      ],
+      "rows_verified": 60,
+      "wrapped_long_names": 12,
+      "page_size_pt": [
+        594.96,
+        841.92
+      ],
+      "bytes": 114194,
+      "sha256": "778e8ea6c24b32d50c638956949c39d2c8aedadd58f8b808f903aabfc82496f8"
+    }
+  ],
+  "limits": [
+    "Test fixtures and an isolated browser PDF engine. Physical printer margins, other browser engines and longer menus were outside this check."
+  ]
+}

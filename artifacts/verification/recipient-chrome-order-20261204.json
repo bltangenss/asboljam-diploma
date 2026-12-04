@@ -1,0 +1,41 @@
+{
+  "source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "zip_sha256": "6bea9fda32dbbc53e1dda9f1f65cbe2867d31b49dbc070134dcb19a342a11ea8",
+  "platform": "win32",
+  "status": "passed",
+  "fresh_dependencies": false,
+  "localized_path_with_spaces": true,
+  "organization_mode": [
+    "SYNTHETIC",
+    "DEMO"
+  ],
+  "browser": {
+    "status": "passed",
+    "channel": "chrome",
+    "branch": "1",
+    "supplier_id": "1",
+    "approved_version": 2,
+    "rows": 4,
+    "packs": 21,
+    "amount_kzt": "66023",
+    "login_posts": 1,
+    "post_login_browser_writes": 0,
+    "documents": {
+      "ru": {
+        "document_sha256": "dc4a5b95cc83b3ca8e9d5a2bd6ab78ac02b13468edf9d763eae9afa3ccdf1b70",
+        "matches_authenticated_http": true,
+        "read_only": true,
+        "viewport_width": 1440
+      },
+      "kk": {
+        "document_sha256": "9769ad504771d4174dcf1b89d9a1f19fb5a5b54649f33723a2670fe3728ea3ec",
+        "matches_authenticated_http": true,
+        "read_only": true,
+        "viewport_width": 390,
+        "mobile_preview_fits": true
+      }
+    }
+  },
+  "both_listeners_released": true,
+  "raw_sha256": "5f488ed8175fcff0b80930a0a0128df4814415ee942b958c63644ecffcbdf04c"
+}
