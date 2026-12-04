@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-04 · Проверка облачного запуска и блокер пароля
+
+- DONE. Supabase predas создан, Healthy, Data API отключён; Cloudflare и Render используют codex/cafe-pilot-20261110. Коммит cd43511 отправлен в origin.
+- TESTED. GitHub Cloudflare Pages check для cd43511 завершился success, deployment 13c29929-2a78-4272-80db-38ef0632e98f. В Chrome открывается основной адрес с названием Predas; приложение ожидает API. HTTP health и ready на Render завершились TimeoutError. Журнал нового серверного запуска показывает доступ к pooler и password authentication failed.
+- BLOCKED. Инструмент чтения пароля вернул маску, которую агент ошибочно сохранил вместо секрета. Наличие маски в DATABASE_URL подтверждено булевой проверкой формы без раскрытия пароля. Реальный первоначальный пароль недоступен; смена пароля в браузере требует ручного действия владельца. Открыты формы Supabase Reset database password и Render Environment с ещё не сохранённым шаблоном подключения.
+- IN PROGRESS. После исправления владельцем: Save, rebuild, and deploy → проверка статуса Render → health/ready → регистрация, SYNTHETIC-данные, прогноз, закупка, явное утверждение, аудит и экспорт.
+- NOT TESTED. Применение миграций и рабочий процесс в облаке. Локальная тяжёлая регрессия не повторялась. Документационный коммит пропускает автоматический Render-деплой через [skip render], чтобы не повторять известный отказ до исправления секрета.
+
 ## 2026-12-04 · Подключение облачных служб
 
 - DONE. Вход владельца в Supabase и Cloudflare подтверждён. Создан пустой Supabase predas Free/Nano во Frankfurt, Data API отключён. Сессионное подключение PostgreSQL с SSL сохранено только в окружении Render. Production-ветка Cloudflare и ветки Blueprint/сервиса Render переведены на codex/cafe-pilot-20261110. Адрес Pages API проверен, ALLOWED_ORIGINS сохранён для основного сайта.
