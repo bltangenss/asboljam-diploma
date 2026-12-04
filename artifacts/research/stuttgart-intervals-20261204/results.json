@@ -1,0 +1,481 @@
+{
+  "study": "stuttgart-intervals-20261204",
+  "protocol_commit": "f382c52d4e86c62c99122dd5a655ac7d386c204b",
+  "protocol_sha256": "6b41239850bbc9774d42eb2155e84b06a24ac27a950891a2cb342278d95d5c0a",
+  "dataset_doi": "10.17632/xv5kp6mxv7.1",
+  "original_sha256": "eb7d66f029043e000016015666410ab0b6921d268b20c290a01b1c8949673e8b",
+  "targets_sha256": "998be290ff70c5d3ebb2bc6a18fbb3de3fe61f3623c4c4d389fa399689173205",
+  "matrix_sha256": "52edd6bd127468bf848bf525034490c8303c35cd2bd31e75c3d10f1a31dd7b71",
+  "engine_functions_sha256": {
+    "_features": "301b651bd895cfa3b0246d7c4a5fd673b1fc2e75111942b3f3553e7ca4320e9b",
+    "_fit_hgb": "3e26009f804b8fc835ee39efb3ccd0f9ba828fbccce1f090db1911ed198d632d",
+    "_fit_boosting": "7c691cf40b48a1d491dc1e720c7f95b636ab8627daf46ff13aa9d3fb6089794d",
+    "_boost_predictions": "1656f99e6be138e6e2ba921c667e5954b105e35df1ff05e60c8117daa4eda233"
+  },
+  "runtime": {
+    "python": "3.13.9",
+    "numpy": "2.4.2",
+    "scipy": "1.17.0",
+    "scikit-learn": "1.8.0",
+    "threadpoolctl": "3.6.0"
+  },
+  "execution_platform": {
+    "system": "Linux",
+    "machine": "x86_64"
+  },
+  "seed": 42,
+  "threads": 1,
+  "products": [
+    "CALAMARI",
+    "FISCH",
+    "GARNELEN",
+    "HAEHNCHEN",
+    "KOEFTE",
+    "LAMM",
+    "STEAK"
+  ],
+  "history_start": "2015-01-01",
+  "first_target": "2015-06-07",
+  "last_target": "2015-08-01",
+  "refits": 56,
+  "fitted_estimators": 224,
+  "first_training_rows": 903,
+  "last_training_rows": 1288,
+  "nominal_coverage": 0.8,
+  "interval_score_alpha": 0.2,
+  "quantities": "observed portions sold",
+  "groups": {
+    "overall": {
+      "hgb": {
+        "n": 392,
+        "covered": 290,
+        "below": 53,
+        "above": 49,
+        "coverage": 0.7397959183673469,
+        "coverage_gap_pp": -6.020408163265312,
+        "raw_crossings": 3,
+        "raw_crossing_rate": 0.007653061224489796,
+        "mean_width": 13.079364655089359,
+        "mean_interval_score": 21.6505772383806
+      },
+      "empirical_28": {
+        "n": 392,
+        "covered": 326,
+        "below": 38,
+        "above": 28,
+        "coverage": 0.8316326530612245,
+        "coverage_gap_pp": 3.1632653061224425,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 17.091836734693878,
+        "mean_interval_score": 24.43877551020408
+      },
+      "mean_score_difference_hgb_minus_empirical": -2.7881982718234823
+    },
+    "product/CALAMARI": {
+      "hgb": {
+        "n": 56,
+        "covered": 42,
+        "below": 12,
+        "above": 2,
+        "coverage": 0.75,
+        "coverage_gap_pp": -5.000000000000004,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 5.606334225523967,
+        "mean_interval_score": 8.142167947632824
+      },
+      "empirical_28": {
+        "n": 56,
+        "covered": 47,
+        "below": 5,
+        "above": 4,
+        "coverage": 0.8392857142857143,
+        "coverage_gap_pp": 3.9285714285714257,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 6.321428571428571,
+        "mean_interval_score": 8.285714285714286
+      },
+      "mean_score_difference_hgb_minus_empirical": -0.1435463380814621
+    },
+    "product/FISCH": {
+      "hgb": {
+        "n": 56,
+        "covered": 43,
+        "below": 12,
+        "above": 1,
+        "coverage": 0.7678571428571429,
+        "coverage_gap_pp": -3.214285714285714,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 5.309143020920707,
+        "mean_interval_score": 7.238828934522849
+      },
+      "empirical_28": {
+        "n": 56,
+        "covered": 48,
+        "below": 4,
+        "above": 4,
+        "coverage": 0.8571428571428571,
+        "coverage_gap_pp": 5.714285714285705,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 6.053571428571429,
+        "mean_interval_score": 7.660714285714286
+      },
+      "mean_score_difference_hgb_minus_empirical": -0.42188535119143644
+    },
+    "product/GARNELEN": {
+      "hgb": {
+        "n": 56,
+        "covered": 42,
+        "below": 4,
+        "above": 10,
+        "coverage": 0.75,
+        "coverage_gap_pp": -5.000000000000004,
+        "raw_crossings": 1,
+        "raw_crossing_rate": 0.017857142857142856,
+        "mean_width": 10.182609465693906,
+        "mean_interval_score": 14.938810432084917
+      },
+      "empirical_28": {
+        "n": 56,
+        "covered": 46,
+        "below": 5,
+        "above": 5,
+        "coverage": 0.8214285714285714,
+        "coverage_gap_pp": 2.1428571428571352,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 11.589285714285714,
+        "mean_interval_score": 15.160714285714286
+      },
+      "mean_score_difference_hgb_minus_empirical": -0.22190385362936915
+    },
+    "product/HAEHNCHEN": {
+      "hgb": {
+        "n": 56,
+        "covered": 42,
+        "below": 6,
+        "above": 8,
+        "coverage": 0.75,
+        "coverage_gap_pp": -5.000000000000004,
+        "raw_crossings": 1,
+        "raw_crossing_rate": 0.017857142857142856,
+        "mean_width": 19.21150142337754,
+        "mean_interval_score": 37.850199895440255
+      },
+      "empirical_28": {
+        "n": 56,
+        "covered": 46,
+        "below": 5,
+        "above": 5,
+        "coverage": 0.8214285714285714,
+        "coverage_gap_pp": 2.1428571428571352,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 23.607142857142858,
+        "mean_interval_score": 41.82142857142857
+      },
+      "mean_score_difference_hgb_minus_empirical": -3.971228675988314
+    },
+    "product/KOEFTE": {
+      "hgb": {
+        "n": 56,
+        "covered": 40,
+        "below": 7,
+        "above": 9,
+        "coverage": 0.7142857142857143,
+        "coverage_gap_pp": -8.571428571428575,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 14.058796512336741,
+        "mean_interval_score": 24.23916510266082
+      },
+      "empirical_28": {
+        "n": 56,
+        "covered": 45,
+        "below": 6,
+        "above": 5,
+        "coverage": 0.8035714285714286,
+        "coverage_gap_pp": 0.3571428571428559,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 18.142857142857142,
+        "mean_interval_score": 26.178571428571427
+      },
+      "mean_score_difference_hgb_minus_empirical": -1.939406325910607
+    },
+    "product/LAMM": {
+      "hgb": {
+        "n": 56,
+        "covered": 37,
+        "below": 5,
+        "above": 14,
+        "coverage": 0.6607142857142857,
+        "coverage_gap_pp": -13.928571428571434,
+        "raw_crossings": 1,
+        "raw_crossing_rate": 0.017857142857142856,
+        "mean_width": 22.139284693063566,
+        "mean_interval_score": 33.97864085775514
+      },
+      "empirical_28": {
+        "n": 56,
+        "covered": 48,
+        "below": 5,
+        "above": 3,
+        "coverage": 0.8571428571428571,
+        "coverage_gap_pp": 5.714285714285705,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 34.42857142857143,
+        "mean_interval_score": 43.357142857142854
+      },
+      "mean_score_difference_hgb_minus_empirical": -9.378501999387716
+    },
+    "product/STEAK": {
+      "hgb": {
+        "n": 56,
+        "covered": 44,
+        "below": 7,
+        "above": 5,
+        "coverage": 0.7857142857142857,
+        "coverage_gap_pp": -1.4285714285714346,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 15.047883244709082,
+        "mean_interval_score": 25.166227498567398
+      },
+      "empirical_28": {
+        "n": 56,
+        "covered": 46,
+        "below": 8,
+        "above": 2,
+        "coverage": 0.8214285714285714,
+        "coverage_gap_pp": 2.1428571428571352,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 19.5,
+        "mean_interval_score": 28.607142857142858
+      },
+      "mean_score_difference_hgb_minus_empirical": -3.4409153585754595
+    },
+    "week/2015-06-07": {
+      "hgb": {
+        "n": 49,
+        "covered": 41,
+        "below": 6,
+        "above": 2,
+        "coverage": 0.8367346938775511,
+        "coverage_gap_pp": 3.6734693877551017,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 14.417036726141916,
+        "mean_interval_score": 21.257738455108353
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 42,
+        "below": 7,
+        "above": 0,
+        "coverage": 0.8571428571428571,
+        "coverage_gap_pp": 5.714285714285705,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 18.3265306122449,
+        "mean_interval_score": 23.224489795918366
+      },
+      "mean_score_difference_hgb_minus_empirical": -1.9667513408100135
+    },
+    "week/2015-06-14": {
+      "hgb": {
+        "n": 49,
+        "covered": 36,
+        "below": 3,
+        "above": 10,
+        "coverage": 0.7346938775510204,
+        "coverage_gap_pp": -6.530612244897959,
+        "raw_crossings": 2,
+        "raw_crossing_rate": 0.04081632653061224,
+        "mean_width": 13.30360136349779,
+        "mean_interval_score": 29.53734695577045
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 39,
+        "below": 5,
+        "above": 5,
+        "coverage": 0.7959183673469388,
+        "coverage_gap_pp": -0.40816326530612734,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 18.142857142857142,
+        "mean_interval_score": 33.44897959183673
+      },
+      "mean_score_difference_hgb_minus_empirical": -3.911632636066283
+    },
+    "week/2015-06-21": {
+      "hgb": {
+        "n": 49,
+        "covered": 37,
+        "below": 7,
+        "above": 5,
+        "coverage": 0.7551020408163265,
+        "coverage_gap_pp": -4.489795918367356,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 13.525551975223365,
+        "mean_interval_score": 18.46374793024066
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 42,
+        "below": 4,
+        "above": 3,
+        "coverage": 0.8571428571428571,
+        "coverage_gap_pp": 5.714285714285705,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 19.102040816326532,
+        "mean_interval_score": 23.591836734693878
+      },
+      "mean_score_difference_hgb_minus_empirical": -5.128088804453217
+    },
+    "week/2015-06-28": {
+      "hgb": {
+        "n": 49,
+        "covered": 35,
+        "below": 13,
+        "above": 1,
+        "coverage": 0.7142857142857143,
+        "coverage_gap_pp": -8.571428571428575,
+        "raw_crossings": 1,
+        "raw_crossing_rate": 0.02040816326530612,
+        "mean_width": 13.320264109465796,
+        "mean_interval_score": 18.31756086260235
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 40,
+        "below": 6,
+        "above": 3,
+        "coverage": 0.8163265306122449,
+        "coverage_gap_pp": 1.6326530612244872,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 17.857142857142858,
+        "mean_interval_score": 21.93877551020408
+      },
+      "mean_score_difference_hgb_minus_empirical": -3.6212146476017324
+    },
+    "week/2015-07-05": {
+      "hgb": {
+        "n": 49,
+        "covered": 38,
+        "below": 4,
+        "above": 7,
+        "coverage": 0.7755102040816326,
+        "coverage_gap_pp": -2.448979591836742,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 12.144533809777284,
+        "mean_interval_score": 22.529550446495993
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 42,
+        "below": 6,
+        "above": 1,
+        "coverage": 0.8571428571428571,
+        "coverage_gap_pp": 5.714285714285705,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 16.816326530612244,
+        "mean_interval_score": 23.755102040816325
+      },
+      "mean_score_difference_hgb_minus_empirical": -1.2255515943203328
+    },
+    "week/2015-07-12": {
+      "hgb": {
+        "n": 49,
+        "covered": 36,
+        "below": 9,
+        "above": 4,
+        "coverage": 0.7346938775510204,
+        "coverage_gap_pp": -6.530612244897959,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 13.143953736506933,
+        "mean_interval_score": 16.87129081756536
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 41,
+        "below": 6,
+        "above": 2,
+        "coverage": 0.8367346938775511,
+        "coverage_gap_pp": 3.6734693877551017,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 16.408163265306122,
+        "mean_interval_score": 19.6734693877551
+      },
+      "mean_score_difference_hgb_minus_empirical": -2.802178570189742
+    },
+    "week/2015-07-19": {
+      "hgb": {
+        "n": 49,
+        "covered": 36,
+        "below": 3,
+        "above": 10,
+        "coverage": 0.7346938775510204,
+        "coverage_gap_pp": -6.530612244897959,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 12.538352659600221,
+        "mean_interval_score": 21.068668028906725
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 43,
+        "below": 1,
+        "above": 5,
+        "coverage": 0.8775510204081632,
+        "coverage_gap_pp": 7.75510204081632,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 15.16326530612245,
+        "mean_interval_score": 22.918367346938776
+      },
+      "mean_score_difference_hgb_minus_empirical": -1.8496993180320516
+    },
+    "week/2015-07-26": {
+      "hgb": {
+        "n": 49,
+        "covered": 31,
+        "below": 8,
+        "above": 10,
+        "coverage": 0.6326530612244898,
+        "coverage_gap_pp": -16.73469387755102,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 12.241622860501558,
+        "mean_interval_score": 25.158714410354918
+      },
+      "empirical_28": {
+        "n": 49,
+        "covered": 37,
+        "below": 3,
+        "above": 9,
+        "coverage": 0.7551020408163265,
+        "coverage_gap_pp": -4.489795918367356,
+        "raw_crossings": 0,
+        "raw_crossing_rate": 0.0,
+        "mean_width": 14.918367346938776,
+        "mean_interval_score": 26.959183673469386
+      },
+      "mean_score_difference_hgb_minus_empirical": -1.8004692631144685
+    }
+  }
+}
