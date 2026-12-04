@@ -439,9 +439,13 @@ def run_once(factory, stop_event=None, *, calculator=None, timeout_seconds=None)
 
 def claim_is_active(factory, job_id, claim_time, execution_context=None):
     with factory() as db:
-        row = db.execute(select(Job.status, Job.started_at, Job.actor_id,
-            Job.organization_id, Job.branch_id).where(Job.id == job_id)).one_or_none()
-        if row is None or row.status != 'running' or row.started_at != claim_time:
+        # Keep the exact lease fence in SQL, as in heartbeat/publication. Some
+        # PostgreSQL hosts return rounded float text (extra_float_digits=0), so
+        # comparing a fetched timestamp in Python can cancel a valid claim.
+        row = db.execute(select(Job.actor_id, Job.organization_id, Job.branch_id).where(
+            Job.id == job_id, Job.status == 'running', Job.started_at == claim_time
+        )).one_or_none()
+        if row is None:
             return False
         organization = db.get(Organization, row.organization_id)
         actor = db.get(User, row.actor_id)

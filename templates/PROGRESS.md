@@ -1,5 +1,14 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-04 · Supabase подключён; исправлена ложная отмена расчёта
+
+- DONE. Владелец исправил пароль; из подготовленного DATABASE_URL удалены только три начальных пробела. Render dep-dc95ckmq1p3s73ci9n70 на 7601d73 — Live, API и worker стартовали. Пароль не извлекался и не сохранялся в проекте.
+- TESTED. Прямые health/ready вернули 200; OpenAPI содержит 122 пути и совпадает по канонической SHA-256 с веткой. В Chrome на основном predas.pages.dev прошли регистрация отдельного SYNTHETIC-кабинета и загрузка демоданных. Первый HGB-прогноз завершился JOB_ACCESS_REVOKED, что не выдаётся за успешный расчёт.
+- DONE. Read-only SQL подтвердил extra_float_digits=0 и округление только возвращаемого текста double. claim_is_active теперь проверяет точное время захвата в SQL, как heartbeat/публикация; проверка прав сохранена. Регрессия проверяет также соседнее значение double и отзыв прав.
+- TESTED. python -X utf8 -m unittest discover -s tests -p test_worker_security.py -k rounded_float -v: до исправления воспроизведён FAIL. После исправления python -X utf8 -m unittest discover -s tests -p 'test_worker*.py' -v: 69 случаев за 22,758 с, 68 прошли, 1 пропущен (POSIX SIGTERM на Windows), ошибок нет. Отдельно test_worker_security.py и test_worker_process.py на локальном PostgreSQL 17.11: 25/25, без пропусков, исходники в процессе не менялись. [Отчёт PostgreSQL](../artifacts/verification/postgres-worker-lease-20261204.json).
+- IN PROGRESS. Публикация исправления и повторный облачный прогноз, закупка, явное утверждение, аудит и экспорт.
+- NOT TESTED. Облачный сквозной процесс после исправления, реальные данные предприятия и нагрузка. Полная тяжёлая регрессия не повторялась.
+
 ## 2026-12-04 · Проверка облачного запуска и блокер пароля
 
 - DONE. Supabase predas создан, Healthy, Data API отключён; Cloudflare и Render используют codex/cafe-pilot-20261110. Коммит cd43511 отправлен в origin.

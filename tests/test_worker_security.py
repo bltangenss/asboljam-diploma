@@ -3,6 +3,7 @@ import contextlib
 from copy import deepcopy
 import io
 import json
+import math
 import tempfile
 import time
 import unittest
@@ -10,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from apps.api.db import Audit, Forecast, Job, Organization, Plan, Record, User, make_engine, migrate, sessions
 from apps.api.importing import insert_rows
 from apps.worker import main as worker
@@ -70,6 +71,41 @@ class WorkerSecurityTests(unittest.TestCase):
             self.assertEqual(result.result['predictions'][0]['meal_name'], 'Fixture meal')
             self.assertEqual(len(result.result['input_snapshot_sha256']), 64)
             self.assertEqual(len(list(db.scalars(select(Audit)))), 1)
+
+    def test_claim_monitor_keeps_exact_fence_with_rounded_float_output(self):
+        # PostgreSQL extra_float_digits=0 preserves the stored double but returns
+        # only 15 significant digits. Emulate that transport on SQLite too.
+        def rounded_float_output(connection, *_):
+            if self.engine.dialect.name == 'postgresql':
+                with connection.cursor() as cursor:
+                    cursor.execute('SET extra_float_digits = 0')
+            else:
+                connection.row_factory = lambda cursor, row: tuple(
+                    float(format(value, '.15g')) if isinstance(value, float) else value
+                    for value in row)
+
+        event.listen(self.engine, 'checkout', rounded_float_output)
+        self.addCleanup(event.remove, self.engine, 'checkout', rounded_float_output)
+        claimed_at = 1796364340.1700304
+        next_claim = math.nextafter(claimed_at, math.inf)
+        with self.factory() as db:
+            db.execute(update(Job).where(Job.id == 'job').values(status='running', started_at=claimed_at))
+            db.commit()
+        # Establish the real failure condition, not just the desired query shape.
+        self.assertNotEqual(self.job().started_at, claimed_at)
+        self.assertEqual(self.job().started_at, float(format(claimed_at, '.15g')))
+        self.assertTrue(worker.claim_is_active(self.factory, 'job', claimed_at))
+        self.assertFalse(worker.claim_is_active(self.factory, 'job', next_claim))
+        with self.factory() as db:
+            db.execute(update(Job).where(Job.id == 'job').values(started_at=next_claim))
+            db.commit()
+        # Even adjacent doubles must not let a stale worker retain the lease.
+        self.assertFalse(worker.claim_is_active(self.factory, 'job', claimed_at))
+        self.assertTrue(worker.claim_is_active(self.factory, 'job', next_claim))
+        with self.factory() as db:
+            db.execute(update(User).where(User.id == 'actor').values(active=False))
+            db.commit()
+        self.assertFalse(worker.claim_is_active(self.factory, 'job', next_claim))
 
     def test_revoked_actor_is_checked_before_compute(self):
         for change in ({'active': False}, {'branch_ids': ['2']}, {'organization_id': 'B'}, {'role': 'analyst'}, {'role': 'warehouse'}):
