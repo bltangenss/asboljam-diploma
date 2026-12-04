@@ -1,0 +1,87 @@
+{
+  "suite": "operations",
+  "channel": "chrome",
+  "fixture": "SYNTHETIC/DEMO, separate generated SQLite, API, Vite and worker per named case",
+  "attempts_saved": 9,
+  "passed": 8,
+  "failed": 1,
+  "skipped": 0,
+  "elapsed_case_seconds": 1182.11,
+  "cases": [
+    {
+      "case": "kitchen_workload",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 224.27
+    },
+    {
+      "case": "kitchen_capacity",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 145.59
+    },
+    {
+      "case": "production_portion_history",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 84.46
+    },
+    {
+      "case": "kitchen_picklist",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 92.74
+    },
+    {
+      "case": "procurement_menu_capacity",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 122.17
+    },
+    {
+      "case": "budget_recovery",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 123.54
+    },
+    {
+      "case": "supplier_order",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 181.74
+    },
+    {
+      "case": "forecast_meal_reliability",
+      "expected_tests": 1,
+      "status": "failed",
+      "reason": "assertion_or_browser_failure",
+      "spec_line": 16,
+      "passed_tests": 0,
+      "skipped_tests": 0,
+      "elapsed_seconds": 77.41
+    },
+    {
+      "case": "weekly_baseline",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 130.19
+    }
+  ],
+  "note": "Initial Windows attempts on the working tree. Six completed before a case-boundary pause. Only the remaining three were then started; the isolated supplier and weekly baseline cases passed. The meal-reliability attempt ended at initial navigation or login, prior to evaluation. Additional runs are recorded separately."
+}

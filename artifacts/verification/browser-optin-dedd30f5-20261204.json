@@ -1,0 +1,524 @@
+{
+  "source_commit": "dedd30f5",
+  "kind": "reason_and_fixture_audit",
+  "default_browser_results": {
+    "passed": 565,
+    "skipped": 60,
+    "failed": 1,
+    "flaky": 0,
+    "expected_other": 0
+  },
+  "conditionally_skipped_tests": 60,
+  "distinct_files": 54,
+  "requires_external_account": 0,
+  "interpretation": "Each listed Playwright spec explicitly opts into a generated local fixture. Poster uses an on-disk artificial reader. Self-registration is local. A mapping is not evidence that a test passed. Additional suite outcomes are separate.",
+  "matching_skipped_tests_by_suite": {
+    "history": 4,
+    "isolated": 13,
+    "operations": 9,
+    "pilot": 24,
+    "service": 10
+  },
+  "runner": "python scripts/verify_pilot_browser.py --suite SUITE --channel chrome --report NEW_JSON_PATH",
+  "inspect_only": "python scripts/verify_pilot_browser.py --suite SUITE --list",
+  "pause": "The optional --pause-file PATH stops before the next case when PATH exists. Each completed case is checkpointed to the new report. Pause returns exit code 2. To resume pass only pending names, each with --case, a new --report and no active pause marker.",
+  "local_prerequisites": {
+    "all": "Installed project Python and web dependencies, local Chromium or Chrome, fresh disposable SQLite per fixture, API and Vite on loopback ports and a worker for queued forecasts and procurement.",
+    "onboarding_start": "An isolated generated empty organization, local self-registration enabled and generated @fixture.invalid accounts.",
+    "poster_draft": "The author-provided poster_read_app factory reads an artificial vendor report from its own temporary directory; no remote POS request or external account.",
+    "real_evening_and_counts": "Fresh generated REAL/TEST scope, day and previous count dates in Asia/Qyzylorda. This verifies application behavior on artificial records.",
+    "isolated_relative_artifacts": "Older scenarios use fixed relative paths under .cache. Playwright runs from a private working directory with its own .cache; that directory is removed at completion."
+  },
+  "specs": [
+    {
+      "file": "auto_history_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated API, worker and synthetic sales fixture",
+      "additional_local_suite": "history",
+      "cases": [
+        "auto_history_84",
+        "auto_history_112"
+      ]
+    },
+    {
+      "file": "budget_recovery_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new dedicated supplier-order fixture with its own worker",
+      "additional_local_suite": "operations",
+      "cases": [
+        "budget_recovery"
+      ]
+    },
+    {
+      "file": "cash_day_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated generated REAL/TEST branch",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "cash_day"
+      ]
+    },
+    {
+      "file": "cash_drawer_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated fresh REAL/TEST organization",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "cash_drawer"
+      ]
+    },
+    {
+      "file": "cash_weekday_comparison_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires new REAL/TEST prepare_stock_e2e.py data on isolated API and Vite",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "cash_weekday_comparison"
+      ]
+    },
+    {
+      "file": "continuous_tail_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a generated REAL/TEST branch with a counted ingredient shortage.",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "continuous_tail"
+      ]
+    },
+    {
+      "file": "day_close_menu_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated prepare_stock_e2e.py --real-test --day-close-transfer fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "day_close_menu"
+      ]
+    },
+    {
+      "file": "day_close_transfer_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated artificial REAL/TEST fixture and separately running API/web.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "day_close_transfer",
+        "day_close_transfer_unicode"
+      ]
+    },
+    {
+      "file": "day_close_unserved_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh prepare_stock_e2e.py --real-test --day-close-transfer fixture.",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "day_close_unserved"
+      ]
+    },
+    {
+      "file": "demand_outlook_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Use a separate prepare_stock_e2e.py --demand-outlook fixture and worker",
+      "additional_local_suite": "history",
+      "cases": [
+        "demand_outlook"
+      ]
+    },
+    {
+      "file": "expiry_actions_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires explicitly isolated synthetic expiry fixtures and API/web servers.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "expiry_actions"
+      ]
+    },
+    {
+      "file": "factor_procurement_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated stock fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "factor_procurement"
+      ]
+    },
+    {
+      "file": "first_branch_entry_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new empty REAL/TEST organization",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "first_branch_entry"
+      ]
+    },
+    {
+      "file": "food_cost_target_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a newly generated REAL/TEST stock fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "food_cost_target"
+      ]
+    },
+    {
+      "file": "forecast_debrief_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh synthetic shift, API and worker",
+      "additional_local_suite": "service",
+      "cases": [
+        "forecast_debrief"
+      ]
+    },
+    {
+      "file": "forecast_meal_reliability_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated SYNTHETIC stock fixture",
+      "additional_local_suite": "operations",
+      "cases": [
+        "forecast_meal_reliability"
+      ]
+    },
+    {
+      "file": "forecast_portion_adjustment_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires its own generated stock fixture and worker",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "forecast_portion_adjustment"
+      ]
+    },
+    {
+      "file": "forecast_upper_reserve_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Needs fresh, isolated SQLite/API/worker with 112 daily observations",
+      "additional_local_suite": "history",
+      "cases": [
+        "forecast_upper_reserve"
+      ]
+    },
+    {
+      "file": "kitchen_capacity_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh isolated SYNTHETIC kitchen fixture",
+      "additional_local_suite": "operations",
+      "cases": [
+        "kitchen_capacity"
+      ]
+    },
+    {
+      "file": "kitchen_close_live.spec.ts",
+      "skipped_tests": 2,
+      "opt_in_reason": "Requires explicit opt-in and a fresh isolated SYNTHETIC kitchen fixture.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "kitchen_close"
+      ]
+    },
+    {
+      "file": "kitchen_loss_comparison_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh isolated synthetic stock fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "kitchen_loss_comparison"
+      ]
+    },
+    {
+      "file": "kitchen_loss_valuation_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh local synthetic fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "kitchen_loss_valuation"
+      ]
+    },
+    {
+      "file": "kitchen_picklist_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a dedicated FEFO fixture",
+      "additional_local_suite": "operations",
+      "cases": [
+        "kitchen_picklist"
+      ]
+    },
+    {
+      "file": "kitchen_waste_breakdown_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated REAL/TEST stock fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "kitchen_waste_breakdown"
+      ]
+    },
+    {
+      "file": "kitchen_workload_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated stock fixture, server and worker",
+      "additional_local_suite": "operations",
+      "cases": [
+        "kitchen_workload"
+      ]
+    },
+    {
+      "file": "manual_ingredient_entry_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new artificial REAL/TEST kitchen",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "manual_ingredient_entry"
+      ]
+    },
+    {
+      "file": "manual_menu_entry_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new artificial REAL/TEST menu fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "manual_menu_entry"
+      ]
+    },
+    {
+      "file": "market_receipt_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a disposable isolated stock fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "market_receipt"
+      ]
+    },
+    {
+      "file": "meal_reservations_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated synthetic reservation fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "meal_reservations"
+      ]
+    },
+    {
+      "file": "menu_channel_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated synthetic stock fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "menu_channel"
+      ]
+    },
+    {
+      "file": "menu_launch_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a separate generated menu-launch fixture",
+      "additional_local_suite": "history",
+      "cases": [
+        "menu_launch"
+      ]
+    },
+    {
+      "file": "onboarding_start_live.spec.ts",
+      "skipped_tests": 3,
+      "opt_in_reason": "Needs an isolated empty onboarding fixture and enabled local self-registration",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "onboarding_start"
+      ]
+    },
+    {
+      "file": "owner_price_navigation_live.spec.ts",
+      "skipped_tests": 4,
+      "opt_in_reason": "Requires a fresh isolated REAL/TEST prepare_stock_e2e --day-close-transfer fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "owner_price_navigation"
+      ]
+    },
+    {
+      "file": "platform_settlements_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a disposable REAL/TEST prepare_stock_e2e.py branch",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "platform_settlements"
+      ]
+    },
+    {
+      "file": "pos_full_import_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated REAL/TEST SQLite, a running API and web application.",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "pos_full_import"
+      ]
+    },
+    {
+      "file": "poster_draft_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh isolated REAL/TEST SQLite and the artificial Poster reader",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "poster_draft"
+      ]
+    },
+    {
+      "file": "procurement_lead_times_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated lead-time fixture and a running worker",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "procurement_lead_times"
+      ]
+    },
+    {
+      "file": "procurement_menu_capacity_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh synthetic --supplier-order fixture with a worker",
+      "additional_local_suite": "operations",
+      "cases": [
+        "procurement_menu_capacity"
+      ]
+    },
+    {
+      "file": "production_costs_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated synthetic stock fixture and worker",
+      "additional_local_suite": "service",
+      "cases": [
+        "production_costs"
+      ]
+    },
+    {
+      "file": "production_planning_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated production fixture and explicit opt-in.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "production_planning",
+        "production_planning_real"
+      ]
+    },
+    {
+      "file": "production_portion_history_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh isolated portion history fixture and worker",
+      "additional_local_suite": "operations",
+      "cases": [
+        "production_portion_history"
+      ]
+    },
+    {
+      "file": "real_evening_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a new isolated artificial REAL/TEST fixture and live API, worker and web.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "real_evening"
+      ]
+    },
+    {
+      "file": "receipt_cost_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh isolated synthetic receipt fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "receipt_cost"
+      ]
+    },
+    {
+      "file": "serving_interruptions_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a newly generated isolated SQLite service fixture",
+      "additional_local_suite": "service",
+      "cases": [
+        "serving_interruptions"
+      ]
+    },
+    {
+      "file": "stock_count_anchors_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh isolated REAL/TEST stock fixture and explicit opt-in.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "stock_count_anchors"
+      ]
+    },
+    {
+      "file": "stock_count_bridge_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh isolated count reconciliation fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "stock_count_bridge"
+      ]
+    },
+    {
+      "file": "stock_count_entry_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires explicit opt-in and a new isolated artificial REAL/TEST fixture.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "stock_count_entry",
+        "stock_count_entry_first_date"
+      ]
+    },
+    {
+      "file": "stock_ledger_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh dedicated stock SQLite and explicit ASBOLJAM_STOCK_E2E=1.",
+      "additional_local_suite": "isolated",
+      "cases": [
+        "stock_ledger"
+      ]
+    },
+    {
+      "file": "stock_receipt_table_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a disposable REAL/TEST stock fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "stock_receipt_table"
+      ]
+    },
+    {
+      "file": "stock_supplier_price_comparison_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a disposable REAL/TEST stock fixture with --supplier-order",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "stock_supplier_price_comparison"
+      ]
+    },
+    {
+      "file": "supplier_invoice_number_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a disposable REAL/TEST stock fixture",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "supplier_invoice_number"
+      ]
+    },
+    {
+      "file": "supplier_order_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated receiving fixture and worker",
+      "additional_local_suite": "operations",
+      "cases": [
+        "supplier_order"
+      ]
+    },
+    {
+      "file": "today_purchase_prices_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires an isolated generated REAL/TEST branch",
+      "additional_local_suite": "pilot",
+      "cases": [
+        "today_purchase_prices"
+      ]
+    },
+    {
+      "file": "weekly_baseline_live.spec.ts",
+      "skipped_tests": 1,
+      "opt_in_reason": "Requires a fresh synthetic fixture with a real API and worker",
+      "additional_local_suite": "operations",
+      "cases": [
+        "weekly_baseline"
+      ]
+    }
+  ]
+}

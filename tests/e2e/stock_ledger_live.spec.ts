@@ -4,7 +4,7 @@ import fs from 'node:fs';
 // Real HTTP + worker against prepare_stock_e2e.py's dedicated, fully artificial SQLite.
 // No route mocking. The fixture contains no enterprise records; browser traces are private.
 test.skip(process.env.ASBOLJAM_STOCK_E2E!=='1','Requires a fresh dedicated stock SQLite and explicit ASBOLJAM_STOCK_E2E=1.');
-const fixturePath='.cache/stock-e2e-login.json';
+ const fixturePath=process.env.ASBOLJAM_STOCK_E2E_LOGIN||'.cache/stock-e2e-login.json';
 async function json(page:Page,path:string){const result=await page.request.get('/api/v1'+path);expect(result.status()).toBe(200);return result.json()}
 async function waitJob(page:Page,id:string){let result='';await expect.poll(async()=>{const run=await json(page,'/runs/'+id);expect(run.status).not.toBe('failed');result=run.result_id;return run.status},{timeout:120000,intervals:[250,500,1000]}).toBe('succeeded');return result}
 const task=async(page:Page,value:string)=>{await page.locator(`[data-stock-task="${value}"]`).click()};

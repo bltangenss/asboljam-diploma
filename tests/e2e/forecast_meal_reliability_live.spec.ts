@@ -13,7 +13,10 @@ test('Результаты фактического HGB и базового ра
  const fixture=JSON.parse(readFileSync(process.env.PREDAS_RELIABILITY_FIXTURE!,'utf8'));
  expect(fixture.organization_id).toMatch(/^stock-browser-[a-f0-9]+$/);expect(fixture.data_origin).toBe('SYNTHETIC');expect(fixture.usage_mode).toBe('DEMO');
  await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
- await page.goto('/');await page.locator('input[type=email]').fill(fixture.email);await page.locator('input[type=password]').fill(fixture.password);await page.getByRole('button',{name:'Войти в систему',exact:true}).click();
+ await page.goto('/');
+ await page.locator('input[type=email]').fill(fixture.email);
+ await page.locator('input[type=password]').fill(fixture.password);
+ await page.getByRole('button',{name:'Войти в систему',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible();
  const me=await (await page.request.get('/api/v1/session/me')).json();
  expect(me.user.organization_id).toBe(fixture.organization_id);expect(me.user.branch_ids).toEqual([fixture.branch_id]);

@@ -1,4 +1,4 @@
-"""Run selected live pilot browser checks against throwaway, generated REAL/TEST fixtures."""
+"""Run live pilot or operations browser checks against separately generated throwaway organizations."""
 import argparse
 from contextlib import contextmanager, ExitStack, redirect_stderr, redirect_stdout
 import json
@@ -15,11 +15,20 @@ import time
 from urllib.request import build_opener, ProxyHandler
 
 if __package__:
-    from .pilot_browser_cases import CASES, CaseFailure, test_results
+    from .legacy_browser_cases import PRIVATE
+    from .operations_browser_cases import CASES as OPERATIONS
+    from .pilot_browser_cases import CASES as PILOT, CaseFailure, test_results
+    from .service_browser_cases import HISTORY, SERVICE
 else:
-    from pilot_browser_cases import CASES, CaseFailure, test_results
+    from legacy_browser_cases import PRIVATE
+    from operations_browser_cases import CASES as OPERATIONS
+    from pilot_browser_cases import CASES as PILOT, CaseFailure, test_results
+    from service_browser_cases import HISTORY, SERVICE
 
 ROOT = Path(__file__).resolve().parents[1]
+SUITES = {"pilot": PILOT, "operations": OPERATIONS, "service": SERVICE, "history": HISTORY,
+          "isolated": {name: profile.case for name, profile in PRIVATE.items()}}
+CASES = {name: case for catalog in SUITES.values() for name, case in catalog.items()}
 
 # Vite middleware serves the actual project config and API proxy. The OS assigns the port
 # to this listener directly; neither it nor the API ever races to reuse a released port.
@@ -63,10 +72,10 @@ def environment(folder, database):
 
 
 @contextmanager
-def process(command, env, *, stdout=subprocess.DEVNULL):
+def process(command, env, *, stdout=subprocess.DEVNULL, cwd=None):
     options = ({'creationflags': subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
                if os.name=='nt' else {'start_new_session': True})
-    child = subprocess.Popen(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+    child = subprocess.Popen(command, cwd=cwd or ROOT, env=env, stdin=subprocess.DEVNULL,
                              stdout=stdout, stderr=subprocess.DEVNULL, **options)
     try:
         yield child
@@ -90,7 +99,7 @@ def process(command, env, *, stdout=subprocess.DEVNULL):
                 child.wait(timeout=5)
 
 
-def serve_api(listener, env):
+def serve_api(listener, env, use_poster_fixture_reader=False):
     # Spawn passes the bound socket handle on Windows and Unix. Import the application
     # only after the generated SQLite URI and exact browser origin have been installed.
     os.environ.clear()
@@ -99,13 +108,17 @@ def serve_api(listener, env):
     sys.path.insert(0, str(ROOT))
     with open(os.devnull, 'w') as quiet, redirect_stdout(quiet), redirect_stderr(quiet):
         import uvicorn
-        server = uvicorn.Server(uvicorn.Config('apps.api.main:app', access_log=False, log_level='warning'))
+        app = 'apps.api.main:app'
+        if use_poster_fixture_reader:
+            sys.path.insert(0, str(ROOT/'tests/e2e/fixtures'))
+            app = 'poster_read_app:build'
+        server = uvicorn.Server(uvicorn.Config(app, factory=use_poster_fixture_reader, access_log=False, log_level='warning'))
         server.run(sockets=[listener])
 
 
 @contextmanager
-def api_process(listener, env):
-    child = multiprocessing.get_context('spawn').Process(target=serve_api, args=(listener, env))
+def api_process(listener, env, use_poster_fixture_reader=False):
+    child = multiprocessing.get_context('spawn').Process(target=serve_api, args=(listener, env, use_poster_fixture_reader))
     child.start()
     try:
         yield child
@@ -134,18 +147,30 @@ def wait_until(check, alive, reason):
 
 def run_case(name, node, channel, folder):
     case = CASES[name]
-    database, fixture = folder/'pilot.sqlite', folder/'fixture.json'
+    folder = folder.resolve()
+    if folder.parent != (ROOT/'.cache').resolve() or not folder.is_dir() or any(folder.iterdir()):
+        raise CaseFailure('new_private_fixture_workspace_required')
+    profile = PRIVATE.get(name)
+    # Older scenarios write relative screenshots. Keep those outputs below this
+    # disposable working directory, and pass every scenario its own absolute fixture path.
+    data_folder = folder/'.cache' if profile else folder
+    data_folder.mkdir(exist_ok=True)
+    database = data_folder/'pilot.sqlite'
+    fixture = data_folder/'fixture.json'
     env = environment(folder, database)
     env[case.fixture_variable] = str(fixture)
-    setup = 'prepare_onboarding_e2e.py' if case.empty_organization else 'prepare_stock_e2e.py'
+    env.update(case.environment)
+    setup = profile.prepare if profile else ('prepare_onboarding_e2e.py' if case.empty_organization else 'prepare_stock_e2e.py')
     prepare = [sys.executable, str(ROOT/'scripts'/setup), '--database', str(database),
                '--credentials-file', str(fixture)]
     if not case.empty_organization:
-        prepare.extend(['--real-test', *case.flags])
+        if name in PILOT:
+            prepare.append('--real-test')
+        prepare.extend(case.flags)
     with process(prepare, env) as child:
         if child.wait(timeout=120) or not fixture.is_file():
             raise CaseFailure('fixture_preparation_failed')
-    filename = name + '_live.spec.ts'
+    filename = (case.spec_name or name) + '_live.spec.ts'
     with ExitStack() as owned:
         listener = owned.enter_context(socket.socket())
         listener.bind(('127.0.0.1', 0))
@@ -155,7 +180,7 @@ def run_case(name, node, channel, folder):
         port = wait_until(lambda:int((folder/'web.port').read_text()), lambda:web.poll() is None, 'vite_startup_failed')
         origin = f'http://127.0.0.1:{port}'
         env['ALLOWED_ORIGINS'] = origin
-        api = owned.enter_context(api_process(listener,env))
+        api = owned.enter_context(api_process(listener,env,bool(profile and profile.use_poster_fixture_reader)))
         opener = build_opener(ProxyHandler({}))
         def healthy():
             with opener.open(origin+'/api/v1/health', timeout=2) as response:
@@ -175,33 +200,74 @@ def run_case(name, node, channel, folder):
         playwright = [node,str(ROOT/'node_modules/@playwright/test/cli.js'),'test','--config',str(path)]
         # Raw Playwright errors can contain a request body or DOM values. Parse the pipe
         # in memory, publishing only the fixed statuses, hints and source line numbers.
-        with process(playwright,env,stdout=subprocess.PIPE) as child:
-            report, _ = child.communicate(timeout=60 + case.expected_tests * 180)
+        with process(playwright,env,stdout=subprocess.PIPE,cwd=folder if profile else ROOT) as child:
+            # Some older live tests explicitly allow up to five minutes for the worker.
+            report, _ = child.communicate(timeout=60 + case.expected_tests * (300 if profile else 180))
         return test_results(report,filename,child.returncode,case.expected_titles)
+
+
+def write_progress(path, suite, channel, selected, summary, status, *, first=False):
+    if path is None:
+        return
+    contents = json.dumps(dict(suite=suite, channel=channel, status=status, cases=summary,
+                               pending_cases=selected[len(summary):]), indent=2) + '\n'
+    if first:
+        with path.open('x', encoding='utf8', newline='\n') as stream:
+            stream.write(contents)
+        return
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name+'.', suffix='.tmp', delete=False) as temp:
+            temporary = Path(temp.name)
+            temp.write(contents.encode('utf8'))
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
         epilog='Requires installed Python requirements, npm ci and the selected browser. '
                'Runs sequentially on loopback. A skipped or failed selected test returns nonzero.')
-    parser.add_argument('--list', action='store_true', help='list supported case names')
-    parser.add_argument('--case', choices=CASES, action='append', help='select a case, repeat for more; default: all')
+    parser.add_argument('--suite', choices=SUITES, default='pilot',
+                        help='pilot uses REAL/TEST; operations, service and history use SYNTHETIC/DEMO; '
+                             'isolated supports older scenarios in disposable private working directories')
+    parser.add_argument('--list', action='store_true', help='list supported case names in the selected suite')
+    parser.add_argument('--case', choices=CASES, action='append', help='repeat to select cases; default: the whole selected suite')
     parser.add_argument('--channel', choices=('chromium','chrome'), default='chromium',
                         help='Playwright Chromium or installed Google Chrome; default: chromium')
     parser.add_argument('--report', type=Path, help='also create a new JSON summary with case statuses only')
+    parser.add_argument('--pause-file', type=Path,
+                        help='stop before the next case if this marker exists; completed cases remain in the report')
     args = parser.parse_args()
+    catalog = SUITES[args.suite]
+    if args.case and any(name not in catalog for name in args.case):
+        parser.error('one or more requested cases belong to a different --suite')
     if args.list:
-        print('\n'.join(CASES))
+        print('\n'.join(catalog))
         return 0
     if args.report and args.report.exists():
         parser.error('the report path already exists; choose a new file')
-    selected = list(dict.fromkeys(args.case or CASES))
+    if args.report and args.pause_file and args.report.resolve() == args.pause_file.resolve():
+        parser.error('the pause marker must differ from the report')
+    selected = list(dict.fromkeys(args.case or catalog))
     node = shutil.which('node')
     installed = node and all((ROOT/p).is_file() for p in ('node_modules/vite/package.json','node_modules/@playwright/test/cli.js'))
     cache = ROOT/'.cache'
     cache.mkdir(exist_ok=True)
     summary = []
+    def checkpoint(status, *, first=False):
+        try:
+            write_progress(args.report,args.suite,args.channel,selected,summary,status,first=first)
+        except OSError:
+            parser.exit(1, 'Could not update the requested summary file.\n')
+    checkpoint('running',first=True)
     for name in selected:
+        if args.pause_file and args.pause_file.is_file():
+            checkpoint('paused')
+            print(f'Paused at a case boundary. {len(summary)} completed; {len(selected) - len(summary)} pending.',flush=True)
+            return 2
         print('Running '+name,flush=True)
         started = time.monotonic()
         try:
@@ -218,15 +284,8 @@ def main():
         entry = {'case':name, 'expected_tests':CASES[name].expected_tests, **result,
                  'elapsed_seconds':round(time.monotonic()-started,2)}
         summary.append(entry)
+        checkpoint('completed' if len(summary)==len(selected) else 'running')
         print(json.dumps(entry), flush=True)
-    if args.report:
-        try:
-            with args.report.open('x', encoding='utf-8', newline='\n') as handle:
-                json.dump(dict(channel=args.channel, cases=summary), handle, indent=2)
-                handle.write('\n')
-        except OSError:
-            print('Could not create the requested summary file.', file=sys.stderr)
-            return 1
     return int(any(case['status']!='passed' for case in summary))
 
 

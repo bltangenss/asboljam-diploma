@@ -26,7 +26,7 @@ async function calculate(page:Page){
 }
 
 test('live manual cooking variants drive exact procurement, retain approval and preserve old exports',async({page})=>{
- test.setTimeout(300000);const fixture=JSON.parse(fs.readFileSync('.cache/production-e2e-login.json','utf8'));expect(['SYNTHETIC','REAL']).toContain(fixture.data_origin);
+ test.setTimeout(300000);const fixture=JSON.parse(fs.readFileSync(process.env.ASBOLJAM_PRODUCTION_E2E_LOGIN||'.cache/production-e2e-login.json','utf8'));expect(['SYNTHETIC','REAL']).toContain(fixture.data_origin);
  if(fixture.data_origin==='REAL')expect(fixture.usage_mode).toBe('TEST');
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));

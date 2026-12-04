@@ -35,6 +35,7 @@ def main():
     parser.add_argument('--demand-outlook', action='store_true', help='Include 154 days for the two-week HGB outlook and four historical tests')
     parser.add_argument('--supplier-order', action='store_true', help='Require a small rice order and include unplanned cooking oil for receiving tests')
     parser.add_argument('--lead-time-options', action='store_true', help='Include delayed and unavailable supplier offers for a dated shortage')
+    parser.add_argument('--expiry-review', action='store_true', help='Include a counted expired lot and an ingredient with no count')
     args = parser.parse_args()
     if args.day_close_transfer and not args.real_test:
         parser.error('--day-close-transfer requires --real-test')
@@ -62,7 +63,7 @@ def main():
     history_days = 154 if args.demand_outlook else 112 if args.auto_history else (85 if args.real_test else 84)
     baseline = cutoff if args.real_test else cutoff + timedelta(days=1)
     next_count = baseline + timedelta(days=1)
-    expiry = baseline + timedelta(days=5)
+    expiry = baseline + timedelta(days=2 if args.expiry_review else 5)
     data_origin = 'REAL' if args.real_test else 'SYNTHETIC'
     source = dict(source_id='artificial-stock-browser', mapping_version='generated-test-v1') if args.real_test else None
     data = {
@@ -76,6 +77,11 @@ def main():
         'daily_sales': [dict(date=(cutoff-timedelta(days=history_days-1-index)).isoformat(), branch_id=branch, meal_id=meal, units_sold=20+index%7, available_portions=50, stockout_flag=0, is_open=1, promo=0, price_kzt='1500') for index in range(history_days)],
         'inventory_lots': [dict(branch_id=branch, ingredient_id=ingredient, lot_id=lot, snapshot_date=day.isoformat(), expiry_date=expiry.isoformat(), on_hand_qty=qty, unit='kg') for day, qty in [(baseline,'10'),(next_count,'12')]],
     }
+    if args.expiry_review:
+        data['inventory_lots'].append(dict(data['inventory_lots'][0], lot_id='expired-generated-lot',
+            expiry_date=(baseline-timedelta(days=1)).isoformat(), on_hand_qty='2'))
+        data['ingredients'].append(dict(data['ingredients'][0], ingredient_id='unknown-generated-stock',
+            ingredient_name='Unknown generated stock', unit='L'))
     if args.menu_launch:
         for meal_id, meal_name in [('launch-new', 'New pilaf'), ('launch-analogue', 'Pilaf with carrot'), ('launch-unmapped', 'New soup'),
                                    ('launch-single', 'New oat bowl'), ('launch-oat', 'Oat bowl with berries')]:

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import re
 
 
 @dataclass(frozen=True)
@@ -12,6 +13,9 @@ class Case:
     empty_organization: bool = False
     # Multi-test files must execute each of these distinct scenarios once in one suite.
     expected_titles: tuple[str, ...] = ()
+    # Two fixture variants can exercise the same Playwright test with different known past data.
+    spec_name: str | None = None
+    environment: tuple[tuple[str, str], ...] = ()
 
     @property
     def expected_tests(self):
@@ -88,9 +92,18 @@ def test_results(report_bytes, filename, exit_code, expected_titles=()):
                 message = error.get('message', '').lower()
                 if "executable doesn't exist" in message or 'distribution' in message and 'is not found' in message:
                     result['reason'] = 'browser_not_installed_for_channel'
+                elif 'timeout' in message or 'timed out' in message:
+                    result['reason'] = 'browser_step_timeout'
+                    operation = re.search(r'\b(page\.goto|locator\.(?:fill|click|selectoption|check)|'
+                                          r'page\.waitforresponse|expect\.(?:tobevisible|tobeenabled|tohavetext))\b',
+                                          message)
+                    if operation:
+                        result['operation'] = operation.group()
                 location = error.get('location') or {}
                 if Path(location.get('file') or '').name == filename and type(location.get('line')) is int:
                     result['spec_line'] = location['line']
+                    if type(location.get('column')) is int:
+                        result['spec_column'] = location['column']
     if exit_code == 0 and passed == expected:
         result = dict(status='passed')
     elif exit_code == 0 and skipped and passed + skipped == expected:
