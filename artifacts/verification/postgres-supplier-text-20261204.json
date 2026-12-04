@@ -1,0 +1,80 @@
+{
+  "measured_on": "2026-12-04",
+  "source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "tested_files_sha256": {
+    "apps/api/main.py": "d7e8a1ae92b7f7ad7e277c05f11c90561ea9468014f02facb0c320e2f3ad2b1f",
+    "apps/api/supplier_order.py": "3b870a329da919ca5d0dd7203f679a168a3aa6678fc2639dd9ab3231572fde54",
+    "tests/test_api.py": "51c00694250d1010e600200d7e144ca7cb3ed77cc2f0e8914dfed5012c1a762d",
+    "scripts/verify_postgres_pos_unserved.py": "05d3f039959286e4a9785bc17cf86f445d0bb898e8c92ed5762a552069204f39"
+  },
+  "environment": {
+    "postgresql": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "python": "3.13.9",
+    "psycopg": "3.3.3",
+    "sqlalchemy": "2.0.48",
+    "uvicorn": "0.53.0",
+    "httpx": "0.28.1"
+  },
+  "transport": "Uvicorn and HTTPX over an ephemeral loopback TCP listener, WSL Ubuntu.",
+  "fixture": "Generated SYNTHETIC / DEMO. The pinned tests/test_api.py scenario inserts ready plan rows and invokes explicit approval through the public HTTP endpoint.",
+  "fresh_test_schemas": 1,
+  "test": "test_supplier_order_only_after_approval_and_only_for_selected_recipient",
+  "passed": true,
+  "skipped": 0,
+  "branch": "1",
+  "selected_supplier": "007",
+  "approval": {
+    "expected_version": 1,
+    "approved_version": 2,
+    "source_plan_id": "445d0ba57582411fadebc15752f983d9"
+  },
+  "lines": [
+    {
+      "item": "011",
+      "packs": 3,
+      "pack": "0.75",
+      "unit": "kg",
+      "quantity": "2.25",
+      "unit_price_kzt": "537.21",
+      "amount_kzt": "1208.7225"
+    },
+    {
+      "item": "012",
+      "packs": 1,
+      "pack": "2",
+      "unit": "L",
+      "quantity": "2",
+      "unit_price_kzt": "0",
+      "amount_kzt": "0"
+    }
+  ],
+  "total_kzt": "1208.7225",
+  "other_supplier_excluded": true,
+  "internal_approval_note_excluded": true,
+  "raw_body_sha256": {
+    "kk_csv": "82d3538ea54db06d9bfc847727760dcfa179228903f41b54ad6a3fc43eb93bc2",
+    "kk_text": "0d56822a4ff83ba383fa5d40b20fc2200bf8768ea7e84a28f1d9c441d9305984",
+    "ru_csv": "12079d343be5bb7b8c568176869e4f987c4eca58698c5d7a118da356d194485c",
+    "ru_text": "2b1cab273bf9a0175b17bd12d0abd564b7cf8c021588f8fbdbfff3182efaf29f"
+  },
+  "normalized_body_sha256": {
+    "kk_csv": "f5c8f4e7354e5c114176a314005159ccc066babeb53526ba309da2100fb76df6",
+    "kk_text": "6232fa374df45b5eebd453767699e87ba85737a0a69319c2db9064d3b4c30273",
+    "ru_csv": "62555e34a916d1036a9857a8c72bfabd55c3e050bd8cd9dca6b38ecc605aa580",
+    "ru_text": "5efc645755a7508fa39c53e6b0f56a920f889ebe3e757f5909ea773722fe8d79"
+  },
+  "hash_note": "Raw hashes include the generated plan ID. Normalized hashes only replace that exact ASCII ID with fixed-test-plan-id to allow comparisons across reruns.",
+  "refused_http": {
+    "before_approval": 409,
+    "rejected_plan": 409,
+    "stale_version": 409,
+    "foreign_branch": 404,
+    "foreign_tenant": 404,
+    "warehouse_role": 403,
+    "unknown_supplier": 404
+  },
+  "compared_approval_audit_unchanged_on_reads": true,
+  "limits": "Generated demo data, selected HTTP contract and database isolation. No browser, external supplier delivery, operator pilot, or model / worker calculation in this run.",
+  "private_cluster_stopped_and_removed": true,
+  "elapsed_seconds": 40.117
+}

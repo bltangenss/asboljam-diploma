@@ -1,0 +1,29 @@
+{
+  "source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "platform": "Windows",
+  "date": "2026-12-04",
+  "exit_code": 0,
+  "raw_receipt_sha256": "836ab0f31d66d7068642cce392ff5415bca70244e611804e0856d9c134f173db",
+  "command": "python -X utf8 -m unittest discover -s tests -p \"test_*.py\" -v",
+  "scope": "Fresh Git archive of the named revision, isolated disposable SQLite, native Windows.",
+  "tests": 1216,
+  "passed": 1213,
+  "skipped": 3,
+  "failures": 0,
+  "errors": 0,
+  "seconds": 1562.738,
+  "skipped_tests": [
+    [
+      "test_lifetime_receipt_rejects_another_identity_then_stops_the_correct_process",
+      "Linux process identity"
+    ],
+    [
+      "test_vite_websocket_is_served_on_the_same_private_port",
+      "Requires the installed web dependencies"
+    ],
+    [
+      "test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication",
+      "Real SIGTERM drain uses POSIX; Windows termination forcibly kills the process"
+    ]
+  ]
+}

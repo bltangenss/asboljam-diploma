@@ -1,0 +1,66 @@
+{
+  "execution_date": "2026-12-04",
+  "source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "status": "passed",
+  "passed": 3,
+  "skipped": 0,
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "python": "Python 3.13.9",
+  "node": "v24.14.1",
+  "vite": "7.3.6",
+  "total_runner_seconds": 23.612,
+  "source": "Fresh Git archive; each listed source and lock compared byte-for-byte with the commit. Reused installed Linux dependencies with matching lock contents after line-ending normalization.",
+  "source_and_lock_sha256": {
+    "tests/test_local_startup.py": "fd85a2d6c80202b03327057da74e2458460c6e0b41c7dd9c12a79d8ffc72276d",
+    "tests/test_verify_pilot_browser.py": "044309216294923c6f7c645dc2d98970977a7c90373b78098a8cf789fe1c92bd",
+    "tests/test_worker_shutdown.py": "aa2bfbc699745904298dbf8cc9197bbcb0069dde0b64df5d3d1fd1b5bd71d92e",
+    "tests/worker_process_fixture.py": "5665a266381e2ad3d9a5419baf3726287a2c1e91b2e5926e8bfbacbb48860493",
+    "scripts/stop.sh": "939ea4242402034e1bf83bace195914307e84b14abd27a77a5cd0e7afca3af0f",
+    "scripts/local_process.sh": "c7114226d3ba4e3732ae7a3596c1588e81257690d82b346a9237e8f5a8cc469b",
+    "scripts/verify_pilot_browser.py": "d19557288ef5af6e3726ba8daea817b70993e6b9983047a8e11d2074fa39b44d",
+    "vite.config.ts": "ad6f620a3b879811605357c6bf1eb39f00a82f15bddd69429a4646b914c5b05f",
+    "apps/worker/main.py": "de7c9d31736e163f373f745c3e1c671e2936c9e7482fd2ae82027ef74b8f85bc",
+    "apps/worker/calculation_process.py": "7c86f5aa794b5b8f2dd06107d88934faa9e0f81895cc256877fdbc478d790eaf",
+    "requirements.lock": "e3a7f8e23afa2c9a61b428ac94cd326a5e59ed88bc5bdbb0fe708704f40dc349",
+    "package-lock.json": "8692960db92b495f681b660e082356b2fbafc7d973d338ea2faddbb27a9ff61c",
+    "package.json": "1191c45d6f8e4c2ec29f69b4cd0de263d761eb3714e59886fa51113bd3623da3"
+  },
+  "installed_dependency_inputs_sha256": {
+    "requirements.lock": "44fd4a84cd649425c646cd049d9fd025519c0eb067abbd11ff414ac2f818d209",
+    "package-lock.json": "8692960db92b495f681b660e082356b2fbafc7d973d338ea2faddbb27a9ff61c",
+    "package.json": "1191c45d6f8e4c2ec29f69b4cd0de263d761eb3714e59886fa51113bd3623da3"
+  },
+  "command_template": "PYTHONPATH=.:tests python -B -X utf8 -m unittest -v <test>",
+  "cases": [
+    {
+      "test": "test_local_startup.LocalShutdownTests.test_lifetime_receipt_rejects_another_identity_then_stops_the_correct_process",
+      "passed": 1,
+      "skipped": 0,
+      "exit_code": 0,
+      "unittest_seconds": 0.026,
+      "wall_seconds": 0.229
+    },
+    {
+      "test": "test_verify_pilot_browser.PilotBrowserHarnessTests.test_vite_websocket_is_served_on_the_same_private_port",
+      "passed": 1,
+      "skipped": 0,
+      "exit_code": 0,
+      "unittest_seconds": 1.096,
+      "wall_seconds": 1.328
+    },
+    {
+      "test": "test_worker_shutdown.WorkerShutdownTests.test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication",
+      "passed": 1,
+      "skipped": 0,
+      "exit_code": 0,
+      "unittest_seconds": 8.281,
+      "wall_seconds": 13.5
+    }
+  ],
+  "scope": [
+    "Only the three named cases ran, each in its own process.",
+    "Local stop.sh rejected the mismatched identity for a test-owned process and stopped the matching process.",
+    "Vite served a WebSocket upgrade on its privately assigned port without launching a browser.",
+    "A test-owned worker received a real SIGTERM, maintained the heartbeat, published the current result and left the next job queued on disposable SQLite."
+  ]
+}
