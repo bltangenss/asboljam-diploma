@@ -1,0 +1,41 @@
+{
+  "measured_on": "2026-12-04",
+  "baseline_commit": "372ade90a7a0d4a405c008b6c6ae21c8ce944959",
+  "service": "apps.api.expiry_actions.expiry_actions",
+  "fixture": "tests/test_expiry_recipe_queries.py::ExpiryRecipeQueryTests.prepare_menu",
+  "data": "100 generated SYNTHETIC/DEMO dishes, two ingredients (kg and L), one counted lot per selected date, dated and CSV recipe errors, future and off-scope activations. No operating business data.",
+  "environment": {"os": "Windows", "python": "3.13.9", "sqlalchemy": "2.0.48", "sqlite": "3.50.4"},
+  "measurement": "Old expiry_actions and stock_recipes from the baseline commit and the changed modules ran on the same generated SQLite file. Each call opened a new session. SQLAlchemy before_cursor_execute counted SELECTs including the actor lookup. SHA256 covers the complete report encoded as UTF-8 JSON with sorted keys, compact separators, ensure_ascii=False and original array order.",
+  "timing": "One warm-up per implementation then five timed calls, alternating execution order. Includes the service call, SQL counter and serialization for hashing. Local timings are descriptive; no production load or browser latency measured.",
+  "dates": [
+    {
+      "snapshot_date": "2025-12-30", "mode": "canonical_csv", "linked_meals": 98, "unavailable_meals": 2,
+      "select_before": 12, "select_after": 12,
+      "unchanged_report_sha256": "a0d7ffa1b670f133421f8a28e659035e2fe76c325fe7f9c1c350db57edf7d105",
+      "elapsed_ms_before": [5.239, 5.083, 5.57, 6.476, 5.304], "median_ms_before": 5.304,
+      "elapsed_ms_after": [7.359, 5.073, 5.096, 5.517, 5.137], "median_ms_after": 5.137
+    },
+    {
+      "snapshot_date": "2026-01-01", "mode": "dated_activations", "linked_meals": 96, "unavailable_meals": 4,
+      "select_before": 306, "select_after": 12,
+      "unchanged_report_sha256": "f80d7871209d7d6aec042008b52dbc8af6cb500bf06110080cfaa6722669e535",
+      "elapsed_ms_before": [139.281, 145.515, 143.027, 143.314, 175.506], "median_ms_before": 143.314,
+      "elapsed_ms_after": [8.802, 14.541, 8.645, 12.413, 15.948], "median_ms_after": 12.413
+    }
+  ],
+  "regressions": {
+    "modules": ["test_expiry_actions", "test_expiry_recipe_queries", "test_recipe_activation", "test_stock_service", "test_cost_insights", "test_purchase_recipe_impact", "test_production_costs", "test_kitchen_reason_costs"],
+    "sqlite_passed": 93, "sqlite_skipped": 0, "sqlite_elapsed_seconds": 30.699,
+    "large_menu": "A separate 1001-dish report resolves a single activation in the final SQL batch, with 1000 explicitly unavailable recipes."
+  },
+  "postgresql": {
+    "server_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)", "client": "WSL Ubuntu", "python": "3.13.9",
+    "psycopg": "3.3.3", "sqlalchemy": "2.0.48",
+    "isolation": "New private loopback cluster and test database with three new schemas, one per regression and one shared only by the old/new read comparison. Cluster stopped and removed after completion.",
+    "regression_module": "test_expiry_recipe_queries", "passed": 2, "skipped": 0, "elapsed_seconds": 5.978,
+    "dates": [
+      {"snapshot_date": "2025-12-30", "select_before": 12, "select_after": 12, "unchanged_report_sha256": "a0d7ffa1b670f133421f8a28e659035e2fe76c325fe7f9c1c350db57edf7d105"},
+      {"snapshot_date": "2026-01-01", "select_before": 306, "select_after": 12, "unchanged_report_sha256": "f80d7871209d7d6aec042008b52dbc8af6cb500bf06110080cfaa6722669e535"}
+    ]
+  }
+}

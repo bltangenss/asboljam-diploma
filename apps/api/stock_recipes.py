@@ -212,6 +212,27 @@ def check_activation_source(active, context):
         reject('STOCK_RECIPE_CONTEXT_CHANGED', 'The activated recipe evidence no longer matches its source.', 409)
 
 
+def activation_recipe_rows(active, context, catalog):
+    """Resolve a single selected activation against an already scoped catalog."""
+    meal_id = identifier(active.meal_id)
+    check_activation_source(active, context)
+    recipes = []
+    for row in active.rows:
+        ingredient = row['ingredient_id']
+        current = catalog.get(ingredient)
+        if current is None or current.get('unit') != row['unit']:
+            reject('STOCK_UNIT_MISMATCH', 'The active recipe requires the original ingredient unit.', 409)
+        ensure_rows(context, [current])
+        captured_yield = quantity(row['captured_yield_factor'], positive=True, allow_zero=False)
+        if captured_yield > 1:
+            reject('STOCK_YIELD_INVALID', 'Captured yield must be greater than zero and at most one.', 409)
+        recipes.append(dict(meal_id=meal_id, ingredient_id=ingredient,
+            net_qty_per_portion=row['net_qty_per_portion'], recipe_version=active.recipe_version,
+            data_origin=context['data_origin'], unit=row['unit'], captured_yield_factor=row['captured_yield_factor'],
+            activation_id=active.id))
+    return recipes
+
+
 def resolve_recipes(db, organization_id, branch_id, effective_date, meal_ids):
     """Internal scoped resolver; the caller must authorize the actor/branch.
 
@@ -232,21 +253,11 @@ def resolve_recipes(db, organization_id, branch_id, effective_date, meal_ids):
         active = selected.get(meal_id)
         if active is None:
             reject('STOCK_RECIPE_NOT_ACTIVE', 'A complete recipe must be explicitly activated for every meal and date.', 409)
-        check_activation_source(active, context)
-        for row in active.rows:
+        rows = activation_recipe_rows(active, context, catalog)
+        recipes.extend(rows)
+        for row in rows:
             ingredient = row['ingredient_id']
-            current = catalog.get(ingredient)
-            if current is None or current.get('unit') != row['unit']:
-                reject('STOCK_UNIT_MISMATCH', 'The active recipe requires the original ingredient unit.', 409)
-            ensure_rows(context, [current])
-            captured_yield = quantity(row['captured_yield_factor'], positive=True, allow_zero=False)
-            if captured_yield > 1:
-                reject('STOCK_YIELD_INVALID', 'Captured yield must be greater than zero and at most one.', 409)
-            recipes.append(dict(meal_id=meal_id, ingredient_id=ingredient,
-                net_qty_per_portion=row['net_qty_per_portion'], recipe_version=active.recipe_version,
-                data_origin=context['data_origin'], unit=row['unit'], captured_yield_factor=row['captured_yield_factor'],
-                activation_id=active.id))
-            ingredients[ingredient] = deepcopy(current)
+            ingredients[ingredient] = deepcopy(catalog[ingredient])
         versions[meal_id] = active.recipe_version
         activations.append(dict(id=active.id, meal_id=meal_id, sequence=active.sequence,
             recipe_version=active.recipe_version, effective_date=active.effective_date,

@@ -8,13 +8,11 @@ from decimal import Decimal, localcontext
 from typing import Annotated
 
 from fastapi import Depends, Query, Request
-from sqlalchemy import select
 
 from .data_policy import DEMO_TARGET, business_clock, ensure_rows, metadata
-from .db import RecipeActivation
 from .importing import rows_for
 from .stock import StockError, day, decimal_text, opening_state, quantity, reject
-from .stock_recipes import resolve_recipes
+from .stock_recipes import activation_recipe_rows, active_on_date
 from .stock_service import _actor, _ledger, reconcile
 
 
@@ -22,18 +20,24 @@ def _recipe_links(db, organization_id, branch_id, snapshot_date, context, ingred
     meals = sorted(rows_for(db, organization_id, 'meals'), key=lambda row: row['meal_id'])
     csv_rows = rows_for(db, organization_id, 'recipes')
     ensure_rows(context, meals + csv_rows)
-    active = set(db.scalars(select(RecipeActivation.meal_id).where(
-        RecipeActivation.organization_id == organization_id, RecipeActivation.branch_id == branch_id,
-        RecipeActivation.effective_date <= snapshot_date)))
-    mode = 'dated_activations' if active.intersection(row['meal_id'] for row in meals) else 'canonical_csv'
+    # Read current menu evidence only. Chunking keeps large menus within SQL bind limits.
+    active = {}
+    for start in range(0, len(meals), 500):
+        meal_ids = [row['meal_id'] for row in meals[start:start + 500]]
+        active.update(active_on_date(db, organization_id, branch_id, snapshot_date, meal_ids))
+    mode = 'dated_activations' if active else 'canonical_csv'
+    csv_by_meal = {}
+    if mode == 'canonical_csv':
+        for row in csv_rows:
+            csv_by_meal.setdefault(row['meal_id'], []).append(row)
     links, issues, linked_meals = {}, [], 0
     for meal in meals:
         meal_id = meal['meal_id']
         try:
             if mode == 'dated_activations':
-                recipe = resolve_recipes(db, organization_id, branch_id, snapshot_date, [meal_id])['recipes'] if meal_id in active else []
+                recipe = activation_recipe_rows(active[meal_id], context, ingredients) if meal_id in active else []
             else:
-                recipe = [row for row in csv_rows if row['meal_id'] == meal_id]
+                recipe = csv_by_meal.get(meal_id, [])
             if not recipe:
                 issues.append({'meal_id': meal_id, 'code': 'MISSING_RECIPE'})
                 continue
