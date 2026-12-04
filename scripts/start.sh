@@ -2,6 +2,7 @@
 set -euo pipefail
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
+source scripts/local_process.sh
 # Import only KEY=VALUE assignments; never execute .env contents.
 if [[ -f .env ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -25,18 +26,24 @@ python_bin="$(command -v python3)"
 "$python_bin" database/migrate.py
 "$python_bin" scripts/seed_demo.py
 mkdir -p .cache/logs
-: > .cache/processes.pid
 pids=()
 cleanup_failed_start() { for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; }
-trap cleanup_failed_start ERR
+trap cleanup_failed_start EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 nohup "$python_bin" -m uvicorn apps.api.main:app --host 127.0.0.1 --port 8000 --no-access-log >.cache/logs/api.log 2>.cache/logs/api.err.log < /dev/null &
 pids+=("$!")
 nohup "$python_bin" -m apps.worker.main >.cache/logs/worker.log 2>.cache/logs/worker.err.log < /dev/null &
 pids+=("$!")
-nohup node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 3000 >.cache/logs/web.log 2>.cache/logs/web.err.log < /dev/null &
+nohup node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 3000 --strictPort >.cache/logs/web.log 2>.cache/logs/web.err.log < /dev/null &
 pids+=("$!")
-for pid in "${pids[@]}"; do printf '%s|%s\n' "$pid" "$(ps -p "$pid" -o lstart=)" >> .cache/processes.pid; done
-sleep 2
+"$python_bin" scripts/wait_local_ready.py
 for pid in "${pids[@]}"; do kill -0 "$pid"; done
-trap - ERR
-printf '%s\n' 'AsBoljam started: http://localhost:3000' 'Logs: .cache/logs. Stop with bash scripts/stop.sh.'
+receipt="$(mktemp .cache/processes.pid.XXXXXX)"
+for pid in "${pids[@]}"; do
+  identity="$(process_identity "$pid")"
+  printf '%s|%s\n' "$pid" "$identity"
+done > "$receipt"
+mv "$receipt" .cache/processes.pid
+trap - EXIT INT TERM
+printf '%s\n' 'Predas started: http://localhost:3000' 'Logs: .cache/logs. Stop with bash scripts/stop.sh.'

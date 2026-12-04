@@ -43,18 +43,19 @@ try {
     $specs = @(
         @{ Name='api'; File=$pythonPath; Arguments='-X utf8 -m uvicorn apps.api.main:app --host 127.0.0.1 --port 8000 --no-access-log' },
         @{ Name='worker'; File=$pythonPath; Arguments='-X utf8 -m apps.worker.main' },
-        @{ Name='web'; File=$nodePath; Arguments='node_modules/vite/bin/vite.js --host 127.0.0.1 --port 3000' }
+        @{ Name='web'; File=$nodePath; Arguments='node_modules/vite/bin/vite.js --host 127.0.0.1 --port 3000 --strictPort' }
     )
     foreach ($spec in $specs) {
         $process = Start-Process -FilePath $spec.File -ArgumentList $spec.Arguments -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logRoot ($spec.Name+'.log')) -RedirectStandardError (Join-Path $logRoot ($spec.Name+'.err.log'))
         $processes += @{ name=$spec.Name; id=$process.Id; started_at=$process.StartTime.ToUniversalTime().ToString('o') }
     }
-    $processes | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $projectRoot '.cache/processes.json') -Encoding UTF8
-    Start-Sleep -Seconds 2
+    & $pythonPath -X utf8 scripts/wait_local_ready.py
+    if ($LASTEXITCODE -ne 0) { throw 'Local website or database did not become ready. Read .cache/logs.' }
     foreach ($item in $processes) {
         if (-not (Get-Process -Id $item.id -ErrorAction SilentlyContinue)) { throw "Process $($item.name) exited; read .cache/logs." }
     }
-    Write-Host 'AsBoljam started: http://localhost:3000'
+    $processes | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $projectRoot '.cache/processes.json') -Encoding UTF8
+    Write-Host 'Predas started: http://localhost:3000'
     Write-Host 'API documentation: http://127.0.0.1:8000/docs'
     Write-Host 'Logs: .cache/logs. Stop with .\scripts\stop.ps1.'
 } catch {

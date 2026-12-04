@@ -1,0 +1,80 @@
+{
+  "scope": "Rehearsal source ZIP with the local launcher under test overlaid. No owner database. No Git directory in the recipients.",
+  "runs": [
+    {
+      "source_commit": "7f8b2074fd2d41e36411fa48893c9480c139c0df",
+      "zip_sha256": "0a57505c3facd74c5ababfbc34c97f8adb33c6149d7457798acf4416aaed96f9",
+      "isolated_checkout_without_git": true,
+      "platform": "linux",
+      "fresh_dependencies": false,
+      "locally_overlaid_startup": true,
+      "launcher_exit": 0,
+      "launch_elapsed_s": 45.363,
+      "web_and_db_ready_at_first_probe": true,
+      "ready_after_launcher_s": 0.108,
+      "organization_mode": [
+        "SYNTHETIC",
+        "DEMO"
+      ],
+      "job_types": [
+        "forecast",
+        "procurement"
+      ],
+      "forecast_model": "seasonal_naive_7",
+      "constraints_valid": true,
+      "shortage_count": 0,
+      "approved_version": 2,
+      "csv_rows": 23,
+      "audited_approval": true,
+      "zero_budget_shortages": 8,
+      "without_ack_http": 422,
+      "rejected_decision_did_not_change_version": true,
+      "explicit_ack_verified": true,
+      "identical_retry_one_audit_event": true,
+      "status": "passed",
+      "stop_exit": 0,
+      "both_listeners_released": true
+    },
+    {
+      "source_commit": "7f8b2074fd2d41e36411fa48893c9480c139c0df",
+      "zip_sha256": "0a57505c3facd74c5ababfbc34c97f8adb33c6149d7457798acf4416aaed96f9",
+      "isolated_checkout_without_git": true,
+      "platform": "win32",
+      "fresh_dependencies": true,
+      "locally_overlaid_startup": true,
+      "launcher_exit": 0,
+      "launch_elapsed_s": 317.769,
+      "web_and_db_ready_at_first_probe": true,
+      "ready_after_launcher_s": 0.186,
+      "organization_mode": [
+        "SYNTHETIC",
+        "DEMO"
+      ],
+      "job_types": [
+        "forecast",
+        "procurement"
+      ],
+      "forecast_model": "seasonal_naive_7",
+      "constraints_valid": true,
+      "shortage_count": 0,
+      "approved_version": 2,
+      "csv_rows": 23,
+      "audited_approval": true,
+      "zero_budget_shortages": 8,
+      "without_ack_http": 422,
+      "rejected_decision_did_not_change_version": true,
+      "explicit_ack_verified": true,
+      "identical_retry_one_audit_event": true,
+      "status": "passed",
+      "stop_exit": 0,
+      "both_listeners_released": true
+    }
+  ],
+  "linux_original_shutdown_observation": "On WSL the previous wall-clock ps lstart receipt drifted by 4s for the same PID; API and worker remained alive after stop returned zero. After the fix the Linux receipt uses the boot ID and monotonic process start ticks.",
+  "windows_harness_observation": "An earlier verification piped launcher stdout/stderr. Descendants kept the pipes open after PowerShell exited. The successful fresh installation captured the launcher directly to a private file.",
+  "unverified": [
+    "macOS host",
+    "public deployment",
+    "physical Android phone"
+  ]
+}
