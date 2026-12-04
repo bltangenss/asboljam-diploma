@@ -1,0 +1,47 @@
+{
+  "source_commit": "6e9fe61b3ad1731ac6dbfed749a77dcc924e9909",
+  "zip_sha256": "6bea9fda32dbbc53e1dda9f1f65cbe2867d31b49dbc070134dcb19a342a11ea8",
+  "platform": "win32",
+  "localized_path_with_spaces": true,
+  "fresh_dependencies": false,
+  "locally_overlaid_startup": false,
+  "launcher_exit": 0,
+  "launch_elapsed_s": 48.353,
+  "web_and_db_ready_at_first_probe": true,
+  "organization_mode": [
+    "SYNTHETIC",
+    "DEMO"
+  ],
+  "sales_csv": {
+    "invalid_duplicate_rejected_http": 422,
+    "unchanged_after_rejection": true,
+    "valid_preview_left_sales_unchanged": true,
+    "committed_rows": 1,
+    "units_sold": 2,
+    "identical_commit_replay": true,
+    "synthetic_sale_date": "2026-01-04"
+  },
+  "supplier_text": {
+    "languages": [
+      "ru",
+      "kk"
+    ],
+    "source": "SYNTHETIC/DEMO",
+    "items": 4,
+    "amount_kzt": "66023",
+    "verified_same_quantities_and_prices_as_csv": true,
+    "verified_response_scope": true,
+    "verified_supplier_date_plan_and_version_in_message": true,
+    "all_item_codes_packs_sizes_units_prices_matched": true,
+    "refused_before_approval": 409,
+    "refused_old_version": 409
+  },
+  "zero_budget_shortages": 8,
+  "without_ack_http": 422,
+  "identical_retry_one_audit_event": true,
+  "status": "passed",
+  "stop_exit": 0,
+  "both_listeners_released": true,
+  "raw_report_sha256": "ef805f9fa88b7038561b96441a039196b13d3e35c69623009fce0207c3ef91d2",
+  "scope": "Windows PowerShell launcher in a new Cyrillic directory containing spaces, verified source archive, lock-matched dependencies. Local SYNTHETIC/DEMO only."
+}
