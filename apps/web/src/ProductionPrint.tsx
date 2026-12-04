@@ -2,6 +2,7 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Printer} from 'lucide-react';
 import {BRAND} from './Logo';
+import KitchenPlanMessage from './KitchenPlanMessage';
 import {type Context,type Lang,type Row,date,name} from './shared';
 import './production-print.css';
 
@@ -19,7 +20,8 @@ const validSavedPlan=(plan:Row,branch:string)=>Boolean(
  typeof plan.forecast_id==='string'&&plan.forecast_id&&String(plan.branch_id)===branch&&
  typeof plan.target_date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(plan.target_date)&&
  Array.isArray(plan.portions)&&plan.portions.length&&
- plan.portions.every((row:Row)=>typeof row.meal_id==='string'&&row.meal_id&&Number.isSafeInteger(row.portions)&&row.portions>=0&&row.portions<=1e9)
+ plan.portions.every((row:Row)=>row&&typeof row.meal_id==='string'&&row.meal_id&&Number.isSafeInteger(row.portions)&&row.portions>=0&&row.portions<=1e9)&&
+ new Set(plan.portions.map((row:Row)=>row.meal_id)).size===plan.portions.length
 );
 
 /** Prints a frozen saved document; no draft, stock operation, order, or API request. */
@@ -60,6 +62,8 @@ export default function ProductionPrint({plan,context:c}:{plan:Row;context:Conte
  }
  return <div className="production-print-action">
   <button type="button" className="button secondary" disabled={!eligible||!!snapshot} onClick={print}><Printer size={17}/>{w('Дайындау жоспарын басып шығару','Распечатать план приготовления')}</button>
+  {!eligible&&<p className="alert warning">{w('Асүй парағын дайындау үшін сақталған нұсқаның күні, бөлімшесі, тағам кодтары және бүтін порция саны дұрыс болуы керек. Әр тағам коды бір рет көрсетіледі.','Проверьте сохранённый вариант перед передачей на кухню. Нужны дата, филиал и целые порции по каждому блюду. Каждый код блюда должен встречаться один раз.')}</p>}
+  {eligible&&<KitchenPlanMessage key={JSON.stringify([c.branch,c.lang,plan.id,plan.input_freshness])} plan={plan} context={c}/>}
   {snapshot&&<div className="production-print-prepared"><p role="status">{w('Баспа көшірмесі дайын. Басып шығару терезесі жабылғаннан кейін көшірмені жабуға болады.','Печатная копия подготовлена. После закрытия окна печати её можно закрыть.')}</p><button type="button" className="text-button" onClick={()=>closeSnapshot.current()}>{w('Баспа көшірмесін жабу','Закрыть печатную копию')}</button></div>}
   {failed&&<p className="alert warning" role="alert">{w('Басып шығару терезесін ашу мүмкін болмады. Қайта көріңіз.','Не удалось открыть окно печати. Попробуйте ещё раз.')}</p>}
   {snapshot&&createPortal(<CookingSheet snapshot={snapshot}/>,document.body)}
@@ -68,6 +72,12 @@ export default function ProductionPrint({plan,context:c}:{plan:Row;context:Conte
 
 function CookingSheet({snapshot}:{snapshot:PrintSnapshot}){
  const {plan,branchName,lang,timeZone}=snapshot,w=(kk:string,ru:string)=>lang==='kk'?kk:ru;
+ const dishes:{id:string;label:string;labelKey:string;portions:number}[]=plan.portions.map((row:Row)=>{
+  const label=name(row.meal_name).trim().replace(/\s+/g,' ')||String(row.meal_id);
+  return {id:row.meal_id,label,labelKey:label.normalize('NFC').toLocaleLowerCase(lang),portions:row.portions};
+ });
+ const labelCounts=new Map<string,number>();
+ for(const dish of dishes)labelCounts.set(dish.labelKey,(labelCounts.get(dish.labelKey)||0)+1);
  const unknown=w('Белгісіз','Неизвестно'),source=plan.data_origin||unknown,usage=plan.usage_mode||plan.execution_context?.usage_mode||unknown;
  const created=typeof plan.created_at==='string'&&Number.isFinite(Date.parse(plan.created_at))?new Date(plan.created_at).toLocaleString(lang==='kk'?'kk-KZ':'ru-RU',{timeZone})+' · '+timeZone:unknown+' · '+timeZone;
  const freshness=plan.input_freshness==='unchanged'?w('Бастапқы деректер өзгермеген.','Исходные данные не изменились.'):plan.input_freshness==='changed'?w('Бастапқы деректер өзгерген. Қолданар алдында жоспарды тексеріңіз.','Исходные данные изменились. Проверьте план перед использованием.'):w('Бастапқы деректердің өзектілігі белгісіз. Бұл баспа нұсқасы оларды қайта тексермейді.','Актуальность исходных данных неизвестна. Печатная копия не выполняет их повторную проверку.');
@@ -81,7 +91,12 @@ function CookingSheet({snapshot}:{snapshot:PrintSnapshot}){
    <p>{freshness}</p>
   </div>
   <section className="production-print-reason"><h2>{w('Жоспардың себебі','Причина плана')}</h2><p>{plan.reason||unknown}</p></section>
-  <table className="production-print-table"><thead><tr><th scope="col">{w('Тағам','Блюдо')}</th><th scope="col">{w('Дайындау, порция','Приготовить, порций')}</th></tr></thead><tbody>{plan.portions.map((row:Row)=><tr key={row.meal_id}><th scope="row">{name(row.meal_name||row.meal_id)}</th><td>{String(row.portions)}</td></tr>)}</tbody></table>
+  <table className="production-print-table"><thead><tr><th scope="col">{w('Тағам','Блюдо')}</th><th scope="col">{w('Дайындау, порция','Приготовить, порций')}</th></tr></thead>
+   <tbody>{dishes.map(dish=>{
+    const sharedLabel=(labelCounts.get(dish.labelKey)||0)>1;
+    return <tr key={dish.id}><th scope="row">{dish.label}{sharedLabel&&dish.label!==dish.id&&' ['+dish.id+']'}</th><td>{dish.portions}</td></tr>;
+   })}</tbody>
+  </table>
   <footer className="production-print-footer"><p><strong>{w('Жоспар — ниет, орындалу есебі емес.','План отражает намерение, а не факт выполнения.')}</strong> {w('Нақты дайындалған порциялар бөлек тіркеледі. Басып шығару қоймадан есептен шығармайды, сатып алуды бекітпейді және жеткізушіге тапсырыс жібермейді.','Фактически приготовленные порции регистрируются отдельно. Печать не списывает склад, не утверждает закупку и не отправляет заказ поставщику.')}</p><p>{w('Нұсқа ID','ID варианта')}: {plan.id}<br/>{w('Бастапқы болжам ID','ID исходного прогноза')}: {plan.forecast_id}</p></footer>
  </article>;
 }

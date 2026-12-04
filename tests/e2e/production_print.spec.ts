@@ -1,6 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 
-type Options={lang?:'kk'|'ru';source?:'SYNTHETIC'|'REAL'|null;usage?:'DEMO'|'TEST';freshness?:'unchanged'|'changed'|null;mode?:'afterprint'|'noevent'|'throws';frozenZone?:string;organizationZone?:string};
+type Options={lang?:'kk'|'ru';source?:'SYNTHETIC'|'REAL'|null;usage?:'DEMO'|'TEST';freshness?:'unchanged'|'changed'|null;mode?:'afterprint'|'noevent'|'throws';frozenZone?:string;organizationZone?:string;duplicateDishNames?:boolean;duplicateIds?:boolean};
 const forecastId='print-forecast',productionId='print-cooking';
 const fixture={id:productionId,branch_id:'1',forecast_id:forecastId,target_date:'2026-01-01',basis:'manual_portions',name:'Обед для первой смены',reason:'Группа придёт к 12:00. Суп сегодня не готовим.',actor_id:'saved-manager',created_at:'2026-10-14T17:00:00Z',portions:[{meal_id:'meal-a',meal_name:'Бауырдақ',forecast_point:10.2,portions:15},{meal_id:'meal-b',meal_name:'Сорпа',forecast_point:6.1,portions:0}]};
 const buttonName=(lang='ru')=>lang==='kk'?'Дайындау жоспарын басып шығару':'Распечатать план приготовления';
@@ -19,7 +19,9 @@ async function install(page:Page,options:Options={}){
   };
  },{lang,mode});
  const source=options.source===undefined?'SYNTHETIC':options.source,usage=options.usage||'DEMO';
- const saved={...fixture,data_origin:source,usage_mode:usage,input_freshness:options.freshness===undefined?'unchanged':options.freshness,execution_context:{timezone:options.frozenZone||'Asia/Qyzylorda'}};
+ const portions=fixture.portions.map(row=>({...row,meal_name:options.duplicateDishNames?'Бауырдақ':row.meal_name,
+  meal_id:options.duplicateIds?'meal-a':row.meal_id}));
+ const saved={...fixture,portions,data_origin:source,usage_mode:usage,input_freshness:options.freshness===undefined?'unchanged':options.freshness,execution_context:{timezone:options.frozenZone||'Asia/Qyzylorda'}};
  const forecast={id:forecastId,branch_id:'1',model:'rolling_mean_28',target_date:'2026-01-01',forecast_origin:'2025-12-31',input_freshness:'unchanged',data_origin:'SYNTHETIC',predictions:fixture.portions.map(row=>({meal_id:row.meal_id,meal_name:row.meal_name,point_forecast:row.forecast_point,p10:null,p50:null,p90:null}))};
  const mutations:string[]=[];
  await page.route('**/api/v1/**',async route=>{
@@ -79,7 +81,66 @@ test('print dialog error is visible and does not lock later attempts',async({pag
 });
 
 test('unsaved forecast has no cooking print action',async({page})=>{
- await install(page);await page.goto('/forecasts/'+forecastId);await expect(page.getByTestId('production-planning')).toBeVisible();await expect(page.getByRole('button',{name:buttonName(),exact:true})).toHaveCount(0);expect(await captures(page)).toEqual([]);
+ await install(page);await page.goto('/forecasts/'+forecastId);await expect(page.getByTestId('production-planning')).toBeVisible();await expect(page.getByRole('button',{name:buttonName(),exact:true})).toHaveCount(0);await expect(page.getByText('Текст для повара',{exact:true})).toHaveCount(0);expect(await captures(page)).toEqual([]);
+});
+
+test('chef handoff copies the saved quantities, branch date and source without a write to the API',async({page})=>{
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:(text:string)=>{
+   document.body.dataset.copiedForTest=text;
+   return Promise.resolve();
+  }}});
+ });
+ const state=await install(page,{source:'SYNTHETIC',usage:'DEMO',freshness:'changed',duplicateDishNames:true});
+ await page.getByText('Текст для повара',{exact:true}).click();
+ const field=page.getByRole('textbox',{name:'Сохранённый план порций'});
+ const preview=await field.inputValue();
+ expect(preview).toContain('01.01.2026');
+ expect(preview).toContain('SYNTHETIC / DEMO');
+ expect(preview).toContain('Исходные данные изменились');
+ expect(preview).toContain('Бауырдақ [meal-a] — 15');
+ expect(preview).toContain('Бауырдақ [meal-b] — 0');
+ expect(preview).not.toContain('saved-manager');
+ expect(preview).not.toContain(fixture.reason);
+ await page.getByRole('button',{name:'Скопировать текст',exact:true}).click();
+ await expect(page.getByText('Текст скопирован.',{exact:true})).toBeVisible();
+ expect(await page.locator('body').getAttribute('data-copied-for-test')).toBe(preview);
+ await page.getByRole('checkbox',{name:'Включить комментарий к плану'}).check();
+ await expect(page.getByText('Текст скопирован.',{exact:true})).toHaveCount(0);
+ expect(await field.inputValue()).toContain(fixture.reason);
+ expect(await page.locator('body').getAttribute('data-copied-for-test')).toBe(preview);
+ await page.getByRole('button',{name:'Скопировать текст',exact:true}).click();
+ expect(await page.locator('body').getAttribute('data-copied-for-test')).toContain(fixture.reason);
+ await page.emulateMedia({media:'print'});
+ await page.getByRole('button',{name:buttonName(),exact:true}).click();
+ await expect.poll(async()=>(await captures(page)).length).toBe(1);
+ const printed=(await captures(page))[0];
+ expect(printed.rows).toEqual([['Бауырдақ [meal-a]','15'],['Бауырдақ [meal-b]','0']]);
+ expect(state.mutations).toEqual([]);
+});
+
+test('phone can select the complete Kazakh cooking sheet when the clipboard is unavailable',async({page})=>{
+ await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+ await page.setViewportSize({width:390,height:844});
+ const state=await install(page,{lang:'kk',source:'REAL',usage:'TEST',freshness:null});
+ await page.getByText('Аспазға арналған мәтін',{exact:true}).click();
+ await page.getByRole('button',{name:'Мәтінді көшіру',exact:true}).click();
+ const field=page.getByRole('textbox',{name:'Сақталған порциялар жоспары'});
+ await expect(field).toBeFocused();
+ await expect(page.getByText(/Мәтін таңдалды/)).toBeVisible();
+ expect(await field.inputValue()).toContain('REAL / TEST');
+ expect(await field.evaluate((el:HTMLTextAreaElement)=>el.selectionStart===0&&el.selectionEnd===el.value.length)).toBe(true);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ expect(state.mutations).toEqual([]);
+});
+
+test('conflicting saved quantities for the same code cannot be handed to the kitchen',async({page})=>{
+ const state=await install(page,{duplicateIds:true});
+ await expect(page.getByRole('button',{name:buttonName(),exact:true})).toBeDisabled();
+ await expect(page.getByText(/Каждый код блюда должен встречаться один раз/)).toBeVisible();
+ await expect(page.getByText('Текст для повара',{exact:true})).toHaveCount(0);
+ expect(await captures(page)).toEqual([]);
+ expect(state.mutations).toEqual([]);
 });
 
 test('printed time uses the frozen time zone before organization or browser time zone',async({page})=>{
