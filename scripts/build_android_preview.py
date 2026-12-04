@@ -3,8 +3,9 @@ import argparse
 import hashlib
 from ipaddress import IPv6Address
 import json
+import ntpath
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import subprocess
@@ -14,6 +15,12 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 import zipfile
 
+if __package__:
+    from . import package_release
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import package_release
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = 'kz.asboljam.demo.preview'
@@ -21,6 +28,11 @@ USB_API = 'http://127.0.0.1:8000/api/v1'
 ABIS = ('arm64-v8a', 'x86_64')
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 HERMES_MAGIC = bytes.fromhex('c61fbc03c103191f')
+SOURCE_ROOTS = ('apps/mobile', 'packages/api-client')
+GRADLE_INIT = 'scripts/android-gradle.init.gradle'
+REQUIRED_INPUTS = {GRADLE_INIT, 'apps/mobile/app.json', 'apps/mobile/package.json',
+                   'apps/mobile/package-lock.json', 'apps/mobile/index.ts', 'apps/mobile/App.tsx',
+                   'packages/api-client/index.ts'}
 
 
 def https_endpoint(value):
@@ -44,7 +56,7 @@ def git(*args):
 
 def copy_sources(revision, work):
     commit = git('rev-parse', '--verify', '--end-of-options', revision + '^{commit}').decode().strip()
-    tree = git('ls-tree', '-rz', commit, '--', 'apps/mobile', 'packages/api-client', 'scripts/android-gradle.init.gradle')
+    tree = git('ls-tree', '-rz', commit, '--', *SOURCE_ROOTS, GRADLE_INIT)
     objects = {}
     for entry in tree.split(b'\0'):
         if not entry:
@@ -60,6 +72,42 @@ def copy_sources(revision, work):
         destination.write_bytes(git('cat-file', 'blob', oid))
         objects[path.as_posix()] = oid
     return commit, objects
+
+
+def copy_archive_sources(source_zip, work, expected_sha256=None):
+    # Verify a private copy and read only from those same bytes if the supplied ZIP gets replaced.
+    with tempfile.TemporaryDirectory() as temp:
+        snapshot = Path(temp)/'source.zip'
+        shutil.copyfile(source_zip, snapshot)
+        report = package_release.verify_archive(snapshot, expected_sha256=expected_sha256)
+        commit = report['source_commit']
+        if report['packaging_mode'] != 'committed_blobs' or not commit:
+            raise ValueError('Android previews require a release ZIP made from a committed revision.')
+        with zipfile.ZipFile(snapshot) as archive:
+            manifest = json.loads(archive.read(package_release.ARCHIVE_ROOT + package_release.MANIFEST_NAME))
+            package_release.check_paths(list(manifest['files']))
+            names = sorted(name for name in manifest['files'] if name == GRADLE_INIT
+                           or any(name.startswith(root+'/') for root in SOURCE_ROOTS))
+            if not REQUIRED_INPUTS.issubset(names):
+                raise ValueError('Android build inputs are missing from the release manifest.')
+            windows_reserved = getattr(ntpath, 'isreserved', None)
+            for name in names:
+                if any(part.endswith(('.', ' ')) or (windows_reserved(part) if windows_reserved else PureWindowsPath(part).is_reserved())
+                       or any(c in part for c in '<>"|?*') for part in name.split('/')):
+                    raise ValueError('Nonportable Android input path in release manifest.')
+            objects = {}
+            algorithm = 'sha1' if len(commit) == 40 else 'sha256'
+            for name in names:
+                size = manifest['sizes_bytes'][name]
+                blob = hashlib.new(algorithm, f'blob {size}\0'.encode('ascii'))
+                destination = work / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(package_release.ARCHIVE_ROOT + name) as source, destination.open('xb') as target:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                        blob.update(chunk)
+                        target.write(chunk)
+                objects[name] = blob.hexdigest()
+    return commit, objects, report['sha256']
 
 
 def set_preview_identity(mobile):
@@ -146,7 +194,11 @@ def build(args, work, out):
     if not node or not npm:
         raise ValueError('Node.js and npm are required.')
     endpoint = USB_API if args.usb else https_endpoint(args.api_url)
-    commit, inputs = copy_sources(args.revision, work)
+    archive_digest = None
+    if args.source_zip is None:
+        commit, inputs = copy_sources(args.revision, work)
+    else:
+        commit, inputs, archive_digest = copy_archive_sources(args.source_zip, work, args.expected_sha256)
     mobile = work/'apps/mobile'
     set_preview_identity(mobile)
     local = work/'home'
@@ -180,6 +232,9 @@ def build(args, work, out):
     fingerprint = hashlib.sha256(debug_cert).hexdigest()
     report = dict(source_commit=commit, source_blobs=inputs, builder_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                   package=PACKAGE, api_url=endpoint, signing='Expo template Android Debug', cert_sha256=fingerprint, artifacts=[])
+    if archive_digest:
+        report['source_archive_sha256'] = archive_digest
+        report['external_sha256'] = 'MATCH' if args.expected_sha256 else 'NOT_SUPPLIED'
     for abi in args.abi:
         print('Assembling internal preview:', abi, flush=True)
         run([str(wrapper),':app:assembleRelease','--no-daemon','--max-workers=1','--no-configuration-cache',
@@ -215,7 +270,10 @@ def main():
     endpoint.add_argument('--usb', action='store_true', help='Use fixed device loopback with adb reverse on port 8000.')
     endpoint.add_argument('--api-url', help='Explicit HTTPS API base ending in /api/v1.')
     parser.add_argument('--abi', nargs='+', choices=ABIS, default=['arm64-v8a'])
-    parser.add_argument('--revision', default='HEAD', help='Committed mobile source revision to build.')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--revision', default='HEAD', help='Committed mobile source revision to build (default: HEAD).')
+    source.add_argument('--source-zip', type=Path, help='Use a committed AsBoljam source release ZIP without Git.')
+    parser.add_argument('--expected-sha256', help='Compare the source ZIP to an independently supplied SHA-256.')
     parser.add_argument('--jdk', default=os.environ.get('JAVA_HOME'), required=not os.environ.get('JAVA_HOME'))
     parser.add_argument('--sdk', default=os.environ.get('ANDROID_HOME'), required=not os.environ.get('ANDROID_HOME'))
     parser.add_argument('--build-tools', default='36.0.0')
@@ -224,6 +282,8 @@ def main():
     parser.add_argument('--work-root', type=Path, default=ROOT/'.cache', help='Parent for a new private build tree. Use a short physical path on Windows.')
     parser.add_argument('--out', type=Path, required=True, help='New output directory, must not exist.')
     args = parser.parse_args()
+    if args.expected_sha256 is not None and (args.source_zip is None or not re.fullmatch('[a-fA-F0-9]{64}', args.expected_sha256)):
+        parser.error('--expected-sha256 requires --source-zip and a 64-digit hexadecimal SHA-256.')
     if args.api_url is not None:
         try:
             https_endpoint(args.api_url)

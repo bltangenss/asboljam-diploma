@@ -1,9 +1,12 @@
+import hashlib
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 import zipfile
 
@@ -11,6 +14,101 @@ from scripts import build_android_preview as preview
 
 
 class AndroidPreviewTests(unittest.TestCase):
+    def source_zip(self, folder, *, remove_entry=None, altered=None, omit=None, extra_info=None, working=False):
+        release=preview.package_release
+        files={name:('example '+name+'\n').encode() for name in release.REQUIRED | preview.REQUIRED_INPUTS}
+        files.update({'apps/mobile/src/workspace.ts':b'\x00exact\r\n', 'packages/api-client-extra/other.ts':b'outside',
+                      'apps/mobile-other/other.ts':b'outside', 'apps/mobile/.env.example':b'# example\n'})
+        if extra_info:
+            files[extra_info.filename.removeprefix(release.ARCHIVE_ROOT)]=b'example'
+        if omit:
+            del files[omit]
+        commit='a'*40
+        mode='working_tree_snapshot' if working else 'committed_blobs'
+        manifest={'packaging_mode':mode,'base_commit':commit,'source_commit':None if working else commit,
+                  'includes_uncommitted_changes':working,'source_bytes':release.SOURCE_BYTES[mode],
+                  'deleted_tracked_paths':[], 'sizes_bytes':{n:len(b) for n,b in files.items()},
+                  'files':{n:hashlib.sha256(b).hexdigest() for n,b in files.items()}}
+        path=folder/'source.zip'
+        with zipfile.ZipFile(path,'w') as archive:
+            for name,content in files.items():
+                if name==remove_entry:
+                    continue
+                member=release.ARCHIVE_ROOT+name
+                archive.writestr(extra_info if extra_info and extra_info.filename==member else member,
+                                 b'!'*len(content) if name==altered else content)
+            archive.writestr(release.ARCHIVE_ROOT+release.MANIFEST_NAME,json.dumps(manifest))
+        return path,files
+
+    def test_copy_committed_zip_without_git_uses_only_build_sources_and_returns_blob_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);work=root/'staging';work.mkdir()
+            path,files=self.source_zip(root)
+            digest=hashlib.sha256(path.read_bytes()).hexdigest()
+            expected={name:data for name,data in files.items()
+                      if name.startswith(('apps/mobile/','packages/api-client/')) or name==preview.GRADLE_INIT}
+            with patch.object(preview, 'git', side_effect=AssertionError('Git must not be needed')):
+                commit,objects,archive_digest=preview.copy_archive_sources(path,work,digest.upper())
+            self.assertEqual((commit,archive_digest),('a'*40,digest))
+            self.assertEqual({p.relative_to(work).as_posix():p.read_bytes() for p in work.rglob('*') if p.is_file()},expected)
+            self.assertEqual(objects,{n:hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest() for n,b in expected.items()})
+            other=root/'without-external';other.mkdir()
+            self.assertEqual(preview.copy_archive_sources(path,other),(commit,objects,digest))
+
+    def test_corruption_missing_member_wrong_external_digest_and_uncommitted_archive_are_refused_before_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);work=root/'staging';work.mkdir()
+            for kwargs,external,error in [({'altered':'README.md'},None,'checksum mismatch'),
+                                          ({'remove_entry':'apps/mobile/App.tsx'},None,'manifest file list'),
+                                          ({'omit':preview.GRADLE_INIT},None,'build inputs are missing'),
+                                          ({},'0'*64,'supplied digest'),({'working':True},None,'committed revision')]:
+                with self.subTest(kwargs=kwargs,external=external):
+                    path,_=self.source_zip(root,**kwargs)
+                    with self.assertRaisesRegex((ValueError,SystemExit),error):
+                        preview.copy_archive_sources(path,work,external)
+                    self.assertEqual(list(work.iterdir()),[])
+
+    def test_zip_replaced_after_verification_does_not_change_build_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path, files = self.source_zip(folder)
+            expected = hashlib.sha256(path.read_bytes()).hexdigest()
+            verify = preview.package_release.verify_archive
+
+            def replace_supplied_zip(snapshot, **kwargs):
+                result = verify(snapshot, **kwargs)
+                path.write_bytes(b'replacement')
+                return result
+
+            work = folder / 'staging'
+            with patch.object(preview.package_release, 'verify_archive', side_effect=replace_supplied_zip):
+                _, _, digest = preview.copy_archive_sources(path, work, expected)
+            self.assertEqual(digest, expected)
+            self.assertEqual((work / 'apps/mobile/src/workspace.ts').read_bytes(), files['apps/mobile/src/workspace.ts'])
+
+    def test_zip_rejects_nonregular_or_private_entries_and_windows_path_aliases_before_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);work=root/'staging';work.mkdir()
+            for name,is_link in [('apps/mobile/link.ts',True),('apps/mobile/.ENV.local',False),
+                                 ('apps/mobile/App.tsx.',False),('apps/mobile/CON.ts',False)]:
+                with self.subTest(name=name):
+                    info=zipfile.ZipInfo('AsBoljam/'+name)
+                    if is_link:
+                        info.create_system=3;info.external_attr=(stat.S_IFLNK | 0o777)<<16
+                    path,_=self.source_zip(root,extra_info=info)
+                    with self.assertRaises((ValueError,SystemExit)):
+                        preview.copy_archive_sources(path,work)
+                    self.assertEqual(list(work.iterdir()),[])
+
+    def test_zip_and_revision_are_exclusive_and_hash_requires_a_zip(self):
+        cli=[sys.executable,'-I',str(Path(preview.__file__)), '--usb','--sdk','.','--jdk','.','--out','.']
+        for args,needle in [(['--revision','HEAD','--source-zip','x.zip'],'not allowed with'),
+                            (['--expected-sha256','a'*64],'requires --source-zip'),
+                            (['--source-zip','x.zip','--expected-sha256','bad'],'64-digit')]:
+            with self.subTest(args=args):
+                proc=subprocess.run(cli+args,capture_output=True,text=True)
+                self.assertEqual(proc.returncode,2);self.assertIn(needle,proc.stderr)
+
     def test_cli_rejects_private_url_without_echoing_the_input(self):
         command = [sys.executable, str(Path(preview.__file__)), '--api-url',
                    'https://user:EXAMPLE_PRIVATE_MARKER@pilot.invalid/api/v1', '--sdk', '.', '--jdk', '.', '--out', '.']

@@ -1,0 +1,134 @@
+{
+  "source_commit": "bc2b4c1f8381e6a99f0113a0f4b1f93fb91a4ed9",
+  "archive_sha256": "75157dac944a7806d3db0fe1f5fb651857532709c43d146fa33b992e13baf1c7",
+  "recipient_git_on_path": false,
+  "recipient_git_directory": false,
+  "materials": 19,
+  "total_bytes": 384835,
+  "all_paths_and_bytes_equal": true,
+  "all_git_blob_ids_equal": true,
+  "rows_path_git_blob_size_sha256": [
+    [
+      "apps/mobile/.env.example",
+      "d51543536f69a9d32c60574dcb473a193f2e3b4c",
+      272,
+      "20e55c5410ec26209748d4f70cd6c8a9757cd2b30b7c162d50351963297805c6"
+    ],
+    [
+      "apps/mobile/.gitignore",
+      "b1fb61fe6fca8489bea59b3b89a7837743751bc4",
+      70,
+      "08c52353baa267a81f85b731a26742caf62b425af7f0fad693a331285c35f49e"
+    ],
+    [
+      "apps/mobile/ANDROID_PREVIEW.md",
+      "9bd43ce784fbdd7fdfc0a0d6ee5e25361e4ce873",
+      7279,
+      "57e8c0ca4363e3fab68667f6d5163f4cbaa194a76780b759716a9bfdd858a585"
+    ],
+    [
+      "apps/mobile/App.tsx",
+      "f481343f0df14ed9d38bb2094041e9d11c411d14",
+      33892,
+      "a31aa737cd231e4638020c384b15d937fee368c67e853bc045be885556c3905b"
+    ],
+    [
+      "apps/mobile/README_RU.md",
+      "9403172a5fc99bf54b4b22a9d53736c6ba6e0141",
+      13678,
+      "c1870b354f62623ded0f783ff1558fe76a1491b962b67ee42eab6e3d9ab69e07"
+    ],
+    [
+      "apps/mobile/VERIFICATION_RU.md",
+      "b8374684d7912d5d6394e0fe73796f1aa4433b20",
+      8352,
+      "2344f138564b612edde47ea17a8e3d32473f21413f503c9ffdd09e196c345379"
+    ],
+    [
+      "apps/mobile/app.json",
+      "7a6cf2b6a10f19f5d5b943464af2f6e1f3effc22",
+      386,
+      "66cda388f163e8cb3ebc93252f1a19da1f472f9eac4ba8763e63e585cb4cac8b"
+    ],
+    [
+      "apps/mobile/index.ts",
+      "8f76389f5564c1aef7c2c53f5deddba5a421d3e1",
+      99,
+      "af10e01cf5fa6d399a83829926cc80d935c1dca8fb01313ab7cb54aab84c028b"
+    ],
+    [
+      "apps/mobile/metro.config.js",
+      "4e4b1b82c4ff594f1a58f3af0a1140eb91663217",
+      393,
+      "369c4ff01262493183440530c6519d9fa73aea2283f536e371e3f772856c5102"
+    ],
+    [
+      "apps/mobile/package-lock.json",
+      "c620d936cbe7a3bf2038ae7ec05741f0d29953bc",
+      285747,
+      "33f76b80fa466f8ccaff12244c1d905fc457178c510e79bc5fbd77986beefd46"
+    ],
+    [
+      "apps/mobile/package.json",
+      "9f5af711c5557e7b868122c12cfe9631b9c95a95",
+      921,
+      "4f714fada4d46b701dde89f31b1170b3076fdc15c06fb7794679d23431428fba"
+    ],
+    [
+      "apps/mobile/src/session.test.ts",
+      "f7d91e1c55fef5bdb194daf6f46c298bf2942986",
+      12307,
+      "6a132d4ea089045216589026d02d230e99193310c99233ba7535cc4c771449ca"
+    ],
+    [
+      "apps/mobile/src/session.ts",
+      "5b0d313e8c492a99bcb247b089d244c40f12cf86",
+      5501,
+      "eba5c71aa97e8fdf88398fa49224859a04b4619de2fe418874967a7745f4e3ef"
+    ],
+    [
+      "apps/mobile/src/workspace.test.ts",
+      "b6a5d140f2319825e5f2767d6f4b7ea6489dc28c",
+      4984,
+      "ffc5986df660157a7766a8025f9b589ad10ac00dad3231eebe14a95b2ca90677"
+    ],
+    [
+      "apps/mobile/src/workspace.ts",
+      "22d0b766c23ba04ce70363b57ec6e022db4c2b0f",
+      5264,
+      "b845bdd08ab3e5f61b9f492a061b4e05e766a7499499ec3452224dea8d62cf9d"
+    ],
+    [
+      "apps/mobile/tsconfig.json",
+      "b0fa6628cf9f06dcd89ce4e93b55f1ad15d84df0",
+      260,
+      "b658618c8b02491b2a73aa77e1ecebaed09979f6257d10b6b0a0f7895f75d23c"
+    ],
+    [
+      "apps/mobile/tsconfig.test.json",
+      "d055e12368f2bb98675490e909c6935540afab1d",
+      404,
+      "ef90cfcc3e70327471d35d27bf25df3d5fda49e7902fe9d7026d36bbc23a2bad"
+    ],
+    [
+      "packages/api-client/index.ts",
+      "e6100aaef728aca5c4eec937e1d98d4d2c2a9679",
+      4336,
+      "12a386c446f89ec9270a1d4acac57d9f799db817fa4c9f8b59635ff4010a20be"
+    ],
+    [
+      "scripts/android-gradle.init.gradle",
+      "511baeb172c2d354e593ba016b6ecac610222d22",
+      690,
+      "7ab773fca3eca6ef7f9d964c9bfd7859c6a59e595ac95a1a2ac95d1f974aa378"
+    ]
+  ],
+  "rows_sha256": "c3f5ea0f0d77fd2bf3d4c8b4208822ef14e70ee97387b60008658603c5c5eb02",
+  "gradle_started": false,
+  "apk_built": false,
+  "tests": {
+    "windows": 20,
+    "wsl_ubuntu": 20
+  },
+  "scope": "Android source materialization was exercised. An Android Gradle build from this archive was not run in this comparison. Existing tested preview APKs have a separate build receipt."
+}
