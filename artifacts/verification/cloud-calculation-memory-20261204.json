@@ -1,0 +1,79 @@
+{
+  "status": "passed",
+  "cgroup_limit_bytes": 536870912,
+  "cgroup_peak_bytes": 226881536,
+  "memory_events": {
+    "low": "0",
+    "high": "0",
+    "max": "0",
+    "oom": "0",
+    "oom_kill": "0",
+    "oom_group_kill": "0"
+  },
+  "sales_rows": 8772,
+  "predictions": 12,
+  "target_date": "2026-01-01",
+  "forecast_seconds": 6.018,
+  "scope": "Real HGB child plus separate idle API and worker supervisor; local Linux cgroup, no HTTP load or PostgreSQL pool.",
+  "timestamp": "2026-12-04T06:43:00.828884+00:00",
+  "command": [
+    "docker",
+    "run",
+    "--rm",
+    "--pull=never",
+    "--memory=512m",
+    "--memory-swap=512m",
+    "--network",
+    "none",
+    "--env",
+    "ASBOLJAM_ENV=local",
+    "--env",
+    "COOKIE_SECURE=false",
+    "--env",
+    "DATABASE_URL=sqlite:///:memory:",
+    "--env",
+    "ALLOWED_ORIGINS=http://localhost:3000",
+    "--volume",
+    "C:\\Users\\ASUS\\Desktop\\Diplomwork:/workspace:ro",
+    "--workdir",
+    "/workspace",
+    "asboljam-verification-api:latest",
+    "python",
+    "scripts/verify_calculation_memory.py"
+  ],
+  "source_commit": "a30c374600a9be2edc00c732e7697614768b9cd5",
+  "source_sha256": {
+    "apps/api/engine.py": "47e37957cc8c59b66055eee4bdc8ebe8b48a080d40d4534b9d156961939342ec",
+    "apps/api/prep_upper.py": "0d4c07921a0a69f609e2cebaf97df5d0100cefee45cbbeed5d6dc1f05f965c2f",
+    "apps/api/demand_outlook.py": "b9ad7f21be15ad0b518024eeca91f552e4628cdf9630103c3b172abbc74d9d34",
+    "scripts/verify_calculation_memory.py": "e18d5d9de1ac344c980e9056b48b315243e1ac58fbdf497c6e21a43ab0c37357"
+  },
+  "engine_import_peak_kib_before": 121424,
+  "engine_import_peak_kib_after": 38556,
+  "tests": [
+    {
+      "suite": "test_engine*.py",
+      "run": 17,
+      "passed": 17,
+      "seconds": 16.33
+    },
+    {
+      "suites": [
+        "test_worker_process.py",
+        "test_auto_history.py",
+        "test_prep_upper.py",
+        "test_demand_outlook.py",
+        "test_forecast_explanation.py"
+      ],
+      "run": 45,
+      "passed": 45,
+      "seconds": 52.839
+    },
+    {
+      "suite": "test_day_factors.py",
+      "run": 10,
+      "passed": 10,
+      "seconds": 50.235
+    }
+  ]
+}

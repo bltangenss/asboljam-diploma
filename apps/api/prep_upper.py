@@ -46,8 +46,8 @@ def frozen_predictions(series, origin, cal_start, cal_end, evaluation):
                 y_test.append(sales[i])
         if not evaluation:
             x_test.append(_features(sales, origin + timedelta(days=1), category))
+    estimator = _fit_hgb(np.asarray(x_train), np.asarray(y_train), 0.9)
     with threadpool_limits(limits=1):
-        estimator = _fit_hgb(np.asarray(x_train), np.asarray(y_train), 0.9)
         cal_upper = np.maximum(0, estimator.predict(np.asarray(x_cal))).reshape(len(series), TEST_DAYS)
         upper = np.maximum(0, estimator.predict(np.asarray(x_test))).reshape(len(series), -1)
     observed = np.asarray(y_cal).reshape(len(series), TEST_DAYS)

@@ -22,8 +22,6 @@ import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
-from scipy.optimize import Bounds, LinearConstraint, milp
-from sklearn.ensemble import HistGradientBoostingRegressor
 from threadpoolctl import threadpool_limits
 from .budget_recovery import budget_recovery
 
@@ -342,12 +340,19 @@ def _features(past: np.ndarray, target: date, category: int) -> list[float]:
 
 
 def _fit_hgb(x: np.ndarray, y: np.ndarray, quantile: float | None):
-    return HistGradientBoostingRegressor(
-        loss="squared_error" if quantile is None else "quantile",
-        quantile=quantile, learning_rate=0.08, max_iter=70,
-        max_leaf_nodes=15, min_samples_leaf=15,
-        categorical_features=[0, 1, 2], early_stopping=False, random_state=SEED,
-    ).fit(x, y)
+    # Validation and queue supervision also import this module. Load the model
+    # only in a process that actually fits it, not every API/worker process.
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    # Enter after importing sklearn so newly loaded OpenMP/BLAS libraries are
+    # included even on the first fit in a fresh interpreter.
+    with threadpool_limits(limits=1):
+        return HistGradientBoostingRegressor(
+            loss="squared_error" if quantile is None else "quantile",
+            quantile=quantile, learning_rate=0.08, max_iter=70,
+            max_leaf_nodes=15, min_samples_leaf=15,
+            categorical_features=[0, 1, 2], early_stopping=False, random_state=SEED,
+        ).fit(x, y)
 
 
 def _fit_boosting(x: np.ndarray, y: np.ndarray, *, point_only: bool = False) -> list:
@@ -355,8 +360,9 @@ def _fit_boosting(x: np.ndarray, y: np.ndarray, *, point_only: bool = False) -> 
 
 
 def _boost_predictions(models: list, x: np.ndarray) -> tuple:
-    point = np.maximum(models[0].predict(x), 0)
-    raw = np.column_stack([model.predict(x) for model in models[1:]])
+    with threadpool_limits(limits=1):
+        point = np.maximum(models[0].predict(x), 0)
+        raw = np.column_stack([model.predict(x) for model in models[1:]])
     crossing = np.any(np.diff(raw, axis=1) < 0, axis=1)
     corrected = np.sort(np.maximum(raw, 0), axis=1)
     return point, corrected, crossing
@@ -468,8 +474,8 @@ def _validation_scores(prefix: tuple, validation_end: date) -> dict:
         scores = [0.0] * len(HISTORY_MODELS)
         reason = "all_zero_validation_history"
     else:
+        point_model, = _fit_boosting(window.x_train, window.y_train, point_only=True)
         with threadpool_limits(limits=1):
-            point_model, = _fit_boosting(window.x_train, window.y_train, point_only=True)
             boosted = np.maximum(point_model.predict(window.x_test), 0)
         candidates = (window.seasonal, window.rolling, boosted)
         scores = [float(np.mean(np.abs(predicted - window.actual))) for predicted in candidates]
@@ -836,6 +842,12 @@ def _validate_solution(packs: list[int], offers: list[dict], requirements: list[
     return not errors, errors
 
 
+def milp(*args, **kwargs):
+    """Load the optimizer only for a calculation, retaining the solver test seam."""
+    from scipy.optimize import milp as solve_milp
+    return solve_milp(*args, **kwargs)
+
+
 def _solve(offers: list[dict], requirements: list[dict], budget: Decimal) -> tuple:
     """Lexicographic MILP: relative shortages first, purchase cost second."""
     n, m = len(offers), len(requirements)
@@ -844,6 +856,8 @@ def _solve(offers: list[dict], requirements: list[dict], budget: Decimal) -> tup
         return zero_packs, "no_purchase_required", {"message": "Usable inventory covers the selected forecast."}
     if not offers:
         return [], "no_eligible_offers", {"message": "No offer can arrive on the target date."}
+    from scipy.optimize import Bounds, LinearConstraint
+
     size = 2 * n + m  # integer packs, binary offer activation, continuous shortage
     lower, upper = np.zeros(size), np.full(size, np.inf)
     integrality = np.zeros(size)

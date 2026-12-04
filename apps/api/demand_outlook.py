@@ -68,8 +68,8 @@ def fit_at(prefix, first_day):
     y = prefix[:, anchors[:, None] + np.arange(1, HORIZON + 1)].ravel()
     # The shared HGB treats meal, weekday and month as categorical, with fixed seed
     # and no internal shuffled validation split. Each horizon has its own training label.
+    predictor = _fit_hgb(x, y, None)
     with threadpool_limits(limits=1):
-        predictor = _fit_hgb(x, y, None)
         estimate = predictor.predict(features(prefix, np.asarray([origin]), first_day))
     prediction = np.maximum(0, estimate.reshape(len(prefix), HORIZON))
     baseline = np.tile(prefix[:, -7:], (1, 2))
