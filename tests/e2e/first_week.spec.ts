@@ -156,6 +156,15 @@ test('seven days never suggest running a ready forecast; today and missed day ha
  await expect(page).toHaveURL(/date=2026-11-10$/);expect(requests.filter(row=>row.method!=='GET')).toEqual([]);
 });
 
+test('first-day purchase opens explicit portions without importing sales or queuing a calculation',async({page})=>{
+ const requests=await install(page,{days:0});const panel=page.getByTestId('first-week-actions');
+ await expect(panel).toContainText('Можно до накопления истории продаж');
+ await panel.getByRole('button',{name:'Закупка по своим порциям',exact:true}).click();
+ const url=new URL(page.url());expect(url.pathname).toBe('/procurement');
+ expect(Object.fromEntries(url.searchParams)).toEqual({basis:'manual',branch_id:'first'});
+ expect(requests.filter(row=>row.method!=='GET')).toEqual([]);
+});
+
 test('expiry entry selects the actual today count rather than the previously viewed yesterday',async({page})=>{
  const requests=await install(page,{stock:true});const panel=page.getByTestId('first-week-actions');
  await expect(panel).toContainText('фактически посчитанному срезу на 11.11.2026');
@@ -227,6 +236,7 @@ test('opening count entry preserves branch, forecast and manual production retur
 
 test('unknown REAL source and analyst never enable a manual opening-count entry',async({page})=>{
  const scenario:Options={unknownSource:true};await install(page,scenario);await expect(page.getByTestId('first-week-actions').getByRole('button',{name:'Внести остатки на начало дня',exact:true})).toBeDisabled();
+ await expect(page.getByTestId('first-week-actions').getByRole('button',{name:'Закупка по своим порциям',exact:true})).toBeDisabled();
  await page.goto('/inventory');await expect(page.locator('.reference-inventory')).toBeVisible();await expect(page.getByRole('button',{name:'Внести остатки на начало дня',exact:true})).toHaveCount(0);
  Object.assign(scenario,{unknownSource:false,role:'analyst'});await page.goto('/inventory');await expect(page.locator('.reference-inventory')).toBeVisible();
  await expect(page.getByRole('button',{name:'Внести остатки на начало дня',exact:true})).toHaveCount(0);
