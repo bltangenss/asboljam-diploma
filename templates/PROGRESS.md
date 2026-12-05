@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## 06.12.2026 — результат общей серверной регрессии после ручной закупки
+
+**TESTED.** `python -X utf8 -m unittest discover -s tests -p test_*.py -v`: **1317 tests**, 1634.720 s; **1314 PASS**, **1 FAIL**, **2 SKIP**. Единственный отказ test_openapi_contract_matches возник в начале прогона, когда файл OpenAPI ещё не включал три новых пути manual basis. После генерации актуального контракта `PYTHONPATH=tests python -X utf8 -m unittest test_api.ApiTests.test_openapi_contract_matches -v` — **1/1 PASS**, 5.763 s. Полный набор повторно не запускался. Поздние binding/HTTP guards и новые history маршруты проверены отдельно, а не приписаны этому набору.
+
+**DONE.** Сохранён честный результат, исходные timestamps/digest/counts, конкретный failure и follow-up: artifacts/verification/manual-purchase-backend-regression-20261206.json. Исправлена только метка HEAD в метаданных runner: первоначально он считывал hash в конце; фактический старт был fd1ced9 с незакоммиченными изменениями, completion hash сохранён отдельно. Рабочее дерево менялось во время длинного прогона; это не blanket final-commit PASS.
+
+**NOT TESTED.** Две системные проверки требуют Linux/POSIX и пропущены на Windows; PostgreSQL/облако/физическое устройство не проверялись. **IN PROGRESS.** Удобство повторения меню и пересчёта, новые точечные проверки. **BLOCKED:** нет.
+
 ## 06.12.2026 — найти сохранённое меню, открыть прежнюю закупку, распечатать порции
 
 **DONE.** Два read-only API: история ручных меню по дате и activity выбранного основания. Scoped keyset cursors, ограничения количества/байтов, полная проверка sealed menu/source до имени, grouped Job/Audit/Plan evidence без Job.snapshot и N+1. Повреждение или неполная страница остаются partial/unknown. UI находит сохранённое меню из другой вкладки; прошлый расчёт открывается без нового POST, другой вариант требует явного выбора и предзапроса activity. Неопределённый прежний save/run допускает same-key recovery. Не заявлена уникальность разных одновременных команд. Исторический REAL день доступен для чтения, аналитик не получает форму записи.

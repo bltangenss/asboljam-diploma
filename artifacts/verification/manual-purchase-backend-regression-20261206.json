@@ -1,0 +1,63 @@
+{
+  "command": [
+    "python",
+    "-X",
+    "utf8",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_*.py",
+    "-v"
+  ],
+  "scope": "local Windows SQLite; no cloud or PostgreSQL verification",
+  "started_at": "2026-12-05T21:23:26.891000+00:00",
+  "finished_at": "2026-12-05T21:51:01.796357+00:00",
+  "started_local": "2026-12-06T02:23:26.891000+05:00",
+  "finished_local": "2026-12-06T02:51:01.796357+05:00",
+  "wall_seconds": 1655.28,
+  "exit_code": 1,
+  "test_count": 1317,
+  "reported_seconds": 1634.72,
+  "python_source_file_count": 274,
+  "python_source_digest_at_start": "4fc9a71f015df4097ee70103ef98c0970eca73aa61911e11a505178582f01479",
+  "working_tree_changes_included": true,
+  "failures": [
+    "test_openapi_contract_matches (test_api.ApiTests.test_openapi_contract_matches)"
+  ],
+  "skips": [
+    "test_lifetime_receipt_rejects_another_identity_then_stops_the_correct_process (test_local_startup.LocalShutdownTests.test_lifetime_receipt_rejects_another_identity_then_stops_the_correct_process) ... skipped 'Linux process identity'",
+    "test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication (test_worker_shutdown.WorkerShutdownTests.test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication) ... skipped 'Real SIGTERM drain uses POSIX; Windows termination forcibly kills the process'"
+  ],
+  "summary": [
+    "----------------------------------------------------------------------",
+    "Ran 1317 tests in 1634.720s",
+    "",
+    "FAILED (failures=1, skipped=2)"
+  ],
+  "head_observed_at_completion": "4b24dc29680b93911da3b51052827009b89720f7",
+  "head_at_start": "fd1ced9bc09278f86f193cef0779f2de1511f45d",
+  "metadata_correction": "Original runner queried HEAD at completion under the wrong label head_at_start; labels corrected from recorded start state. Test counts, result, timestamps, source digest and log summary unchanged.",
+  "passed_tests": 1314,
+  "working_tree_changed_during_run": true,
+  "coverage_limits": [
+    "This is a running development snapshot, not verification of the final commit.",
+    "Later history API and final manual basis binding guards were checked separately; their late tests were not discovered by this full run.",
+    "OpenAPI artifact was stale when the early API contract test executed. Regenerated artifact was checked separately."
+  ],
+  "followup": {
+    "command": "PYTHONPATH=tests python -X utf8 -m unittest test_api.ApiTests.test_openapi_contract_matches -v",
+    "passed_tests": 1,
+    "reported_seconds": 5.763,
+    "exit_code": 0,
+    "head_at_check": "4b24dc29680b93911da3b51052827009b89720f7",
+    "contract_paths": 133,
+    "full_suite_repeated": false
+  },
+  "related_evidence": [
+    "artifacts/verification/manual-procurement-first-shift-20261206.json",
+    "artifacts/verification/manual-menu-history-print-20261206.json"
+  ]
+}
