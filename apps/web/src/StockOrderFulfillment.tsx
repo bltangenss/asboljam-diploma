@@ -2,6 +2,8 @@ import {useEffect,useMemo,useState} from 'react';
 import {type Context,type Row,date,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
 import OrderPriceComparison from './OrderPriceComparison';
+import OrderReceiptDiscrepancy from './OrderReceiptDiscrepancy';
+import {receiptUnits as nanounits,receiptAmount as displayUnits,receiptLineBalance} from './receiptDecimals';
 import StockOrderRegister from './StockOrderRegister';
 import {matchesWorkspaceSource} from './workspaceSource';
 import {maxReceiptLines} from './stockReceiptTable';
@@ -22,22 +24,15 @@ const orderId=(order:OrderRef)=>JSON.stringify([order.plan_id,order.plan_version
 const decimalText=(value:string)=>String(value).replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1');
 const positive=(value:unknown)=>typeof value==='string'&&/[1-9]/.test(value);
 
-// Receipt quantities and order quantities are decimal strings. Keep all nine supported
-// fractional places when several actual lots cover one ordered ingredient.
-function nanounits(value:unknown){
- if(typeof value!=='string'||value.length>128)return null;
- const match=/^(\d+)(?:\.(\d{1,9}))?$/.exec(value);
- return match?BigInt(match[1]+(match[2]||'').padEnd(9,'0')):null;
-}
-function displayUnits(value:bigint){
- const digits=value.toString().padStart(10,'0');
- return decimalText(digits.slice(0,-9)+'.'+digits.slice(-9));
-}
 function orderQuery(branch:string,asOf:string,order:OrderRef){
  return '/stock/order-reconciliation?'+new URLSearchParams({branch_id:branch,as_of:asOf,plan_id:order.plan_id,plan_version:String(order.plan_version),supplier_id:order.supplier_id});
 }
 function scopedReport(data:Row|null,c:Context,asOf:string,order:OrderRef|null){
- return data&&data.branch_id===c.branch&&data.as_of===asOf&&data.public_context&&matchesWorkspaceSource(data.public_context,c)&&sameReceiptOrder(data.order,order)&&typeof data.order.supplier_name==='string'&&Array.isArray(data.rows)&&Array.isArray(data.receipts)&&data.totals?data:null;
+ const record=(value:unknown)=>!!value&&typeof value==='object'&&!Array.isArray(value);
+ return data&&data.branch_id===c.branch&&data.as_of===asOf&&data.public_context&&matchesWorkspaceSource(data.public_context,c)&&
+  sameReceiptOrder(data.order,order)&&typeof data.order.supplier_name==='string'&&record(data.totals)&&
+  Array.isArray(data.rows)&&data.rows.every(record)&&Array.isArray(data.receipts)&&data.receipts.every((doc:Row)=>
+   record(doc)&&(doc.lines==null||(Array.isArray(doc.lines)&&doc.lines.every(record))))?data:null;
 }
 
 function outstandingItems(report:Row,catalog:Row[]):OutstandingItem[]|null{
@@ -46,13 +41,11 @@ function outstandingItems(report:Row,catalog:Row[]):OutstandingItem[]|null{
  for(const row of report.rows){
   if(!row||typeof row.ingredient_id!=='string'||!row.ingredient_id||seen.has(row.ingredient_id)||!['kg','L'].includes(row.unit))return null;
   seen.add(row.ingredient_id);
-  const ordered=nanounits(row.ordered_qty),received=nanounits(row.received_qty);
-  if(ordered===null||received===null)return null;
-  const remaining=ordered>received?ordered-received:0n,excess=received>ordered?received-ordered:0n;
-  if(nanounits(row.short_qty)!==remaining||nanounits(row.excess_qty)!==excess||row.extra_item!==(ordered===0n))return null;
-  if(remaining>0n){
+  const balance=receiptLineBalance(row);
+  if(!balance)return null;
+  if(balance.remaining>0n){
    if(units.get(row.ingredient_id)!==row.unit||items.length>=maxReceiptLines)return null;
-   items.push({ingredient_id:row.ingredient_id,unit:row.unit,quantity:displayUnits(remaining)});
+   items.push({ingredient_id:row.ingredient_id,unit:row.unit,quantity:displayUnits(balance.remaining)});
   }
  }
  return items;
@@ -168,6 +161,7 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
     <p>{report.totals.actual_cost_kzt==null?w(`Бағасы көрсетілген тауарлар сомасы ${decimalText(report.totals.known_cost_kzt)} ₸. Бағасыз жолдар саны — ${report.totals.unpriced_line_count}. Толық құны белгісіз.`,`По позициям с ценой получено на ${decimalText(report.totals.known_cost_kzt)} ₸. Строк без цены — ${report.totals.unpriced_line_count}. Полная стоимость неизвестна.`):w(`Тіркелген кірістер сомасы ${decimalText(report.totals.actual_cost_kzt)} ₸.`,`Сумма связанных приходов ${decimalText(report.totals.actual_cost_kzt)} ₸.`)}</p>
     <OrderPriceComparison report={report} w={w}/>
     {report.receipts.length>0&&<ReceiptBreakdown context={c} report={report}/>}
+    {report.receipts.length>0&&<OrderReceiptDiscrepancy key={JSON.stringify([orderId(report.order),asOf,c.lang])} context={c} report={report}/>}
     {!!items?.length&&<div><button type="button" className="text-button" data-testid="prepare-outstanding-lines"
      disabled={locked||!emptyDraft||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf,items)}}>
      {w('Қалған позициялардан жүкқұжат дайындау','Подготовить накладную по оставшимся позициям')} ({items.length})</button>

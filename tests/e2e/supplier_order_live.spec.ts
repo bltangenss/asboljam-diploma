@@ -225,6 +225,15 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   await openFromApproved(a,'analyst');
   await checkRow(a,f.ingredient_id,['2','1.25','0.75','0']);
   await checkRow(a,oil,['0','0.375','0','0.375']);
+  await a.getByRole('button',{name:'Лист расхождений по заявке'}).click();
+  const note=a.getByRole('textbox',{name:'Текст сверки'});
+  await expect(note).toHaveValue(/0,75 кг/);
+  const noteText=await note.inputValue();
+  expect(noteText).toContain('0,375 л (вне заявки)');
+  expect(noteText).toContain('Полная стоимость по связанным приходам неизвестна.');
+  expect(noteText).toContain('сторно TEST-REVERSE-1');expect(noteText).toContain('00043/А');
+  expect(noteText).toContain(f.data_origin+' / '+f.usage_mode);
+  expect(noteText).toContain('Демонстрационные данные.');
   await expect(a.getByTestId('attach-stock-order')).toHaveCount(0);
   await expect(a.locator('#stock-document')).toHaveCount(0);
   await a.getByRole('button',{name:'Вернуться к списку заявок'}).click();
