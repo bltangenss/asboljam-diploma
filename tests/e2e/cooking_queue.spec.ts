@@ -150,3 +150,54 @@ test('после восстановления связи и ошибки чте�
  await area.getByRole('button',{name:'Отменить черновик'}).click();
  await expect(area.getByRole('button',{name:'Начать готовить'})).toBeEnabled();expect(posts).toHaveLength(0);
 });
+
+test('поиск очереди учитывает имя и исходный код, сохраняет общие статусы и прежние отметки',async({page})=>{
+ const {area,board,posts}=await setup(page,{previous:true});
+ board.rows[0]={...row,meal_id:'0007',meal_name:'Сорпа   с лапшой'};
+ board.rows.push({...row,meal_id:'7',meal_name:'Сорпа',state:'ready',revision:1,actor_id:'cook',recorded_at:'2026-01-01T05:30:00Z'},
+  {...row,meal_id:'side',meal_name:'Салат'});
+ await area.getByRole('button',{name:'Обновить очередь'}).click();
+ const search=area.getByRole('searchbox',{name:'Название или код блюда в очереди'});
+ const current=area.locator('section').filter({has:page.getByRole('heading',{name:'Блюда текущего плана',exact:true})});
+ await search.fill('СОРПА ０００７');
+ await expect(current.getByRole('listitem')).toHaveCount(1);
+ await expect(current.getByRole('listitem')).toContainText('Сорпа с лапшой');
+ await expect(current).toContainText('Показано блюд · 1 / 3');
+ await expect(current).toContainText('За фильтром есть ещё не готовые блюда · 1');
+ await expect(area).toContainText('Готовка по предыдущим планам');
+ await expect(current.locator('.cooking-plan-counts')).toHaveText('Во всём плане: Ожидает · 2В работе · 0Готово · 1');
+ await area.getByRole('combobox',{name:'Статус блюда'}).selectOption('ready');
+ await expect(current.getByRole('listitem')).toHaveCount(0);await expect(current).toContainText('Блюд по этому запросу нет.');
+ await expect(current).toContainText('За фильтром есть ещё не готовые блюда · 2');
+ await current.getByRole('button',{name:'Показать все блюда'}).click();
+ await expect(search).toHaveValue('');await expect(current.getByRole('listitem')).toHaveCount(3);
+ await expect(current.getByText(/За фильтром есть/)).toHaveCount(0);expect(posts).toHaveLength(0);
+});
+
+test('поиск блокируется на время исправления и сбрасывается при выборе другого плана',async({page})=>{
+ const {area,board,posts}=await setup(page,{previous:true});
+ board.rows.push({...row,meal_id:'side',meal_name:'Салат'});await area.getByRole('button',{name:'Обновить очередь'}).click();
+ const search=area.getByRole('searchbox',{name:'Название или код блюда в очереди'});
+ await search.fill('meal');await area.getByRole('button',{name:'Начать готовить'}).click();
+ await area.getByLabel('Причина').fill('Проверяем старую готовку');await expect(search).toBeDisabled();
+ await expect(area.getByRole('button',{name:'Показать все блюда'})).toBeDisabled();
+ await area.getByRole('button',{name:'Отмена',exact:true}).click();await expect(search).toBeEnabled();
+ await expect(search).toHaveValue('meal');
+ board.selection={...board.selection,id:'new-selection',version:3};
+ await area.getByRole('button',{name:'Обновить очередь'}).click();await expect(search).toHaveValue('');
+ await expect(area.getByRole('button',{name:'Начать готовить'})).toHaveCount(2);expect(posts).toHaveLength(0);
+});
+
+test('қойма қызметкері телефонда кодпен іздеп, жалпы дайын емес тағамдарды көреді',async({page})=>{
+ const {area,board,posts}=await setup(page,{role:'warehouse',kk:true});
+ board.rows.push({...row,meal_id:'side',meal_name:'Салат'});await area.getByRole('button',{name:'Кезекті жаңарту'}).click();
+ const search=area.getByRole('searchbox',{name:'Кезектегі тағамның атауы не коды'});await search.fill('side');
+ await expect(area).toContainText('Сүзгіден тыс әлі дайын емес тағамдар · 1');
+ await expect(search).toBeVisible();await expect(area.getByRole('button',{name:'Дайындауды бастау'})).toHaveCount(0);
+ expect(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+ const box=await search.boundingBox();expect(box!.width).toBeGreaterThan(180);expect(box!.x+box!.width).toBeLessThanOrEqual(390);
+ await search.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ const visible=await search.boundingBox();expect(visible!.y).toBeGreaterThan(65);expect(visible!.y+visible!.height).toBeLessThan(775);
+ await page.screenshot({path:'.cache/cooking-search-phone-dec06.png'});
+ expect(posts).toHaveLength(0);
+});

@@ -4,6 +4,7 @@ import {api,date,name,type Context} from './shared';
 import type {NavigationPhase} from './navigationGuard';
 import KitchenScreenAwake from './KitchenScreenAwake';
 import './meal-reservations.css';
+import './cooking-queue.css';
 
 import {cookingBlocks as blocks,cookingStages as stages,validCookingBoard as validBoard,validCookingDay as validDay,
  validCookingTimestamp as timestamp,type CookingBoard as Board,type CookingDish as Dish,type CookingStage as Stage} from './cookingBoard';
@@ -43,6 +44,7 @@ function QueueDay({c,day}:{c:Context;day:string}){
  const [verifiedAt,setVerifiedAt]=useState<string|null>(null);
  const [edit,setEdit]=useState<Edit|null>(null),[reason,setReason]=useState(''),[ack,setAck]=useState(false);
  const [filter,setFilter]=useState<{selection:string;stage:Stage|'all'}|null>(null);
+ const [search,setSearch]=useState<{selection:string;value:string}|null>(null);
  const [phase,setPhase]=useState<NavigationPhase>('clean'),live=useRef<NavigationPhase>('clean');
  const [message,setMessage]=useState(''),[problem,setProblem]=useState('');
  const outgoing=useRef<Attempt|null>(null),mounted=useRef(true);
@@ -128,7 +130,14 @@ function QueueDay({c,day}:{c:Context;day:string}){
   currentDish?.revision===edit.revision&&currentDish.state===edit.from);
  const rows=board?.rows??[];
  const stage=rows.length>1&&filter&&board?.selection?.id===filter.selection?filter.stage:'all';
- const shown=stage==='all'?rows:rows.filter(row=>row.state===stage);
+ const query=rows.length>1&&search&&board?.selection?.id===search.selection?search.value:'';
+ const normalize=(value:string)=>value.normalize('NFKC').toLocaleLowerCase().trim().replace(/\s+/g,' ');
+ const terms=normalize(query).split(' ').filter(Boolean);
+ const shown=rows.filter(row=>(stage==='all'||row.state===stage)&&terms.every(term=>normalize(row.meal_name+' '+row.meal_id).includes(term)));
+ const shownIds=new Set(shown.map(row=>row.meal_id));
+ const hiddenPending=rows.filter(row=>row.state!=='ready'&&!shownIds.has(row.meal_id)).length;
+ const stageCounts=Object.fromEntries((Object.keys(stages) as Stage[]).map(s=>[s,rows.filter(row=>row.state===s).length]));
+ function clearFilters(){setFilter(null);setSearch(null)}
  const nameKey=(row:Dish)=>name(row.meal_name).normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
  const codesByName=new Map<string,Set<string>>();
  for(const row of [...rows,...(board?.previous_rows??[])]){
@@ -170,12 +179,21 @@ function QueueDay({c,day}:{c:Context;day:string}){
      {authorship(row)}
     </li>)}</ul></section>}
    {board.selection&&<section className="panel reservation-card"><h2>{w('Осы жоспардың тағамдары','Блюда текущего плана')}</h2>
-    {rows.length>1&&<label>{w('Тағамның күйі','Статус блюда')}<select value={stage} disabled={phase!=='clean'}
+    {rows.length>0&&<p className="cooking-plan-counts">{w('Жоспар бойынша барлығы','Во всём плане')}: {' '}
+     {(Object.keys(stages) as Stage[]).map(s=><span key={s}>{w(...stages[s])} · {stageCounts[s]}</span>)}
+    </p>}
+    {rows.length>1&&<div className="cooking-filters"><label>{w('Тағамның күйі','Статус блюда')}<select value={stage} disabled={phase!=='clean'}
      onChange={e=>setFilter({selection:board.selection!.id,stage:e.target.value as Stage|'all'})}>
      <option value="all">{w('Барлық тағамдар','Все блюда')} · {rows.length}</option>
      {(Object.keys(stages) as Stage[]).map(s=><option key={s} value={s}>{w(...stages[s])} · {rows.filter(row=>row.state===s).length}</option>)}
-    </select></label>}
-    {!shown.length&&<p>{rows.length?w('Бұл күйде тағам жоқ.','Блюд с таким статусом пока нет.'):w('Жоспарда дайындалатын порция жоқ.','В плане нет порций к приготовлению.')}</p>}
+    </select></label><label>{w('Кезектегі тағамның атауы не коды','Название или код блюда в очереди')}
+     <input type="search" maxLength={160} value={query} disabled={phase!=='clean'} onChange={e=>setSearch({selection:board.selection!.id,value:e.target.value})}/>
+    </label>{(query||stage!=='all')&&<button type="button" className="text-button" disabled={phase!=='clean'} onClick={clearFilters}>
+     {w('Барлық тағамды көрсету','Показать все блюда')}</button>}</div>}
+    {(query||stage!=='all')&&<p role="status">{w('Көрсетілген тағамдар','Показано блюд')} · {shown.length} / {rows.length}</p>}
+    {hiddenPending>0&&<p className="alert warning" role="status">{w('Сүзгіден тыс әлі дайын емес тағамдар','За фильтром есть ещё не готовые блюда')} · {hiddenPending}.
+     {' '}{w('Барлығын көру үшін сүзгілерді алып тастаңыз.','Снимите фильтры, чтобы увидеть их все.')}</p>}
+    {!shown.length&&<p>{rows.length?(terms.length?w('Іздеуге сәйкес тағам жоқ.','Блюд по этому запросу нет.'):w('Бұл күйде тағам жоқ.','Блюд с таким статусом пока нет.')):w('Жоспарда дайындалатын порция жоқ.','В плане нет порций к приготовлению.')}</p>}
     <ul className="reservation-documents">{shown.map(row=><li key={row.meal_id}>
      <strong>{dishLabel(row)} · {row.planned_portions} {w('порция','порц.')}</strong> · {w(...stages[row.state])}
      {authorship(row)}

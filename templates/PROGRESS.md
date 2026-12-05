@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-06 · поиск блюда в очереди с сохранением общей картины
+
+DONE: имя и исходный строковый код блюда ищутся совместно со статусом; нормализация NFKC/регистра и отдельных слов не меняет IDs. Общие количества Ожидает/В работе/Готово относятся ко всему проверенному плану. При скрытых неготовых блюдах остаётся предупреждение с числом и возвратом полного списка; прежние отметки других планов не фильтруются. Поиск и сброс запрещены во время незавершённого изменения; новый selection сбрасывает запрос. Серверные команды и фактическое количество приготовленного не изменены.
+
+TESTED: `node node_modules/typescript/bin/tsc --noEmit` — PASS. `node node_modules/@playwright/test/cli.js test --config .cache/shift-demand-playwright-dec05.cjs tests/e2e/cooking_queue.spec.ts` — 13/13 Chrome, 35.8 s (10 существующих и 3 новых сценария). Финальная проверка телефона/KK с точным положением search над навигацией — 1/1, 16.2 s; `.cache/cooking-search-phone-dec06.png` просмотрен. Проверены составной поиск и коды с нулями, отсутствие POST при фильтрации, видимость прежней готовки, запрет скрыть исправляемую строку, reset на другом плане, warehouse read-only. Contracts CSS provenance обновлён.
+
+NOT TESTED: физическое устройство и deployment; поиск не измеряет реальную готовность или число приготовленных порций. Эти факты сотрудник по-прежнему подтверждает отдельно.
+
 ## 2026-12-06 · общая серверная регрессия и исправление локализации
 
 TESTED: `python -X utf8 -m unittest discover -s tests -p "test_*.py" -v` завершён, 1269 tests / 1492.179 s: 1266 PASS, 1 FAIL, 2 SKIP. Время 01:03:20–01:28:31 UTC+05, wall 1510.722 s, exit 1. Единственная ошибка — отсутствие общего KK/RU error_SUPPLIER_OFFER_PRICE_ONLY. DONE: добавлены оба сообщения и пересозданы copy contracts. После правки `PYTHONPATH=tests python -X utf8 -m unittest -v test_ui_copy` — 2/2 PASS, 0.104 s. Итоги без токенов/сессий сохранены в artifacts/verification/local-backend-regression-20261206.json; полные локальные логи .cache/dec06-backend-regression.log и .cache/dec06-backend-regression-ui-copy.log.

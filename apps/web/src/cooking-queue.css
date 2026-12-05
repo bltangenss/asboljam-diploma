@@ -1,0 +1,5 @@
+.cooking-filters{display:flex;align-items:end;flex-wrap:wrap;gap:1rem;margin:1rem 0}
+.cooking-filters label{flex:1 1 16rem;min-width:0;max-width:100%}
+.cooking-filters input,.cooking-filters select{box-sizing:border-box;min-height:44px}
+.cooking-plan-counts{display:flex;flex-wrap:wrap;gap:.25rem .8rem}
+.cooking-plan-counts span{white-space:nowrap}
