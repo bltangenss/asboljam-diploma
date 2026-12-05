@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## Предложения поставщиков: проверка источника и пакетная загрузка
+
+**DONE.** /suppliers читает предложения одним запросом для поставщиков текущей страницы и проверяет data_origin вложенных строк. Прежде на странице 200 поставщиков выполнялся 211 SELECT, а предложение REAL могло появиться в SYNTHETIC-ответе. Теперь число запросов не растёт с числом строк страницы, смешанный источник отклоняется. Пагинация supplier/ingredient стабильна по строковым ID. При конфликте справочника импорт больше не предлагает недоступный для этого вида correction; код ошибки и атомарность сохранены.
+
+**TESTED.** PYTHONPATH=tests; `python -X utf8 -m unittest -v test_supplier_catalog_entry test_pilot_browser_cases test_api.ApiTests.test_import_transaction_duplicates_and_oracle test_api.ApiTests.test_import_preview_rechecks_scope_and_duplicates_at_commit test_api.ApiTests.test_supplier_order_only_after_approval_and_only_for_selected_recipient test_tenant_isolation` — 24/24, 41,253 с (.cache/manual-supplier-entry-regression-dec06.log). После правки текста: `python -X utf8 -m unittest -v test_supplier_catalog_entry test_import_lineage.ImportLineageTests.test_canonical_decimal_equality_preserves_ids_precision_and_stored_values` — 4/4, 5,942 с (.cache/manual-supplier-entry-conflict-dec06.log). Проверены роли, decimal, lead=0, строковые ID с нулями, min/max, replay и отсутствие операционных записей при отказе.
+
+**IN PROGRESS.** Формы добавления поставщика/предложения и меню по ролям. **NOT TESTED.** PostgreSQL и облако. **BLOCKED.** Нет.
+
 ## Today по выбранным порциям и отдельный день кладовщика
 
 **DONE.** Экран Today использует новый planning_basis, проверяет организацию, филиал, дату, источник и связанный документ. Выбранные порции отображаются до первой закупки, включая 0. Неизбранный вариант не подменяет рабочий; непроверенный выбор не переключается на прогноз. Ссылки сохраняют production_plan_id. Для warehouse отдельный экран с ожидаемыми поставками, приходом, остатками, сроками и очередью кухни без запроса к запрещённой управленческой сводке.

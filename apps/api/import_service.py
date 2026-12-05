@@ -88,9 +88,13 @@ def _classify(rows, kind, mode, existing, versions):
             operation = 'update'; counts['updated'] += 1
         else:
             operation = 'conflict'; counts['conflicting'] += 1
+            message = 'Түзету үшін бұрынғы кілт қажет.' if old is None else 'Кілт бар, мәндер басқа.'
+            if old is not None:
+                message += (' Түзету режимін қолданыңыз.' if kind in OPERATIONAL
+                            else ' Анықтамалықтағы бар жазба мен енгізілген кілтті тексеріңіз.')
             errors.append({'row_number': index, 'field': 'key',
                 'code': 'CORRECTION_REQUIRES_EXISTING_KEY' if old is None else 'DUPLICATE_CONFLICT',
-                'message': 'Түзету үшін бұрынғы кілт қажет.' if old is None else 'Кілт бар, мәндер басқа. Түзету режимін қолданыңыз.'})
+                'message': message})
         if len(changes) < 10:
             changes.append({'key': key, 'operation': operation,
                             'before': deepcopy(old.data) if old else None, 'after': row})

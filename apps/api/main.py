@@ -496,6 +496,15 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         ingredients={r['ingredient_id']:r for r in rows_for(db,user.organization_id,'ingredients')}
         context=policy_context(db,user.organization_id)
         ensure_rows(context,list(meals.values())+list(ingredients.values()))
+        offers_by_supplier = defaultdict(list)
+        if kind == 'suppliers' and rows:
+            supplier_ids = [row['supplier_id'] for row in rows]
+            offers = list(db.scalars(select(Record.data).where(
+                Record.organization_id == user.organization_id, Record.kind == 'supplier_offers',
+                Record.data['supplier_id'].as_string().in_(supplier_ids)).order_by(Record.natural_key)))
+            ensure_rows(context, offers)
+            for offer in offers:
+                offers_by_supplier[offer['supplier_id']].append(offer)
         for original in rows:
             row=dict(original)
             if row.get('meal_id') in meals:
@@ -508,7 +517,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
             if kind=='inventory_lots':
                 row['expired']=row['expiry_date']<row['snapshot_date']
             if kind=='suppliers':
-                row['offers']=[r for r in rows_for(db,user.organization_id,'supplier_offers') if r['supplier_id']==row['supplier_id']]
+                row['offers'] = offers_by_supplier[row['supplier_id']]
             yield row
     aliases={'sales':'daily_sales','inventory':'inventory_lots',**{k:k for k in SCHEMAS}}
     def list_endpoint(kind):
@@ -519,7 +528,11 @@ def create_app(database_url=None, *, migrate_on_startup=False):
             if meal_id: rows=[r for r in rows if r.get('meal_id')==meal_id]
             if date_from: rows=[r for r in rows if r.get('date',r.get('snapshot_date',''))>=date_from]
             if date_to: rows=[r for r in rows if r.get('date',r.get('snapshot_date',''))<=date_to]
-            rows=sorted(rows,key=lambda r:(r.get('date',r.get('snapshot_date','')),str(r.get('meal_id',''))),reverse=True)
+            if kind in ('suppliers', 'ingredients'):
+                identifier = 'supplier_id' if kind == 'suppliers' else 'ingredient_id'
+                rows = sorted(rows, key=lambda row: row[identifier])
+            else:
+                rows=sorted(rows,key=lambda r:(r.get('date',r.get('snapshot_date','')),str(r.get('meal_id',''))),reverse=True)
             return {'items':list(decorate(db,user,kind,rows[cursor:cursor+limit])),'total':len(rows),'next_cursor':str(cursor+limit) if cursor+limit<len(rows) else None,**metadata(db,user.organization_id)}
         endpoint.__name__='list_'+kind
         return endpoint
