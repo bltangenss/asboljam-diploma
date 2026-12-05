@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-06 · Понятный пустой пересчёт склада
+
+**DONE.** Отдельно показаны отсутствие даты пересчёта, подтверждённо пустая дата, пустая следующая страница и неподтверждённый ответ. Unknown не выдаётся за0, бланк/пустой pagination/generic CSV совет скрыты. Role-aware ввод количества один раз в нужном месте, analyst не получает недоступной mutation CTA. Scoped GET не маркирует поздний ответ старой датой/филиалом/источником. Count-day передаётся только из проверенного inventory-return своего филиала; обычная форма остаётся на business_date.
+
+**TESTED.** `node node_modules/typescript/bin/tsc --noEmit` — PASS. Chromium inventory-empty вместе с существующими stock/first-week cases —13/13,45.0s (.cache/inventory-empty-final-dec06.log); после финального guard inventory_empty.spec.ts —4/4,32.2s (.cache/inventory-empty-scope-dec06.log). RUmanager, KKwarehouse, analyst0, source/branch/day/response-error/page guards, отсутствие POST от просмотра/открытия формы. Screenshot390 .cache/inventory-empty-390-dec06.png просмотрен агентом и root, дата/объяснение/CTA помещаются. `git diff --check` и staged scan выполнены перед commit.
+
+**NOT TESTED.** Новый empty-view проверен с browser mocks, не на облаке/предприятии. UI не изменяет операционные API. **IN PROGRESS.** История сохранённых порций и общий backend regression. **BLOCKED:** нет.
+
 ## 2026-12-06 · Закупка по ручным порциям без истории продаж
 
 **DONE.** Immutable ManualProcurementBasis, preview→save→budget→queue→human approval→supplier document→partial receipt. Никаких фиктивных Forecast/ProductionPlan/working selection. Миграция0028 сохраняет исторические планы и receipt/expectation связи; forecast XOR manual, composite org/branch FK. Только текущий рабочий день REAL либо fixed SYNTHETIC, point, active dated recipes. Точный gross совпадает с preview (один ceil1e-9 после суммирования); legacy arithmetic/hash сохранены. Unknown inventory не равен0; упаковки/бюджет/приёмная вместимость проверяются общим ядром. Queue/worker claim+finish повторно связывают sealed basis, source, actor, row lineage, recipes, stock/reconciliation. Общий tagged guard для detail/approval/export закрывает missing/mixed/wrong-branch evidence. Повтор queued command не создаёт новый Job/Audit/telemetry; новый запуск/утверждение требует актуальных данных/даты. Public schemas не раскрывают private source.

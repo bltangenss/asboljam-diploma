@@ -44,7 +44,7 @@ function confirmedInvoice(body:Row,response:Row){
 }
 const day=/^\d{4}-\d{2}-\d{2}$/;
 type StockTask='balance'|'receipt'|'consumption'|'reconciliation'|'history'|'recipes'|'prices'|'orders';
-type StockProps=Context&{countedStock?:ReactNode};
+type StockProps=Context&{countedStock?:ReactNode;countAction?:ReactNode;countActionInBalance?:boolean};
 const stockTasks:StockTask[]=['balance','receipt','orders','consumption','reconciliation','prices','history','recipes'];
 const taskFromUrl=(route:string):StockTask=>{const value=new URLSearchParams(route.split('?')[1]||'').get('task');return stockTasks.includes(value as StockTask)?value as StockTask:'balance'};
 
@@ -281,6 +281,7 @@ function StockWorkspace(c:StockProps) {
  return <section className="stock-ledger" aria-label={s('title')}>
   <div className="stock-toolbar"><h2>{s('title')}</h2><button className="button secondary" disabled={locked} onClick={refreshData}>{s('refresh')}</button></div>
   <p className="stock-intro">{s('intro')}</p>
+  {c.countAction&&(!c.countActionInBalance||task!=='balance')&&<p>{c.countAction}</p>}
   <div className="stock-context"><strong>{publicContext?.data_origin??s('unknown')}</strong><span>{publicContext?.usage_mode??s('unknown')}</span><span>{t('branch')}: {c.branchName||c.branch}</span></div>
   {forecastId&&<section className="stock-planning-context" aria-label={w('Жоспарды жалғастыру','Продолжение планирования')}>
    <div><span className="stock-task-kicker">{w('02 · Қалдықты тексеру','02 · Проверка остатков')}</span><h3>{flowReady?w(`Сатып алу күні: ${date(forecastTarget)}`,`День закупки: ${date(forecastTarget)}`):w('Болжамды тексеру','Проверка прогноза')}</h3><p>{w('Саналған қорды, мерзімі өткен партияларды және журнал айырмашылықтарын тексеріңіз. Кесіндінің бар болуы оның толықтығын растамайды.','Проверьте посчитанный запас, сроки годности и расхождения журнала. Наличие среза не подтверждает его полноту.')}</p></div>

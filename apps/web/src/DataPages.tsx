@@ -7,6 +7,7 @@ import UserAdmin from './UserAdmin';
 import AccountSecurity from './AccountSecurity';
 import StockShelf,{lotStatus,lotTones} from './StockShelf';
 import StockCountSheet from './StockCountSheet';
+import InventoryCountEmpty,{countEmptyKind,useCountedInventory} from './InventoryCountEmpty';
 import MenuLaunch from './MenuLaunch';
 import CashDay from './CashDay';
 import PlatformSettlements from './PlatformSettlements';
@@ -87,7 +88,9 @@ export function Reference(c:Context & {section:string}){
  const {t,lang,branch,revision,refresh,section,user,go}=c,kk=lang==='kk',s=stockText(lang);
  const [cursor,setCursor]=useState('');useEffect(()=>setCursor(''),[section,branch,c.inventoryDate]);
  const supported=['inventory','recipes','suppliers','audit','settings'].includes(section);
- const state=useData(section==='inventory'&&!c.inventoryDate?null:section==='settings'||!supported?'/settings':`/${section}?${branch?'branch_id='+encodeURIComponent(branch)+'&':''}limit=50&cursor=${cursor||'0'}${section==='inventory'?'&date_from='+c.inventoryDate+'&date_to='+c.inventoryDate:''}`,revision);
+ const referenceState=useData(section==='inventory'?null:section==='settings'||!supported?'/settings':`/${section}?${branch?'branch_id='+encodeURIComponent(branch)+'&':''}limit=50&cursor=${cursor||'0'}`,revision);
+ const inventoryState=useCountedInventory(c,section==='inventory',cursor);
+ const state=section==='inventory'?inventoryState:referenceState;
  const catalog=useData(section==='suppliers'?'/ingredients?limit=200':null,revision);
  const rows=items(state.data);let columns:any[]=[];
  const titles:Record<string,[string,string]>={inventory:['Қоймада не бар?','Что есть на складе?'],recipes:['Порциядан ингредиентке','От порции к ингредиентам'],suppliers:['Қаптамалар мен сатып алу шарттары','Упаковки и условия закупки'],audit:['Әр шешімнің ізі сақталады','У каждого решения есть история'],settings:['Жұмыс кеңістігі және рұқсаттар','Рабочее пространство и доступ']};
@@ -116,15 +119,22 @@ export function Reference(c:Context & {section:string}){
    onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){e.preventDefault();go(href)}}}>{label}</a>;
  }:undefined;
  if(lotAction)columns.push({key:'correct_quantity',label:kk?'Түзету':'Исправление',render:lotAction});
- const stockContext=c.dataContext,stockSource=stockContext?.source,stockDay=stockContext?.business_date;
+ const stockContext=c.dataContext,stockDay=stockContext?.business_date;
  const priceDay=stockContext?.data_origin==='SYNTHETIC'?stockContext.target_date:stockDay;
  const comparePrices=section==='suppliers'&&!!stockContext?.operations_enabled&&stockContext.branch_id===branch&&
   ['admin','manager','warehouse','analyst'].includes(user.role)&&matchesWorkspaceSource(stockContext,c)&&!!priceDay&&shiftDate(priceDay,0)===priceDay;
- const canEnterCount=section==='inventory'&&canImport(c,section)&&!!branch&&stockContext?.branch_id===branch&&
-  (stockContext.data_origin==='SYNTHETIC'||stockContext.data_origin==='REAL'&&!!stockDay&&shiftDate(stockDay,0)===stockDay&&stockSource?.branch_id===branch&&!!stockSource.source_id&&!!stockSource.mapping_version);
+ const canEnterCount=section==='inventory'&&countCorrectionAllowed(c)&&!!branch&&!!stockContext&&matchesWorkspaceSource(stockContext,c)&&
+  (stockContext.data_origin==='SYNTHETIC'||validStockDay(stockDay));
+ const stockEmpty=section==='inventory'&&!state.loading&&!state.error?countEmptyKind(c,state.data,cursor):null;
+ const countInside=stockEmpty==='missing'||stockEmpty==='empty';
+ const countButton=(selectedDay?:string)=>{
+  if(!canEnterCount||c.workspaceBlocked)return null;
+  const query=new URLSearchParams(stockCountQuery);
+  if(selectedDay&&countedDay(c,selectedDay)&&selectedDay!==stockDay&&stockContext?.data_origin==='REAL')query.set('count_day',selectedDay);
+  return <button type="button" className="button secondary" onClick={()=>go('/imports?'+query)}>{kk?'Күн басындағы қалдықты енгізу':'Внести остатки на начало дня'}<ArrowRight size={16}/></button>;
+ };
  const addOffer=section==='suppliers'&&manualCatalogAllowed(c);
  return <div className={'reference-workspace reference-'+section}><Heading title={section==='inventory'?(kk?'Қойма':'Склад'):t(section)} sub={section==='inventory'?(c.inventoryDate?date(c.inventoryDate)+' · '+t('snapshot'):t('snapshotMissing')):c.organization?.name||'—'} action={importKind&&canImport(c,section)?<button className="button secondary" onClick={()=>go(addOffer?'/imports?kind=supplier_offers&entry=supplier-offers':section==='inventory'?'/imports?'+stockImportQuery:'/imports?kind='+importKind)}>{addOffer?(kk?'Ұсыныс қосу':'Добавить предложение'):(kk?'CSV арқылы жаңарту':'Обновить через CSV')}<ArrowRight size={16}/></button>:undefined}/>
-  {canEnterCount&&<p><button className="button secondary" onClick={()=>go('/imports?'+stockCountQuery)}>{kk?'Күн басындағы қалдықты енгізу':'Внести остатки на начало дня'}<ArrowRight size={16}/></button></p>}
   {section!=='inventory'&&<section className="reference-intro"><span className="reference-kicker">{section==='settings'?<ShieldCheck size={22}/>:section==='audit'?<History size={22}/>:section==='recipes'?<BookOpen size={22}/>:<Package size={22}/>}</span><h2>{titles[section]?.[kk?0:1]||t(section)}</h2><p>{intros[section]?.[kk?0:1]}</p></section>}
   {section==='recipes'&&<MenuLaunch {...c}/>}
   {section==='suppliers'&&<SupplierOfferComparison context={c}/>}
@@ -144,10 +154,22 @@ export function Reference(c:Context & {section:string}){
     {!offers.length?<p className="reference-footnote">{kk?'Жеткізушінің ұсыныстары жоқ. Сатып алу үшін «Деректер» бөлімінде ұсыныс қосыңыз.':'У поставщика нет предложений. Для расчёта закупки добавьте предложение в разделе «Данные».'}</p>:<><p className="supplier-count"><strong>{offers.length}</strong> {kk?'ұсыныс':'предложений'}</p><p className="supplier-items">{names.slice(0,5).join(' · ')}{names.length>5?(kk?` және тағы ${names.length-5}`:` и ещё ${names.length-5}`):''}</p><SheetDetails className="supplier-offers" lang={lang} summary={<>{kk?'Бағалар мен қаптамалар':'Цены и упаковки'}<ArrowRight size={14}/></>}><h2>{supplier.supplier_name}</h2><p className="reference-footnote">{kk?'Жеткізу':'Поставка'}: {supplier.lead_time_days??'—'} {kk?'күн':'дн.'}</p><Table t={t} rows={offers} columns={[{key:'ingredient_id',label:t('ingredient'),render:r=>name(items(catalog.data).find(i=>String(i.ingredient_id)===String(r.ingredient_id))?.ingredient_name||r.ingredient_id)},{key:'pack_qty',label:t('pack'),numeric:true,render:r=>`${r.pack_qty??'—'} ${items(catalog.data).find(i=>String(i.ingredient_id)===String(r.ingredient_id))?.unit||(kk?'өлшемі белгісіз':'ед. неизвестна')}`},{key:'unit_cost_kzt',label:t('unitCost'),numeric:true,render:r=>r.unit_cost_kzt??'—'},{key:'pack_cost',label:kk?'Қаптама бағасы':'Стоимость упаковки',numeric:true,render:r=>packCost(r.pack_qty,r.unit_cost_kzt)},{key:'min_packs',label:kk?'Ең аз қаптама':'Мин. упаковок',numeric:true},{key:'max_packs',label:kk?'Ең көп қаптама':'Макс. упаковок',numeric:true},{key:'lead_time_days',label:kk?'Жеткізу күні':'Дней доставки',numeric:true}]}/></SheetDetails></>}</li>})}</ul><Pagination data={state.data} cursor={cursor} setCursor={(v:string)=>{if(c.requestTransition)c.requestTransition(()=>setCursor(v));else setCursor(v)}}/></section>
    :<section className="panel reference-journal">{section==='inventory'&&<div className="stock-counted-heading"><h2>{s('counted')}</h2><p>{s('countedHint')}</p><p>{kk?'Жоқ жол — белгісіз қалдық. Нөлдік қалдық бөлек көрсетілуі керек.':'Отсутствующая строка — неизвестный остаток. Нулевой остаток указывается явно.'}</p></div>}<Table t={t} rows={rows} columns={columns}/><Pagination data={state.data} cursor={cursor} setCursor={setCursor}/></section>}
   </DataState>}
-  {section==='inventory'&&<StockLedger {...c} countedStock={<DataState state={state} t={t} retry={refresh}><section className="panel reference-journal"><div className="stock-counted-heading"><h2>{s('counted')}</h2><p>{s('countedHint')}</p><p>{kk?'Жоқ жол — белгісіз қалдық. Нөлдік қалдық бөлек көрсетілуі керек.':'Отсутствующая строка — неизвестный остаток. Нулевой остаток указывается явно.'}</p></div><StockCountSheet context={c}/>
-   <StockShelf key={JSON.stringify([branch,c.inventoryDate,cursor])} renderLotAction={lotAction} rows={rows} columns={columns} day={c.inventoryDate}
-    total={state.data?.total} cursor={cursor} nextCursor={state.data?.next_cursor} t={t} lang={lang}/>
-   <Pagination data={state.data} cursor={cursor} setCursor={setCursor}/></section></DataState>}/>}
+  {section==='inventory'&&<StockLedger {...c} countAction={countButton()} countActionInBalance={countInside} countedStock={
+   <DataState state={state} t={t} retry={refresh}>
+    <section className="panel reference-journal">
+     <div className="stock-counted-heading">
+      <h2>{s('counted')}</h2>{!stockEmpty&&<p>{s('countedHint')}</p>}
+      {!stockEmpty&&<p>{kk?'Жоқ жол — белгісіз қалдық. Нөлдік қалдық бөлек көрсетілуі керек.':'Отсутствующая строка — неизвестный остаток. Нулевой остаток указывается явно.'}</p>}
+     </div>
+     {stockEmpty?<InventoryCountEmpty c={c} kind={stockEmpty} action={countButton(stockEmpty==='empty'?c.inventoryDate:undefined)} onFirst={()=>setCursor('')}/>:<>
+      {state.data?.data_origin===stockContext?.data_origin&&state.data?.usage_mode===stockContext?.usage_mode&&<StockCountSheet context={c}/>}
+      <StockShelf key={JSON.stringify([branch,c.inventoryDate,cursor])} renderLotAction={lotAction} rows={rows} columns={columns} day={c.inventoryDate}
+       total={state.data?.total} cursor={cursor} nextCursor={state.data?.next_cursor} t={t} lang={lang}/>
+      <Pagination data={state.data} cursor={cursor} setCursor={setCursor}/>
+     </>}
+    </section>
+   </DataState>
+  }/>}
   {section==='settings'&&<><section className="panel reference-security"><AccountSecurity {...c}/></section>{user?.role==='admin'&&<section className="panel reference-profiles"><BranchProfiles {...c}/></section>}{user?.role==='admin'&&<section className="panel reference-access"><UserAdmin {...c}/></section>}</>}
  </div>;
 }

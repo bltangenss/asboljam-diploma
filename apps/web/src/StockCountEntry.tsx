@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {api,name,type Row} from './shared';
 import {importDecimal as decimal, type ManualImportProps} from './manualImport';
+import {countedDay} from './stockCountCorrectionBasis';
 import './stock-count-entry.css';
 
 type Entry={key:string;ingredient:string;lot:string;expiry:string;quantity:string};
@@ -12,10 +13,13 @@ function validDate(value:string){const stamp=Date.parse(value+'T00:00:00Z');retu
 export default function StockCountEntry({c,disabled,confirmed,onInvalidate,onPreview,onControl,onNew}:ManualImportProps){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const real=c.dataContext?.data_origin==='REAL',maximum=real?c.dataContext?.business_date||'':'2026-01-01';
- const [day,setDay]=useState(maximum),[rows,setRows]=useState<Entry[]>(()=>[empty()]),[ack,setAck]=useState(false);
+ const query=new URLSearchParams(c.route.split('?')[1]||''),requestedDay=query.get('count_day')||'';
+ const initialDay=real&&query.get('return')==='inventory'&&query.get('return_branch')===c.branch&&
+  c.dataContext?.branch_id===c.branch&&query.get('entry')==='count'&&countedDay(c,requestedDay)?requestedDay:maximum;
+ const [day,setDay]=useState(initialDay),[rows,setRows]=useState<Entry[]>(()=>[empty()]),[ack,setAck]=useState(false);
  const [catalog,setCatalog]=useState<Row[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[revision,reload]=useState(0);
  const dirty=useRef(false),callbacks=useRef({onControl,onInvalidate});callbacks.current={onControl,onInvalidate};
- const reset=()=>{dirty.current=false;setRows([empty()]);setAck(false);setDay(maximum)};
+ const reset=()=>{dirty.current=false;setRows([empty()]);setAck(false);setDay(initialDay)};
  const resetLatest=useRef(reset);resetLatest.current=reset;
  useLayoutEffect(()=>{callbacks.current.onControl({dirty:()=>dirty.current,discard:()=>resetLatest.current(),saved:()=>{dirty.current=false}});return()=>callbacks.current.onControl({dirty:()=>false,discard:()=>{},saved:()=>{}})},[]);
  useEffect(()=>{
