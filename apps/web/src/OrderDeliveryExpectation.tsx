@@ -1,23 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
-import {api,type Context,type Row,date,shiftDate} from './shared';
+import {api,type Context,type Row,date} from './shared';
 import {receiptLineBalance} from './receiptDecimals';
 
-type Decision='stopped'|'resumed';
-type Expectation={state:'unmarked'|Decision;version:number;actor_id:string|null;recorded_at:string|null;business_date:string|null;reason:string|null};
-const nonEmpty=(v:unknown)=>typeof v==='string'&&!!v.trim();
-const validDay=(v:unknown):v is string=>typeof v==='string'&&v.length===10&&shiftDate(v,0)===v;
-const validReason=(v:unknown)=>typeof v==='string'&&[...v.trim()].length>=3&&[...v].length<=1000;
-
-export function readExpectation(value:unknown,asOf:string):Expectation|null{
- if(!value||typeof value!=='object')return null;
- const e=value as Expectation;
- if(e.state==='unmarked')return e.version===0&&[e.actor_id,e.reason,e.recorded_at,e.business_date].every(v=>v===null)?e:null;
- if((e.state!=='stopped'&&e.state!=='resumed')||!Number.isSafeInteger(e.version)||e.version<1||!nonEmpty(e.actor_id)||
-    !validDay(e.business_date)||e.business_date>asOf||!validReason(e.reason)||
-    typeof e.recorded_at!=='string'||!Number.isFinite(Date.parse(e.recorded_at)))return null;
- return e;
-}
+import {type Decision,type Expectation,readExpectation,validDay,validReason} from './orderReceiptRegister';
 
 type Props={context:Context;report:Row;disabled:boolean;onRefresh:()=>void;onLock:(value:boolean)=>void};
 type Attempt={key:string;body:{branch_id:string;as_of:string;plan_id:string;plan_version:number;supplier_id:string;

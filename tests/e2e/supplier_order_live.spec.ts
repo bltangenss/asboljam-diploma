@@ -205,6 +205,11 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   await changeExpectation('Больше не ждём поставку','Поставщик подтвердил отказ от довоза','stopped',1);
   expect((await reports()).rows[0].short_qty).toBe('0.75');
   expect((await read(w,historyPath)).total).toBe(1);
+  await m.goto('/dashboard');
+  const today=m.getByTestId('today-outstanding-deliveries');
+  await today.getByRole('button',{name:/Больше не ждём поставку/}).click();
+  await expect(m.getByTestId('stock-order-register').getByLabel('Показать')).toHaveValue('stopped');
+  await expect(registerRow(m)).toContainText('0,75');
   await w.getByRole('button',{name:'Вернуться к списку заявок'}).click();
   await expect(registerRow(w)).toHaveCount(0);
   await w.getByTestId('stock-order-register').getByLabel('Показать').selectOption('stopped');
@@ -245,6 +250,10 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   expect(final.expectation).toMatchObject({state:'stopped',version:1});
   await changeExpectation('Снова ждём поставку','Поставщик и управляющий договорились о довозе','resumed',2);
   expect((await read(w,historyPath)).total).toBe(3);
+  await m.goto('/dashboard');
+  await today.getByRole('button',{name:/Заявки к проверке/}).click();
+  await expect(m.getByTestId('stock-order-register').getByLabel('Показать')).toHaveValue('waiting');
+  await expect(registerRow(m)).toContainText('Снова ждём поставку');
   await openFromApproved(a,'analyst');
   await checkRow(a,f.ingredient_id,['2','1.25','0.75','0']);
   await checkRow(a,oil,['0','0.375','0','0.375']);

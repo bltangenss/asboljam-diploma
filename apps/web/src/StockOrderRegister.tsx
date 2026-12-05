@@ -1,60 +1,26 @@
 import {useState} from 'react';
-import {type Context,type Row,date,shiftDate} from './shared';
-import {matchesWorkspaceSource} from './workspaceSource';
+import {type Context,date,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
 import type {ReceiptOrder} from './StockOrderFulfillment';
-import {readExpectation} from './OrderDeliveryExpectation';
+import {readOrderRegister,type ReceiptStatus} from './orderReceiptRegister';
 
-type Status='no_linked_receipts'|'partial'|'covered';
-type Item=ReceiptOrder&{
- status:Status;active_receipt_count:number;reversed_receipt_count:number;ordered_line_count:number;
- open_line_count:number;extra_line_count:number;remaining:{kg:string;L:string};
- expectation:ReturnType<typeof readExpectation>;
-};
-type Coverage={complete:boolean;limit_reached:boolean;unverified_plans:number;unverified_orders:number};
-type Register={items:Item[];coverage:Coverage};
 type Props={context:Context;asOf:string;revision:number;locked:boolean;visible:boolean;onSelect:(order:ReceiptOrder)=>void};
-
-const count=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
-const textId=(v:unknown)=>typeof v==='string'&&v.trim().length>0;
-const quantity=(v:unknown)=>typeof v==='string'&&v.length<=48&&/^\d+(?:\.\d{1,9})?$/.test(v);
-
-function readRegister(data:Row|null,c:Context,asOf:string,days:number):Register|null{
- if(!data||data.branch_id!==c.branch||data.as_of!==asOf||data.days!==days||data.date_from!==shiftDate(asOf,1-days)||
-  !data.public_context||!matchesWorkspaceSource(data.public_context,c)||data.public_context.currency!=='KZT'||
-  data.public_context.timezone!==c.dataContext?.timezone||!Array.isArray(data.items))return null;
- const coverage=data.coverage;
- if(!coverage||typeof coverage.complete!=='boolean'||typeof coverage.limit_reached!=='boolean'||
-  !count(coverage.unverified_plans)||!count(coverage.unverified_orders)||
-  (coverage.complete&&(coverage.limit_reached||coverage.unverified_plans>0||coverage.unverified_orders>0)))return null;
- const keys=new Set<string>();
- for(const row of data.items){
-  if(!row||!textId(row.plan_id)||!textId(row.supplier_id)||!textId(row.supplier_name)||!count(row.plan_version)||row.plan_version<1||
-   !textId(row.target_date)||shiftDate(row.target_date,0)!==row.target_date||row.target_date<data.date_from||row.target_date>asOf||
-   ![row.ordered_line_count,row.open_line_count,row.extra_line_count,row.reversed_receipt_count,row.active_receipt_count].every(count)||
-   row.ordered_line_count<1||row.open_line_count>row.ordered_line_count||!quantity(row.remaining?.kg)||!quantity(row.remaining?.L))return null;
-  const hasRemainder=/[1-9]/.test(row.remaining.kg)||/[1-9]/.test(row.remaining.L);
-  const expectedStatus=row.active_receipt_count===0?'no_linked_receipts':hasRemainder?'partial':'covered';
-  if(hasRemainder!==(row.open_line_count>0)||row.status!==expectedStatus||
-   (row.active_receipt_count===0&&(row.open_line_count!==row.ordered_line_count||row.extra_line_count!==0)))return null;
-  const key=JSON.stringify([row.plan_id,row.plan_version,row.supplier_id]);
-  if(keys.has(key))return null;
-  keys.add(key);
- }
- return {items:data.items.map((row:Item)=>({...row,expectation:readExpectation(row.expectation,asOf)})),coverage};
-}
 
 export default function StockOrderRegister({context:c,asOf,revision,locked,visible,onSelect}:Props){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
- const [days,setDays]=useState(7),[filter,setFilter]=useState('waiting'),[term,setTerm]=useState(''),[retry,setRetry]=useState(0);
+ const [days,setDays]=useState(7),[filter,setFilter]=useState(()=>{
+  const params=new URLSearchParams(c.route.split('?')[1]||'');
+  const selected=params.get('receipt_filter');
+  return params.get('branch_id')===c.branch&&params.get('receipt_date')===asOf&&(selected==='open'||selected==='stopped')?selected:'waiting';
+ }),[term,setTerm]=useState(''),[retry,setRetry]=useState(0);
  const query=new URLSearchParams({branch_id:c.branch,as_of:asOf,days:String(days)});
  const state=useWorkdayData(c,visible?'/stock/order-receipt-register?'+query:null,revision+retry);
- const report=readRegister(state.data,c,asOf,days);
+ const report=readOrderRegister(state.data,c,asOf,days);
  const search=term.trim().toLocaleLowerCase();
  const matching=report?.items.filter(row=>[row.supplier_name,row.supplier_id,row.plan_id].some(value=>value.toLocaleLowerCase().includes(search)))??[];
  const stopped=matching.filter(row=>row.open_line_count>0&&row.expectation?.state==='stopped');
  const shown=filter==='stopped'?stopped:matching.filter(row=>filter==='all'||row.open_line_count>0&&(filter==='open'||row.expectation?.state!=='stopped'));
- const labels:Record<Status,string>={
+ const labels:Record<ReceiptStatus,string>={
   no_linked_receipts:w('Қолданыстағы кіріс жоқ','Нет действующих приходов'),
   partial:w('Ішінара тіркелген','Часть количества учтена'),
   covered:w('Мөлшері толық тіркелген','Количество покрыто'),
