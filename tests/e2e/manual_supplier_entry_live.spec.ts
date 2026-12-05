@@ -27,6 +27,20 @@ test('admin checks and saves a supplier and two exact offers without placing an 
   const snapshot = await getRows('inventory');
   const purchases = await getRows('plans');
   const supplierId = '00081';
+  // Directly seeded fixture ingredients have no import revision. Introduce the
+  // L ingredient through the same authenticated, reviewed API a REAL tenant uses.
+  const liquidId='00082';
+  const session=await (await page.request.get('/api/v1/session/me')).json();
+  const headers={Origin:new URL(page.url()).origin,'X-CSRF-Token':session.csrf_token};
+  const material=await page.request.post('/api/v1/imports/preview',{headers,data:{kind:'ingredients',mode:'append',source:fixture.source,
+    csv_text:'ingredient_id,ingredient_name,unit,reference_cost_kzt,shelf_life_days,yield_factor,storage_capacity,data_origin\n'+
+      liquidId+',Тестовое молоко,L,900,5,1,100,REAL\n'}});
+  expect(material.status()).toBe(200);
+  const checkedMaterial=await material.json();
+  expect(checkedMaterial).toMatchObject({kind:'ingredients',can_commit:true,source:fixture.source,counts:{new:1}});
+  const materialReceipt=await page.request.post('/api/v1/imports/'+checkedMaterial.id+'/commit',{
+    headers:{...headers,'Idempotency-Key':crypto.randomUUID()}});
+  expect(await materialReceipt.json()).toMatchObject({id:checkedMaterial.id,status:'committed',inserted_rows:1});
   const newSuppliers = async () => (await getRows('suppliers')).filter(row => row.supplier_id === supplierId);
   const newOffers = async () => (await getRows('supplier_offers')).filter(row => row.supplier_id === supplierId);
   expect(await newSuppliers()).toEqual([]);
@@ -70,7 +84,7 @@ test('admin checks and saves a supplier and two exact offers without placing an 
   await review.getByRole('button', {name: 'Добавить предложение поставщика', exact: true}).click();
   const entries = [
     {id: fixture.ingredient_id, unit: 'kg', quantity: '2.5', price: '125.50', packCost: '313.75', lead: 0},
-    {id: fixture.supplier_order.extra_ingredient_id, unit: 'L', quantity: '0.75', price: '980.40', packCost: '735.3', lead: 2},
+    {id: liquidId, unit: 'L', quantity: '0.75', price: '980.40', packCost: '735.3', lead: 2},
   ];
   for (const [index, entry] of entries.entries()) {
     if (index) await page.goto('/imports?kind=supplier_offers&entry=supplier-offers');
@@ -107,7 +121,7 @@ test('admin checks and saves a supplier and two exact offers without placing an 
     const offer=comparison.locator('tbody tr').filter({has:page.getByText(supplierId,{exact:true}).and(page.locator('th small'))});
     await expect(offer.getByRole('cell').nth(1)).toHaveText('2');
     await expect(offer.getByRole('cell').nth(3)).toHaveText(i?'1470.6 ₸':'627.5 ₸');
-    await expect(offer).toContainText(i?'Срок поставки, дней · 2':'По условиям — сегодня');
+    await expect(offer).toContainText(i?'Срок поставки, дней · 2':'Полное количество · срок 0 дней');
   }
   const existing=await newOffers();
   const line=comparison.locator('tbody tr').filter({has:page.getByText(supplierId,{exact:true}).and(page.locator('th small'))});
@@ -130,6 +144,22 @@ test('admin checks and saves a supplier and two exact offers without placing an 
   await commit(result.id,true);
   const corrected=existing.map(o=>o.ingredient_id===entries[1].id?{...o,unit_cost_kzt:'1000.000000001'}:o);
   expect(await newOffers()).toEqual(corrected);
+  await review.getByRole('button',{name:'Посмотреть предложения',exact:true}).click();
+  await comparison.locator('summary').click();
+  await ingredient.selectOption(liquidId);
+  const chooser=comparison.getByLabel('История цены у поставщика',{exact:true});
+  const history=comparison.getByRole('region',{name:'История цены предложения'});
+  await chooser.selectOption(supplierId);
+  await expect(history).toContainText('980.4 → 1000.000000001 ₸ / L');
+  await expect(history).toContainText('Новый прайс поставщика для тестовой кухни');
+  await expect(history).toContainText(session.user.id);await expect(history).toContainText('REAL / TEST');
+  await expect(history.getByRole('listitem')).toHaveCount(2);
+  await expect(history.getByRole('listitem').last()).toContainText('Первая цена · 980.4');
+  await expect(history.locator('time')).toHaveCount(2);
+  await history.getByRole('button',{name:'Закрыть историю'}).click();
+  await ingredient.selectOption(entries[0].id);await chooser.selectOption(supplierId);
+  await expect(history).toContainText('нет подтверждённой записи из текущего источника');
+  await expect(history.getByRole('listitem')).toHaveCount(0);
   expect(await getRows('inventory')).toEqual(snapshot);
   expect(await getRows('plans')).toEqual(purchases);
 });

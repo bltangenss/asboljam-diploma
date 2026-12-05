@@ -67,6 +67,7 @@ from .menu_launch import register_menu_launch_routes
 from .workday_price_rises import register_workday_price_rises
 from .stock_dependencies import prepare_procurement_stock
 from .supplier_order import SupplierOrderError, supplier_order_csv, supplier_order_text
+from .supplier_offer_history import register_offer_price_history
 from .production import public_document, register_production_routes, require_fresh, validate_production_binding
 from .tenants import organization_active, organization_json
 from .data_policy import (DataPolicyError, ensure_rows, execution_context, metadata,
@@ -540,6 +541,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         app.add_api_route('/api/v1/'+name,list_endpoint(kind),methods=['GET'],response_model=CollectionResponse)
 
     dashboard_snapshot = kitchen_report_snapshot(get_db)
+    register_offer_price_history(app, current=current, snapshot=dashboard_snapshot, roles=roles, branch_access=branch_access)
 
     @app.get('/api/v1/dashboard')
     def dashboard(branch_id:str,inventory_date:date|None=None,planning_target_date:date|None=None,

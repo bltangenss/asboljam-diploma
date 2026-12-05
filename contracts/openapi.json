@@ -6788,6 +6788,114 @@
         }
       }
     },
+    "/api/v1/supplier_offers/price-history": {
+      "get": {
+        "summary": "Supplier Offer History",
+        "operationId": "supplier_offer_history_api_v1_supplier_offers_price_history_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "ingredient_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Ingredient Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "before_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Revision"
+            }
+          },
+          {
+            "name": "head_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Head Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferHistoryReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard": {
       "get": {
         "summary": "Dashboard",
@@ -12128,6 +12236,213 @@
           "max"
         ],
         "title": "ObservedRange"
+      },
+      "OfferHistoryContext": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "data_origin": {
+            "type": "string",
+            "enum": [
+              "SYNTHETIC",
+              "REAL"
+            ],
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "enum": [
+              "DEMO",
+              "TEST",
+              "PILOT"
+            ],
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "data_origin",
+          "usage_mode",
+          "source"
+        ],
+        "title": "OfferHistoryContext"
+      },
+      "OfferHistoryReport": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "supplier_id": {
+            "type": "string",
+            "title": "Supplier Id"
+          },
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "kg",
+                  "L"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "current_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Unit Cost Kzt"
+          },
+          "head_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head Revision"
+          },
+          "history_start": {
+            "type": "string",
+            "enum": [
+              "recorded_creation",
+              "previous_price_undated",
+              "no_recorded_revision",
+              "unverified"
+            ],
+            "title": "History Start"
+          },
+          "public_context": {
+            "$ref": "#/components/schemas/OfferHistoryContext"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OfferPriceEvent"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_before_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "supplier_id",
+          "ingredient_id",
+          "unit",
+          "current_unit_cost_kzt",
+          "head_revision",
+          "history_start",
+          "public_context",
+          "items",
+          "next_before_revision"
+        ],
+        "title": "OfferHistoryReport"
+      },
+      "OfferPriceEvent": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "created",
+              "price_changed"
+            ],
+            "title": "Kind"
+          },
+          "previous_unit_cost_kzt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Unit Cost Kzt"
+          },
+          "unit_cost_kzt": {
+            "type": "string",
+            "title": "Unit Cost Kzt"
+          },
+          "recorded_at": {
+            "type": "string",
+            "title": "Recorded At"
+          },
+          "actor_id": {
+            "type": "string",
+            "title": "Actor Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "kind",
+          "previous_unit_cost_kzt",
+          "unit_cost_kzt",
+          "recorded_at",
+          "actor_id",
+          "reason"
+        ],
+        "title": "OfferPriceEvent"
       },
       "OnboardingView": {
         "properties": {
