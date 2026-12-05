@@ -23,10 +23,17 @@ function saved(){
 const receipt={id:savedId,organization_id:org,branch_id:branch,target_date:day,demand_basis:'manual_portions',preview_fingerprint:seal};
 const destination='/procurement?basis=manual&branch_id='+branch;
 async function setup(page:Page,role='manager'){
- const state=fixture(role),ctl={save:[201],queue:[202],stale:false,wrongPreview:false,otherResult:false,saved:0,corrupt:false,recovery:false};
+ const state=fixture(role),ctl={save:[201],queue:[202],stale:false,wrongPreview:false,otherResult:false,saved:0,corrupt:false,recovery:false,
+  list:null as null|((q:URLSearchParams)=>any),activity:null as null|((q:URLSearchParams)=>any)},queries:{path:string;query:URLSearchParams}[]=[];
  await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
  await install(page,state,async(route,r)=>{
   const send=async(json:any,status=200)=>{await route.fulfill({json,status});return true};
+  const q=new URL(route.request().url()).searchParams;queries.push({path:r.path,query:q});
+  if(r.path===path&&r.method==='GET')return send(ctl.list?ctl.list(q):historyHeader());
+  if(r.path===path+'/'+savedId+'/activity'){
+   const data=ctl.activity?ctl.activity(q):activityHeader(ctl.recovery?[activityItem('ready')]:[]);
+   return data===null?send({detail:{code:'UNAVAILABLE'}},503):send(data);
+  }
   if(r.path==='/meals')return send({...origin,items:menu,total:2,next_cursor:null});
   if(r.path===path+'/preview'){
    const result=preview(r.body);
@@ -58,8 +65,16 @@ async function setup(page:Page,role='manager'){
   }
   return false;
  });
- return {state,ctl,panel:page.getByTestId('manual-procurement')};
+ return {state,ctl,queries,panel:page.getByTestId('manual-procurement')};
 }
+function historyHeader(){return {organization_id:org,branch_id:branch,target_date:day,public_context:{...origin,organization_id:org,branch_id:branch},items:[],next_cursor:null,partial:false}}
+function activityItem(status='approved',id=planId){
+ const decided=['ready','approved','rejected'].includes(status);
+ return {run_id:id,plan_id:decided?id:null,plan_version:decided?(status==='ready'?1:2):null,budget:'100.00',created_at:'2026-01-01T08:00:00+00:00',status};
+}
+function activityHeader(items:any[]=[]){return {...historyHeader(),basis_id:savedId,preview_fingerprint:seal,unknown_count:0,items}}
+function listedBasis(id=savedId){return {id,name:'Обед '+id,actor_id:'cook043',created_at:'2026-01-01T07:00:00+00:00',
+ meal_count:2,total_portions:4,preview_fingerprint:seal,activity:{ready:0,approved:1,rejected:0,queued:0,running:0,failed:0,unknown:0,complete:true}}}
 async function enter(page:Page){
  const panel=page.getByTestId('manual-procurement');
  await panel.getByLabel('Название расчёта').fill(input.name);await panel.getByLabel('Почему выбраны эти порции').fill(input.reason);
@@ -127,14 +142,15 @@ test('manual queue rejects malformed acceptance and wrong linked result; analyst
  await expect(panel.getByRole('alert')).toContainText('результат относится к этим порциям');await expect(page).toHaveURL(/manual_basis_id=/);
  state.role='analyst';ctl.otherResult=false;await page.goto('/procurement/'+planId);
  await expect(page.getByTestId('sealed-manual-basis')).toContainText('Обед');await expect(page.getByRole('button',{name:'Утвердить план',exact:true})).toBeDisabled();
- await page.goto(destination);await expect(page.getByRole('status').filter({hasText:'Ручной расчёт закупки для этого филиала недоступен'})).toBeVisible();
- await expect(panel).toHaveCount(0);
+ await page.goto(destination);await expect(panel.getByRole('heading',{name:'Сохранённые порции'})).toBeVisible();
+ await expect(panel.getByLabel('Название расчёта')).toHaveCount(0);
 });
 
 test('budget recovery opens the same saved portions and proposed budget for review without launching a purchase',async({page})=>{
  const{state,ctl,panel}=await setup(page);ctl.recovery=true;
  await page.goto('/procurement/'+planId);
  await page.getByRole('button',{name:'Открыть новый расчёт с этим бюджетом',exact:true}).click();
+ await panel.getByRole('button',{name:'Рассчитать другой вариант'}).click();
  await expect(panel.getByLabel('Бюджет закупки, ₸')).toHaveValue('100.00');
  await expect(panel).toContainText('Проверьте сумму перед запуском расчёта');
  const params=new URL(page.url()).searchParams;
@@ -146,4 +162,105 @@ test('budget recovery opens the same saved portions and proposed budget for revi
  await expect(page.getByTestId('sealed-manual-basis')).toBeVisible();
  await expect(page.getByRole('button',{name:'Открыть новый расчёт с этим бюджетом',exact:true})).toHaveCount(0);
  expect(state.requests.filter(r=>r.method!=='GET')).toEqual([]);
+});
+
+test('saved list pages retain actor and totals, disclose incomplete records and open an approved purchase without creating another run',async({page})=>{
+ const{state,ctl,queries,panel}=await setup(page);
+ ctl.list=q=>({...historyHeader(),items:q.has('cursor')?[listedBasis()]:[listedBasis('older')],
+  next_cursor:q.has('cursor')?null:'page-two',partial:!q.has('cursor')});
+ ctl.activity=()=>activityHeader([activityItem()]);
+ await page.goto(destination);
+ const history=page.getByTestId('manual-basis-history');
+ await expect(history).toContainText('Список неполон');await expect(history).toContainText('cook043');await expect(history).toContainText('Порций · 4');
+ await expect(history.getByRole('link',{name:'Обед older'})).toHaveAttribute('href',/manual_basis_id=older/);
+ await history.getByRole('button',{name:'Показать ещё записи'}).click();
+ await history.getByRole('link',{name:'Обед basis-001'}).click();
+ const activity=page.getByTestId('manual-basis-activity');
+ await expect(activity).toContainText('Утверждено · v2');await expect(activity).toContainText('Бюджет 100 ₸');
+ await expect(panel.getByLabel('Бюджет закупки, ₸')).toHaveCount(0);
+ await expect(activity.getByRole('button',{name:'Рассчитать другой вариант'})).toBeEnabled();
+ await activity.getByRole('link',{name:'Открыть закупку'}).click();await expect(page).toHaveURL(/\/procurement\/plan-001$/);
+ expect(queries.filter(r=>r.path===path).map(r=>[r.query.get('target_date'),r.query.get('cursor')])).toEqual([[day,null],[day,'page-two']]);
+ expect(state.requests.filter(r=>r.method!=='GET')).toEqual([]);
+});
+
+test('unverified and paginated activity never enables a new budget while recovery of an uncertain command remains available',async({page})=>{
+ const{state,ctl,panel}=await setup(page);
+ ctl.activity=q=>q.has('cursor')?{...activityHeader(),unknown_count:1,partial:true}:{...activityHeader(),next_cursor:'older'};
+ await page.goto(destination+'&manual_basis_id='+savedId);
+ const activity=page.getByTestId('manual-basis-activity');
+ await expect(activity.getByText('По этим порциям пока нет расчётов.')).toHaveCount(0);
+ await expect(panel.getByLabel('Бюджет закупки, ₸')).toHaveCount(0);
+ await activity.getByRole('button',{name:'Показать предыдущие расчёты'}).click();
+ await expect(activity).toContainText('История расчётов подтверждена не полностью');await expect(panel.getByLabel('Бюджет закупки, ₸')).toHaveCount(0);
+ ctl.activity=()=>({...activityHeader([activityItem()]),preview_fingerprint:'a'.repeat(64)});
+ await activity.getByRole('button').click();await expect(activity.getByRole('alert')).toContainText('Не удалось проверить расчёты');
+ await expect(activity.getByRole('link')).toHaveCount(0);
+ ctl.activity=()=>activityHeader();await activity.getByRole('button').click();
+ await panel.getByLabel('Бюджет закупки, ₸').fill('50.00');ctl.queue=[503,202];
+ await panel.getByRole('button',{name:'Рассчитать закупку по этим порциям'}).click();
+ await expect(panel.getByRole('button',{name:'Проверить запуск расчёта'})).toBeVisible();
+ ctl.activity=()=>null;await page.reload();await expect(activity.getByRole('alert')).toBeVisible();
+ await panel.getByRole('button',{name:'Проверить запуск расчёта'}).click();await expect(page).toHaveURL(/\/procurement\/plan-001$/);
+ const writes=state.requests.filter(r=>r.path==='/procurement'&&r.method==='POST');expect(writes).toHaveLength(2);
+ expect(writes[0].key).toBe(writes[1].key);expect(writes[0].body).toEqual(writes[1].body);
+});
+
+test('new work appearing in another tab before submit interrupts enqueue and offers the linked job',async({page})=>{
+ const{state,ctl,panel}=await setup(page);
+ await page.goto(destination+'&manual_basis_id='+savedId);await panel.getByLabel('Бюджет закупки, ₸').fill('75.00');
+ ctl.activity=()=>activityHeader([activityItem('running','run-001')]);
+ await panel.getByRole('button',{name:'Рассчитать закупку по этим порциям'}).click();
+ await expect(panel.getByRole('alert')).toContainText('Список расчётов изменился');
+ await expect(panel.getByLabel('Бюджет закупки, ₸')).toHaveCount(0);
+ await panel.getByRole('button',{name:'Открыть ход расчёта'}).click();await expect(page).toHaveURL(/\/procurement\/plan-001$/);
+ expect(state.requests.some(r=>r.path==='/runs/run-001')).toBe(true);expect(state.requests.filter(r=>r.method!=='GET')).toEqual([]);
+});
+
+test('partial or duplicate collections cannot claim no saved lunch; a foreign second page is never shown',async({page})=>{
+ const{ctl}=await setup(page);ctl.list=q=>q.has('cursor')?{...historyHeader(),items:[listedBasis('secret')],public_context:{...historyHeader().public_context,organization_id:'x'}}:
+  {...historyHeader(),items:[],partial:true,next_cursor:'continue'};
+ await page.goto(destination);const history=page.getByTestId('manual-basis-history');
+ await expect(history).toContainText('Список неполон');await expect(history.getByText('На этот день пока нет сохранённых порций.')).toHaveCount(0);
+ await history.getByRole('button',{name:'Показать ещё записи'}).click();await expect(history.getByRole('alert')).toContainText('Не удалось проверить список');
+ await expect(history.getByRole('link')).toHaveCount(0);ctl.list=()=>({...historyHeader(),items:[listedBasis(),listedBasis()]});
+ await history.getByRole('button').click();await expect(history.getByRole('alert')).toBeVisible();await expect(history.getByRole('link')).toHaveCount(0);
+});
+
+test('REAL analyst opens yesterday’s saved portions by exact date while future filters and historical purchases stay read-only',async({page})=>{
+ const{ctl,state,queries}=await setup(page,'analyst');
+ const today='2026-11-11',yesterday='2026-11-10';
+ const real={data_origin:'REAL',usage_mode:'TEST',timezone:'Asia/Qyzylorda',currency:'KZT',
+  source:{source_id:'generated-first-shift',mapping_version:'v1',branch_id:branch,purpose:'test_fixture',version:1}};
+ await page.route('**/api/v1/settings*',async route=>{
+  const b=new URL(route.request().url()).searchParams.get('branch_id');
+  await route.fulfill({json:{organization:{id:org,status:'active',name:'Generated cafe',timezone:real.timezone,currency:'KZT',data_policy:'real_only'},
+   onboarding:{branch_count:1,data_policy:'real_only'},data_context:{version:1,...real,mode:'real_business',branch_id:b,operations_enabled:true,
+    dates_editable:true,business_date:today,inventory_dates:[],history_start:null,history_end:null,target_date:null}}});
+ });
+ const header=(date:string)=>({...historyHeader(),target_date:date,public_context:{...real,organization_id:org,branch_id:branch}});
+ ctl.list=q=>({...header(q.get('target_date')!),items:q.get('target_date')===yesterday?[listedBasis()]:[]});
+ ctl.activity=()=>({...activityHeader(),...header(yesterday),items:[activityItem()]});
+ await page.route('**/api/v1/procurement/manual-bases/basis-001?*',async route=>{
+  const row=saved();await route.fulfill({json:{...row,target_date:yesterday,created_at:yesterday+'T08:00:00+00:00',
+   public_context:{...row.public_context,...real,target_date:yesterday,inventory_snapshot_date:yesterday,as_of_date:yesterday,as_of_utc:yesterday+'T08:00:00+00:00'}}});
+ });
+ await page.goto(destination);
+ const filter=page.getByLabel('На какой день запланированы порции');
+ await expect(filter).toHaveValue(today);await expect(page.getByTestId('manual-basis-history')).toContainText('На этот день пока нет сохранённых порций');
+ await filter.fill('2026-11-12');await expect(page.getByTestId('manual-basis-history')).toContainText('прошедший день');
+ await filter.fill(yesterday);await page.getByRole('link',{name:'Обед basis-001'}).click();
+ const panel=page.getByTestId('manual-procurement');
+ await expect(panel).toContainText('10.11.2026');await expect(panel).toContainText('Основание сохранено на другую смену');
+ await expect(panel.getByRole('link',{name:'Открыть закупку'})).toBeVisible();await expect(panel.getByLabel('Бюджет закупки, ₸')).toHaveCount(0);
+ expect(queries.filter(r=>r.path===path).map(r=>r.query.get('target_date'))).toEqual([today,yesterday]);
+ expect(state.requests.filter(r=>r.method!=='GET')).toEqual([]);
+});
+
+test('warehouse direct links cannot read the saved menu list, kitchen portions or calculation activity',async({page})=>{
+ const{state}=await setup(page,'warehouse');
+ await page.goto(destination);await expect(page.getByTestId('role-route-unavailable')).toBeVisible();
+ await page.goto(destination+'&manual_basis_id='+savedId);
+ await expect(page.getByTestId('role-route-unavailable')).toBeVisible();
+ expect(state.requests.filter(r=>r.path.startsWith(path))).toEqual([]);
 });

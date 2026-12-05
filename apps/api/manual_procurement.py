@@ -252,10 +252,16 @@ def sealed_manual_basis(db,org,branch,basis_id):
     row=db.scalar(select(ManualProcurementBasis).filter_by(id=basis_id,organization_id=org,branch_id=branch))
     if row is None:
         reject('MANUAL_PROCUREMENT_NOT_FOUND','Основание ручной закупки не найдено.',404)
+    return verify_saved_basis(row,org,branch)
+
+
+def verify_saved_basis(row,org,branch):
+    """Verify one already loaded row without touching other records or current recipes."""
     doc=row.document
     try:
         validate_manual_evidence(doc,row.id,branch,context=doc['execution_context'])
-        if (doc['organization_id']!=org or doc['target_date']!=row.target_date or doc['actor_id']!=row.actor_id or
+        if (row.organization_id!=org or row.branch_id!=branch or doc['organization_id']!=org or
+                doc['target_date']!=row.target_date or doc['actor_id']!=row.actor_id or
                 doc['created_at']!=row.created_at or digest(doc)!=row.document_sha256 or digest(row.input_lineage)!=doc['lineage_sha256']):
             raise ValueError()
     except (KeyError,TypeError,ValueError):
@@ -304,6 +310,9 @@ def register_manual_procurement(app, *, current, get_db, snapshot, roles, branch
             reject('ROLE_FORBIDDEN','Используйте веб-версию.',403)
         roles(user,*(['admin','manager'] if write else ['admin','manager','analyst']))
         branch_access(db,user,branch)
+
+    from .manual_procurement_history import register_history
+    register_history(app, path, current=current, snapshot=snapshot, access=access)
 
     @app.post(path+'/preview',response_model=BasisPreview)
     def preview_manual_basis(data:ManualBasisInput, request:Request, db=Depends(snapshot), user=Depends(current)):

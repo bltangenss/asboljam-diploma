@@ -7,11 +7,14 @@ import {manualId,manualPreview,manualTarget,savedManualBasis,validManualBudget,t
  type ManualBasisInput,type ManualBasisView,type SavedManualBasis} from './manualProcurementBasis';
 import {stockText} from './stockCopy';
 import JobPanel from './JobPanel';
+import ManualPortionPrint from './ManualPortionPrint';
 import InventoryCoverage from './InventoryCoverage';
 import type {NavigationPhase} from './navigationGuard';
+import ManualBasisHistory,{ManualActivityRows,basisHistoryLink} from './ManualBasisHistory';
+import {activityPage,historyUrl,pageMark,useHistoryPages} from './manualBasisHistoryData';
 
 const path='/procurement/manual-bases';
-const basisUrl=(branch:string,id?:string)=>'/procurement?'+new URLSearchParams({basis:'manual',branch_id:branch,...(id?{manual_basis_id:id}:{})});
+const basisUrl=basisHistoryLink;
 const scope=(c:Context,day:string)=>JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,
  c.dataContext?.source,c.dataContext?.usage_mode,day]);
 const unknownWrite=(e:unknown,alreadyUncertain:boolean)=>!(e instanceof ApiError)||[0,408,425,429].includes(e.status)||
@@ -55,12 +58,13 @@ function Recorded({basis,c}:{basis:SavedManualBasis;c:Context}){
  return <p>{c.lang==='kk'?'Енгізген қызметкер':'Внёс сотрудник'} · {basis.actor_id} · <time dateTime={basis.created_at}>
   {new Date(basis.created_at).toLocaleString(c.lang==='kk'?'kk-KZ':'ru-RU',{timeZone:c.dataContext?.timezone||'UTC'})}</time></p>;
 }
-export function SealedManualBasis({row,c}:{row:Row;c:Context}){
+export function SealedManualBasis({row,c,disabled=false}:{row:Row;c:Context;disabled?:boolean}){
  const evidence=row.manual_basis_evidence;
  return savedManualBasis(evidence,c,row.manual_basis_id,row.target_date)?
   <details className="panel detail-panel" data-testid="sealed-manual-basis"><summary>
    {c.lang==='kk'?'Қолмен енгізілген порциялар':'Порции, введённые вручную'} · {evidence.name}</summary>
-   <Recorded basis={evidence} c={c}/><ManualBasisEvidence basis={evidence} c={c}/></details>:
+   <Recorded basis={evidence} c={c}/><ManualPortionPrint c={c} basis={evidence} basisId={row.manual_basis_id} day={row.target_date} disabled={disabled} freshness={row.input_freshness}/>
+   <ManualBasisEvidence basis={evidence} c={c}/></details>:
   <p className="alert warning" role="alert">{c.lang==='kk'?'Сақталған порцияларды растау мүмкін болмады.':'Не удалось подтвердить сохранённые порции.'}</p>;
 }
 function Failure({c,error}:{c:Context;error:unknown}){
@@ -146,6 +150,13 @@ function Saved({c,day,id,suggested}:{c:Context;day:string;id:string;suggested:st
  const [budget,setBudget]=useState<string>(recovered?previous!.budget:suggested),[run,setRun]=useState<string>(recovered&&manualId(previous?.run)?previous!.run:'');
  const [uncertain,setUncertain]=useState(Boolean(recovered&&!run)),[busy,setBusy]=useState(false);
  const [basis,setBasis]=useState<ManualBasisView|null>(null),[error,setError]=useState<unknown>(null),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
+ const [variant,setVariant]=useState(''),[existingRun,setExistingRun]=useState('');
+ const writer=['manager','admin'].includes(c.user.role);
+ const activityPath=basis?historyUrl(path+'/'+encodeURIComponent(id)+'/activity',c.branch):null;
+ const activity=useHistoryPages(c,activityPath,raw=>activityPage(raw,c,basis!.target_date,id,basis!.preview_fingerprint),row=>row.run_id);
+ const complete=activity.loaded&&!activity.partial&&!activity.unknown&&!activity.next;
+ const listed=activity.items.length>0,newVariant=listed&&variant!==''&&variant===activity.first;
+ const queueVisible=writer&&!existingRun&&(uncertain||complete&&(!listed||newVariant));
  useEffect(()=>{
   const controller=new AbortController();let active=true;
   const timer=window.setTimeout(()=>controller.abort(),30000);
@@ -158,24 +169,35 @@ function Saved({c,day,id,suggested}:{c:Context;day:string;id:string;suggested:st
     setBasis(data as ManualBasisView);
    }).catch(e=>{if(active&&command.active())setError(e)}).finally(()=>{window.clearTimeout(timer);if(active&&command.active())setLoading(false)});
   return()=>{active=false;window.clearTimeout(timer);controller.abort()};
- },[attempt,c.branch,id]);
+ },[attempt,c.branch,id,c.revision]);
  const current=basis&&basis.input_freshness==='unchanged'&&basis.target_date===day;
  async function queue(){
-  if(!basis||!c.online||!api.csrf||busy||run||command.pending.current||!validManualBudget(budget)||!current&&!uncertain)return;
+  if(!basis||!queueVisible||!c.online||!api.csrf||busy||run||command.pending.current||!validManualBudget(budget)||!current&&!uncertain)return;
   setBusy(true);setError(null);command.pending.current=true;command.phase.current='pending';
-  key.current=key.current||crypto.randomUUID();storeRecovery(recovery,{key:key.current,budget});
+  let submitted=false;
   try{
+   if(!uncertain){
+    const latest=await api.request<Row>(activityPath!,{signal:AbortSignal.timeout(30000)});
+    if(!command.active())return;
+    const head=activityPage(latest,c,basis.target_date,id,basis.preview_fingerprint);
+    if(head.partial||head.unknown||pageMark(head)!==activity.first){
+     setVariant('');activity.reload();setError(Error(w('Есептер тізімі өзгерді. Қолда бар нұсқаларды қайта қараңыз.','Список расчётов изменился. Проверьте существующие варианты ещё раз.')));
+     command.phase.current='clean';return;
+    }
+   }
+   key.current=key.current||crypto.randomUUID();storeRecovery(recovery,{key:key.current,budget});submitted=true;
    const receipt=await sendCommand('/procurement',{branch_id:c.branch,manual_basis_id:id,budget,strategy:'point'},key.current);
    if(!command.active())return;
    if(receipt?.status!=='queued'||!manualId(receipt.run_id))throw Error(w('Есептеу тапсырмасын растау мүмкін болмады.','Ответ о запуске расчёта не подтверждён.'));
    storeRecovery(recovery,{key:key.current,budget,run:receipt.run_id});setRun(receipt.run_id);
    setUncertain(false);command.phase.current='clean';
   }catch(e){if(command.active()){
-   const unsure=unknownWrite(e,uncertain);setError(e);setUncertain(unsure);command.phase.current=unsure?'uncertain':'clean';
+   const unsure=submitted&&unknownWrite(e,uncertain);setError(e);setUncertain(unsure);command.phase.current=unsure?'uncertain':'clean';
+   if(!submitted){activity.reload();setVariant('')}
    if(!unsure){key.current='';storeRecovery(recovery,null)}
   }}finally{if(command.active()){command.pending.current=false;setBusy(false)}}
  }
- async function openResult(resultId:string){
+ async function openResult(resultId:string,own=false){
   if(!manualId(resultId)||!basis)return;
   try{
    const plan=await api.request<Row>('/plans/'+encodeURIComponent(resultId),{signal:AbortSignal.timeout(30000)});
@@ -186,30 +208,42 @@ function Saved({c,day,id,suggested}:{c:Context;day:string;id:string;suggested:st
      !savedManualBasis(result.manual_basis_evidence,c,id,basis.target_date)||
      result.manual_basis_evidence.preview_fingerprint!==basis.preview_fingerprint)
     throw Error(w('Бұл нәтиженің осы порцияларға тиесілі екені расталмады.','Не удалось подтвердить, что результат относится к этим порциям.'));
-   command.phase.current='clean';storeRecovery(recovery,null);c.go('/procurement/'+encodeURIComponent(resultId));
+   if(own){command.phase.current='clean';storeRecovery(recovery,null)}c.go('/procurement/'+encodeURIComponent(resultId));
   }catch(e){if(command.active())setError(e)}
  }
  if(loading)return <p role="status">{w('Сақталған порциялар тексерілуде…','Проверяем сохранённые порции…')}</p>;
  if(!basis)return <><Failure c={c} error={error}/><Button secondary onClick={()=>setAttempt(x=>x+1)}>{c.t('retry')}</Button></>;
  return <div className="manual-recipe-form">
-  <Recorded basis={basis} c={c}/><ManualBasisEvidence basis={basis} c={c}/>
+  <Recorded basis={basis} c={c}/><ManualPortionPrint c={c} basis={basis} basisId={id} day={basis.target_date} disabled={busy||uncertain||command.pending.current} freshness={basis.input_freshness}/>
+  <ManualBasisEvidence basis={basis} c={c}/>
   {!current&&<p className="alert warning" role="status">{basis.target_date!==day?
    w('Негіз басқа ауысым күніне сақталған. Бүгінгі күн үшін порцияларды қайта таңдаңыз.','Основание сохранено на другую смену. Для сегодняшней закупки выберите порции заново.'):
    w('Сақталған мәзір немесе рецептура өзгерген немесе расталмады. Порцияларды қайта тексеріңіз.','Сохранённое меню или рецептура изменились либо не подтверждены. Заново проверьте порции.')}</p>}
-  <p>{w('Есеп осы күнгі саналған қалдықтарды, жарамды партияларды, жеткізу шарттарын және бюджетті ескереді. Нәтижені басқарушы бөлек бекітеді.','Расчёт учтёт посчитанные на эту дату остатки, годные партии, условия поставщиков и бюджет. Готовую закупку управляющий утверждает отдельно.')}</p>
-  {!run&&<><label>{w('Сатып алу бюджеті, ₸','Бюджет закупки, ₸')}<input inputMode="decimal" maxLength={13} value={budget} disabled={busy||uncertain||!current} onChange={e=>{
+  <section className="manual-history" data-testid="manual-basis-activity"><h3>{w('Осы порциялар бойынша есептер','Расчёты по этим порциям')}</h3>
+   {activity.loading&&<p role="status">{w('Бұрынғы есептер тексерілуде…','Проверяем предыдущие расчёты…')}</p>}
+   {activity.error&&<p role="alert">{w('Осы порцияларға қатысты есептер расталмады.','Не удалось проверить расчёты по этим порциям.')} <button type="button" className="text-button" onClick={activity.reload}>{c.t('retry')}</button></p>}
+   {(activity.partial||activity.unknown>0)&&<p role="status">{w('Есептер тарихы толық расталмады.','История расчётов подтверждена не полностью.')} <button type="button" className="text-button" onClick={activity.reload}>{c.t('retry')}</button></p>}
+   {!listed&&complete&&<p role="status">{w('Бұл порциялар бойынша есептер әзірге жоқ.','По этим порциям пока нет расчётов.')}</p>}
+   {listed&&<ManualActivityRows c={c} items={activity.items} disabled={busy||uncertain||!!run} openResult={id=>void openResult(id)} openRun={id=>{setExistingRun(id);setError(null)}}/>}
+   {activity.next&&!activity.error&&<button type="button" className="text-button" disabled={activity.loading} onClick={activity.more}>{w('Бұрынғы есептерді көрсету','Показать предыдущие расчёты')}</button>}
+   {!run&&!existingRun&&writer&&current&&listed&&complete&&!uncertain&&<>
+    <p>{w('Алдыңғы нұсқаларды тексеріңіз. Қайта есептеу жеке нұсқа жасайды. Екі сатып алуды да бекітсеңіз, бір қажеттілік екі рет есептелуі мүмкін.','Проверьте предыдущие варианты. Новый расчёт создаст отдельную закупку. Если утвердить обе, одна потребность может быть учтена дважды.')}</p>
+    {!newVariant&&<button type="button" className="button secondary" onClick={()=>setVariant(activity.first)}>{w('Басқа нұсқаны есептеу','Рассчитать другой вариант')}</button>}</>}
+  </section>
+  {queueVisible&&!run&&<><p>{w('Есеп осы күнгі саналған қалдықтарды, жарамды партияларды, жеткізу шарттарын және бюджетті ескереді. Нәтижені басқарушы бөлек бекітеді.','Расчёт учтёт посчитанные на эту дату остатки, годные партии, условия поставщиков и бюджет. Готовую закупку управляющий утверждает отдельно.')}</p>
+   <label>{w('Сатып алу бюджеті, ₸','Бюджет закупки, ₸')}<input inputMode="decimal" maxLength={13} value={budget} disabled={busy||uncertain||!current} onChange={e=>{
     setBudget(e.target.value.replace(',','.'));key.current='';setError(null);
    }}/></label>
    {!!suggested&&!recovered&&suggested===budget&&<small>{w('Бюджет сілтемеден алынды. Есептеуді бастамас бұрын соманы тексеріңіз.','Бюджет подставлен из ссылки. Проверьте сумму перед запуском расчёта.')}</small>}
    {!!budget&&!validManualBudget(budget)&&<small>{w('0–1 000 000 000 ₸. Үтірден кейін екі таңбаға дейін.','От 0 до 1 000 000 000 ₸, до двух знаков после запятой.')}</small>}
    <Button disabled={!c.online||!api.csrf||busy||!validManualBudget(budget)||!current&&!uncertain} onClick={queue}>
     {uncertain?w('Есептеу тапсырмасын тексеру','Проверить запуск расчёта'):w('Осы порциялар бойынша сатып алуды есептеу','Рассчитать закупку по этим порциям')}</Button></>}
-  {!!run&&<JobPanel key={run+':'+attempt} runId={run} t={c.t} onDone={result=>void openResult(result)} onDismiss={()=>{
-   setRun('');key.current='';storeRecovery(recovery,null);setError(null);
+  {!!(run||existingRun)&&<JobPanel key={(run||existingRun)+':'+attempt} runId={run||existingRun} t={c.t} onDone={result=>void openResult(result,!!run)} onDismiss={()=>{
+   if(run){setRun('');key.current='';storeRecovery(recovery,null)}setExistingRun('');setError(null);setVariant('');activity.reload();
   }}/>}
   <Failure c={c} error={error}/>
-  {run&&!!error&&<button className="text-button" onClick={()=>setAttempt(x=>x+1)}>{w('Нәтижені қайта тексеру','Повторно проверить результат')}</button>}
-  {!busy&&!uncertain&&!run&&<button className="text-button" type="button" onClick={()=>c.go(basisUrl(c.branch))}>{w('Басқа порцияларды таңдау','Выбрать другие порции')}</button>}
+  {(run||existingRun)&&!!error&&<button className="text-button" onClick={()=>setAttempt(x=>x+1)}>{w('Нәтижені қайта тексеру','Повторно проверить результат')}</button>}
+  {!busy&&!uncertain&&!run&&!existingRun&&<button className="text-button" type="button" onClick={()=>c.go(basisUrl(c.branch))}>{w('Сақталған порцияларға оралу','Вернуться к сохранённым порциям')}</button>}
  </div>;
 }
 
@@ -217,14 +251,16 @@ export default function ManualProcurement({context:c}:{context:Context}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru,day=manualTarget(c);
  const query=new URLSearchParams(c.route.split('?')[1]||''),id=query.get('manual_basis_id'),branch=query.get('branch_id');
  const budget=query.get('budget')||'',suggested=validManualBudget(budget)?budget:'';
- if(!day||!['admin','manager'].includes(c.user.role))return <p className="alert warning" role="status">{w('Осы филиалда қолмен сатып алуды есептеу қолжетімсіз.','Ручной расчёт закупки для этого филиала недоступен.')}</p>;
+ const writer=['manager','admin'].includes(c.user.role);
+ if(!day||!writer&&c.user.role!=='analyst')return <p className="alert warning" role="status">{w('Осы филиалда қолмен сатып алуды есептеу қолжетімсіз.','Ручной расчёт закупки для этого филиала недоступен.')}</p>;
  if(id!==null&&(!manualId(id)||branch!==c.branch)||branch!==null&&branch!==c.branch)return <p className="alert warning" role="alert">
   {w('Сілтеме таңдалған филиалға сәйкес келмейді.','Ссылка не соответствует выбранному филиалу.')} <button className="text-button" onClick={()=>c.go(basisUrl(c.branch))}>
   {w('Жаңа есеп бастау','Начать новый расчёт')}</button></p>;
  return <section className="panel manual-procurement" data-testid="manual-procurement">
   <h2>{w('Өз порцияларыңыз бойынша сатып алу','Закупка по своим порциям')}</h2>
-  <p>{w('Порцияларды басқарушы белгілейді. Сату тарихы қажет емес.','Порции задаёт управляющий. История продаж для этого расчёта не требуется.')} <strong>{date(day)}</strong> · {c.branchName||c.branch}</p>
-  {id?<Saved key={JSON.stringify([scope(c,day),id,suggested,api.csrf])} c={c} day={day} id={id} suggested={suggested}/>:
-   <Create key={scope(c,day)+api.csrf} c={c} day={day}/>}
+  {!id&&<p>{w('Порцияларды басқарушы белгілейді. Сату тарихы қажет емес.','Порции задаёт управляющий. История продаж для этого расчёта не требуется.')} <strong>{date(day)}</strong> · {c.branchName||c.branch}</p>}
+  {id?<Saved key={JSON.stringify([scope(c,day),id,suggested,api.csrf])} c={c} day={day} id={id} suggested={suggested}/>:<>
+   <ManualBasisHistory key={scope(c,day)+api.csrf} c={c} today={day}/>
+   {writer&&<><h3>{w('Жаңа порцияларды енгізу','Ввести новые порции')}</h3><Create key={scope(c,day)+api.csrf} c={c} day={day}/></>}</>}
  </section>;
 }

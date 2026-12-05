@@ -7064,27 +7064,68 @@
         }
       }
     },
-    "/api/v1/procurement/manual-bases/preview": {
-      "post": {
-        "summary": "Preview Manual Basis",
-        "operationId": "preview_manual_basis_api_v1_procurement_manual_bases_preview_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ManualBasisInput"
-              }
+    "/api/v1/procurement/manual-bases": {
+      "get": {
+        "summary": "Saved Menus",
+        "operationId": "saved_menus_api_v1_procurement_manual_bases_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
             }
           },
-          "required": true
-        },
+          {
+            "name": "target_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Target Date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BasisPreview"
+                  "$ref": "#/components/schemas/MenuPage"
                 }
               }
             }
@@ -7100,9 +7141,7 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/procurement/manual-bases": {
+      },
       "post": {
         "summary": "Create Manual Basis",
         "operationId": "create_manual_basis_api_v1_procurement_manual_bases_post",
@@ -7135,6 +7174,123 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BasisReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/procurement/manual-bases/{basis_id}/activity": {
+      "get": {
+        "summary": "Saved Menu Activity",
+        "operationId": "saved_menu_activity_api_v1_procurement_manual_bases__basis_id__activity_get",
+        "parameters": [
+          {
+            "name": "basis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Basis Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculationPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/procurement/manual-bases/preview": {
+      "post": {
+        "summary": "Preview Manual Basis",
+        "operationId": "preview_manual_basis_api_v1_procurement_manual_bases_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualBasisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasisPreview"
                 }
               }
             }
@@ -8571,6 +8727,52 @@
   },
   "components": {
     "schemas": {
+      "ActivityCounts": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "default": 0
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "ready": {
+            "type": "integer",
+            "title": "Ready",
+            "default": 0
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved",
+            "default": 0
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected",
+            "default": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "default": 0
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ActivityCounts"
+      },
       "Analog": {
         "properties": {
           "meal_id": {
@@ -9050,6 +9252,133 @@
           "input_freshness"
         ],
         "title": "BasisView"
+      },
+      "Calculation": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "failed",
+              "ready",
+              "approved",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "plan_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Version"
+          },
+          "budget": {
+            "type": "string",
+            "title": "Budget"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "run_id",
+          "plan_id",
+          "plan_version",
+          "budget",
+          "created_at"
+        ],
+        "title": "Calculation"
+      },
+      "CalculationPage": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "basis_id": {
+            "type": "string",
+            "title": "Basis Id"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "preview_fingerprint": {
+            "type": "string",
+            "title": "Preview Fingerprint"
+          },
+          "public_context": {
+            "$ref": "#/components/schemas/HistoryContext"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Calculation"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial"
+          },
+          "unknown_count": {
+            "type": "integer",
+            "title": "Unknown Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "basis_id",
+          "target_date",
+          "preview_fingerprint",
+          "public_context",
+          "items",
+          "next_cursor",
+          "partial",
+          "unknown_count"
+        ],
+        "title": "CalculationPage"
       },
       "CancelInput": {
         "properties": {
@@ -11633,6 +11962,73 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HistoryContext": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "data_origin": {
+            "type": "string",
+            "enum": [
+              "REAL",
+              "SYNTHETIC"
+            ],
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "enum": [
+              "TEST",
+              "PILOT",
+              "DEMO"
+            ],
+            "title": "Usage Mode"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "data_origin",
+          "usage_mode",
+          "timezone",
+          "currency",
+          "source"
+        ],
+        "title": "HistoryContext"
+      },
       "ImportInput": {
         "properties": {
           "kind": {
@@ -13160,6 +13556,58 @@
           "channels"
         ],
         "title": "MenuChannelComparison"
+      },
+      "MenuPage": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "public_context": {
+            "$ref": "#/components/schemas/HistoryContext"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedMenu"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "target_date",
+          "public_context",
+          "items",
+          "next_cursor",
+          "partial"
+        ],
+        "title": "MenuPage"
       },
       "MissedOffer": {
         "properties": {
@@ -15763,6 +16211,53 @@
           "scenario_date"
         ],
         "title": "RunResponse"
+      },
+      "SavedMenu": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "actor_id": {
+            "type": "string",
+            "title": "Actor Id"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "meal_count": {
+            "type": "integer",
+            "title": "Meal Count"
+          },
+          "total_portions": {
+            "type": "integer",
+            "title": "Total Portions"
+          },
+          "preview_fingerprint": {
+            "type": "string",
+            "title": "Preview Fingerprint"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/ActivityCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "actor_id",
+          "created_at",
+          "meal_count",
+          "total_portions",
+          "preview_fingerprint",
+          "activity"
+        ],
+        "title": "SavedMenu"
       },
       "ServiceEndDeclaration": {
         "properties": {

@@ -56,6 +56,15 @@ test('first shift without sales calculates raw ingredients and a two-pack purcha
  await manual.getByRole('button',{name:'Сохранить эти порции'}).click();
  await expect(page).toHaveURL(/manual_basis_id=/);const savedUrl=page.url(),basisId=new URL(savedUrl).searchParams.get('manual_basis_id');
  await page.reload();await expect(manual.getByText(/Внёс сотрудник/)).toBeVisible();
+ // Capture the browser's printable document and return without opening an OS print dialog.
+ await page.evaluate(()=>{window.print=()=>{
+  (window as any).__manualPrinted=[...document.querySelectorAll('[data-testid="manual-portion-paper"] tbody tr')].map(tr=>
+   [tr.querySelector('small')?.textContent,tr.lastElementChild?.textContent]);
+  window.dispatchEvent(new Event('afterprint'));
+ }});
+ await manual.getByRole('button',{name:'Распечатать меню для повара',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__manualPrinted)).toEqual([[f.meal_id,'4']]);
+ await expect(page.getByTestId('manual-portion-paper')).toHaveCount(0);
  await manual.getByLabel('Бюджет закупки, ₸').fill('100.00');
  await manual.getByRole('button',{name:'Рассчитать закупку по этим порциям'}).click();
  await expect(page).toHaveURL(/\/procurement\/[a-zA-Z0-9_-]+$/,{timeout:90000});
@@ -85,4 +94,20 @@ test('first shift without sales calculates raw ingredients and a two-pack purcha
  expect((await get(ledger)).ledger).toBeNull();
  await page.goto(savedUrl);await expect(page.getByTestId('manual-procurement').getByText(/Внёс сотрудник/)).toBeVisible();
  expect(writes).toEqual(['/stock/recipe-requirements','/procurement/manual-bases/preview','/procurement/manual-bases','/procurement','/plans/'+planId+'/approve']);
+ const restored=await page.context().newPage(),restoredWrites:string[]=[];
+ restored.on('request',request=>{if(request.method()!=='GET'&&new URL(request.url()).pathname.startsWith('/api/v1/'))restoredWrites.push(request.method())});
+ await restored.goto('/procurement');
+ await restored.getByRole('button',{name:'Рассчитать закупку по своим порциям',exact:true}).click();
+ const history=restored.getByTestId('manual-basis-history');
+ await expect(history).toContainText('Блюд · 1 / Порций · 4');await expect(history).toContainText('Утверждено · 1');
+ const lunch=history.getByRole('link',{name:'Первая смена',exact:true});
+ expect(new URL(await lunch.getAttribute('href')!,restored.url()).searchParams.get('manual_basis_id')).toBe(basisId);
+ await lunch.click();
+ const activity=restored.getByTestId('manual-basis-activity');
+ await expect(activity).toContainText('Утверждено · v2');await expect(activity).toContainText('Бюджет 100 ₸');
+ await expect(restored.getByLabel('Бюджет закупки, ₸')).toHaveCount(0);
+ await activity.getByRole('link',{name:'Открыть закупку',exact:true}).click();
+ await expect(restored).toHaveURL(new RegExp('/procurement/'+planId+'$'));await expect(restored.getByRole('button',{name:/Скачать заявку · Artificial supplier/})).toBeVisible();
+ expect((await get('/plans'+branch)).total).toBe(1);expect(restoredWrites).toEqual([]);
+ await restored.close();
 });

@@ -1,0 +1,75 @@
+{
+  "scope": "Local Windows; generated fixtures; no enterprise or cloud claims",
+  "history_backend": {
+    "command": "PYTHONPATH=tests python -X utf8 -m unittest test_manual_procurement_history test_ui_copy -q",
+    "passed": 9,
+    "seconds": 26.339,
+    "database": "SQLite"
+  },
+  "history_browser": {
+    "command": "Playwright manual_procurement.spec.ts with .cache/stock-count-sheet-dec06.config.ts",
+    "passed": 11,
+    "runs": [
+      {
+        "passed": 9,
+        "seconds": 48.4
+      },
+      {
+        "passed": 2,
+        "seconds": 32.0
+      }
+    ],
+    "final_scoped_recheck": {
+      "passed": 1,
+      "seconds": 13.1
+    },
+    "overlap_note": "Recheck overlaps the eleven tests; counts are not added as unique tests."
+  },
+  "live_browser": {
+    "suite": "pilot",
+    "channel": "chrome",
+    "web_mode": "production",
+    "status": "completed",
+    "cases": [
+      {
+        "case": "manual_procurement",
+        "expected_tests": 1,
+        "status": "passed",
+        "passed_tests": 1,
+        "skipped_tests": 0,
+        "elapsed_seconds": 49.67
+      }
+    ],
+    "pending_cases": []
+  },
+  "printed_menu": {
+    "command": "Playwright manual_portion_print.spec.ts with .cache/pick-round-dec05.cjs",
+    "passed": 3,
+    "seconds": 39.6,
+    "pdf": {
+      "pages": 54,
+      "dish_ids_in_order": 1000,
+      "pages_with_header": 54,
+      "pages_with_source_and_folio": 54,
+      "final_dish": 1000
+    },
+    "visually_inspected_pages": [
+      1,
+      54
+    ],
+    "physical_printer": false
+  },
+  "web_build": {
+    "command": "npm run build",
+    "status": "passed",
+    "vite_seconds": 11.88,
+    "advisory": "Main chunk exceeds 500 kB"
+  },
+  "not_tested": [
+    "PostgreSQL",
+    "cloud deployment",
+    "physical printer or phone",
+    "enterprise data"
+  ],
+  "source_binding_note": "Full scoped source and immutable menu are checked. Activity does not load Job.snapshot; damaged or incomplete evidence stays unknown. Browsing does not enqueue. Independent simultaneous commands are not promised to be deduplicated."
+}

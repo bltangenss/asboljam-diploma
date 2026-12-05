@@ -71,7 +71,8 @@ export function savedManualBasis(value:unknown,c:Context,id:unknown,day:string):
  if(!obj(value)||!manualId(id)||value.id!==id||value.version!=='manual-basis-v1'||
    !label(value.actor_id,128)||typeof value.created_at!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/.test(value.created_at)||
    !Number.isFinite(Date.parse(value.created_at)))return false;
- return value.created_at===value.public_context?.as_of_utc&&manualPreview(value,c,day);
+ return value.created_at===value.public_context?.as_of_utc&&
+  (value.public_context?.data_origin!=='REAL'||value.public_context.as_of_date===day)&&manualPreview(value,c,day);
 }
 
 export function validManualBudget(value:string){

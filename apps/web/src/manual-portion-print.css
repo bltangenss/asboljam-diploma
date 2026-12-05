@@ -1,0 +1,17 @@
+.manual-portion-print-action>.button{max-width:100%;white-space:normal}
+@media print{
+ @page manual-portions{size:A4 portrait;margin:16mm 14mm 18mm;@bottom-right{content:counter(page) " / " counter(pages);font:8pt Arial,sans-serif}}
+ body.production-print-active>.manual-portion-paper{page:manual-portions}
+ .manual-portion-paper .production-print-heading>p{overflow-wrap:anywhere}
+ .manual-portion-paper small{display:block;font-size:8pt;font-weight:400;overflow-wrap:anywhere}
+ .manual-portion-paper .production-print-table{font-size:10pt}
+ .manual-portion-paper col:nth-child(1){width:54%}
+ .manual-portion-paper col:nth-child(2){width:29%}
+ .manual-portion-paper col:nth-child(3){width:17%}
+ .manual-portion-paper .production-print-table thead th{width:auto}
+ .manual-portion-paper .production-print-table .manual-portion-context{text-align:left;font-size:8pt}
+ .manual-portion-paper .production-print-table tbody th{width:auto}
+ .manual-portion-paper .production-print-table tbody td:nth-child(2){text-align:left}
+ .manual-portion-paper .production-print-table td,.manual-portion-paper .production-print-table th{padding:2mm;white-space:normal}
+ .manual-portion-paper .manual-portion-totals{break-after:avoid;font-weight:700}
+}
