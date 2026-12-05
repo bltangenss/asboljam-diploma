@@ -7,7 +7,7 @@ import uuid
 from sqlalchemy import func, select
 
 from apps.api.data_policy import policy_context
-from apps.api.db import Audit, DayClosure, Forecast, Idempotency
+from apps.api.db import Audit, DayClosure, Forecast, Idempotency, Organization
 from apps.api.forecast_debrief import DebriefNote
 from apps.api.forecast_review import review_period
 import test_forecast_review as f
@@ -103,3 +103,51 @@ class ForecastDebriefTests(unittest.TestCase):
         self.assertEqual(sorted(r.status_code for r in pair),[201,409])
         self.assertEqual(self.db.scalar(select(func.count()).select_from(DebriefNote)),2)
         self.assertEqual(self.db.scalar(select(func.count()).select_from(Idempotency)),2)
+
+    def test_note_retains_recorded_stockout_after_reopen_and_count_only_correction(self):
+        day = '2026-01-01'
+        self.db.get(Organization, 'one').data_policy = 'synthetic_only'
+        f.ForecastReviewTests.forecast(self, origin='SYNTHETIC', usage='DEMO', day=day)
+        closure = self.close(stockout=True, origin='SYNTHETIC', day=day)
+        def change_line(**fields):
+            lines = deepcopy(closure.lines)
+            lines[0].update(fields)
+            closure.lines = lines
+            self.db.commit()
+        change_line(stockout_time='13:30', replenished_time='13:50', unserved_portions=0)
+        client = self.http_client()
+        view = self.get(client, business_date=day).json()
+        observation = dict(unserved_portions=0, stockout_time='13:30', replenished_time='13:50',
+                           recorded_interval_minutes=20)
+        self.assertEqual(view['evidence']['stockout_observation'], observation)
+        response = self.post(client, view, business_date=day)
+        self.assertEqual(response.status_code, 201, response.text)
+        frozen = response.json()['note']['evidence']
+        closure.status = 'draft'
+        closure.version += 1
+        self.db.commit()
+        opened = self.get(client, business_date=day).json()
+        self.assertIsNone(opened['evidence']['stockout_observation'])
+        self.assertEqual(opened['notes'][0]['fact_state'], 'unverified')
+        closure.status = 'closed'
+        closure.version += 1
+        change_line(unserved_portions=None)
+        corrected = self.get(client, business_date=day).json()
+        self.assertEqual(corrected['evidence']['actual_units'], frozen['actual_units'])
+        self.assertIsNone(corrected['evidence']['stockout_observation']['unserved_portions'])
+        self.assertEqual(corrected['notes'][0]['evidence'], frozen)
+        self.assertEqual(corrected['notes'][0]['fact_state'], 'changed')
+        self.assertTrue(corrected['notes'][0]['closure_changed'])
+        self.assertNotEqual(corrected['evidence_fingerprint'], view['evidence_fingerprint'])
+        stale = self.post(client, view, business_date=day, expected_version=1, revision_reason='Count corrected')
+        self.assertEqual(stale.json()['detail']['code'], 'DEBRIEF_EVIDENCE_CHANGED')
+
+        # A note from before counts were captured retains only the old clocks.
+        stored = self.db.get(DebriefNote, response.json()['note']['id'])
+        stored.evidence = {k:v for k,v in frozen.items() if k != 'stockout_observation'}
+        self.db.commit()
+        change_line(unserved_portions=7)
+        history = self.get(client, business_date=day).json()
+        self.assertEqual(history['evidence']['stockout_observation']['unserved_portions'], 7)
+        self.assertNotIn('stockout_observation', history['notes'][0]['evidence'])
+        self.assertEqual(history['notes'][0]['fact_state'], 'unchanged')

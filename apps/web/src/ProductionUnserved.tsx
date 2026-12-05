@@ -5,7 +5,7 @@ import {checkedUnservedReport} from './unservedReportGuard';
 import {useWorkdayData} from './workdayData';
 import {matchesWorkspaceSource} from './workspaceSource';
 
-type Props={context:Context;forecast:Row;forecastId:string;mealId:string;mealName:string};
+type Props={context:Context;forecast:Row;forecastId:string;mealId:string;mealName:string;plannedPortions:number|null};
 const validDay=(day:unknown):day is string=>typeof day==='string'&&day.length===10&&shiftDate(day,0)===day;
 
 function periodFor({context:c,forecast:f,forecastId,mealId}:Props){
@@ -55,10 +55,32 @@ function UnservedDialog(props:Props&{label:string;close:()=>void}){
      w('Осы кезеңге қызмет көрсетілген расталған жабық ауысымдар жоқ.','За этот период нет подтверждённых закрытых смен с обслуживанием.')}</p>
      :<><p>{w('Саналған жағдайларда берілмеген порциялар','Не выдано порций по подсчитанным случаям')} · <strong>{t.unserved_from_counted===null?w('саны белгісіз','количество неизвестно'):fmt(t.unserved_from_counted)}</strong></p>
       <p>{w('Тағам біткен күндер','Дней, когда блюдо закончилось')} · {t.cases}. {w('Порция саналды','Считали порции')} · {t.counted_cases}. {w('Нөл порция тіркелді','Записали ноль порций')} · {t.zero_cases}. {w('Порция саналмады','Не считали порции')} · {t.unknown_cases}.</p>
+      <PlanServiceCheck context={c} portions={props.plannedPortions} observations={report.meals[0].observations}/>
       <details><summary>{w('Күндер бойынша уақыт белгілері','Отметки времени по дням')}</summary>
        <UnservedObservations context={c} rows={report.meals[0].observations}/>
       </details></>}
     <p className="production-help">{w('Бұл — қазір жабық тұрған ауысымдардағы қызметкерлердің жазбалары. Кейін жабылған немесе түзетілген ауысым қорытындыны өзгертеді. Сатылым болжамы бөлек сақталады. Дайындау санын өзіңіз таңдайсыз.',
      'Сведения взяты из актуальных закрытых смен. Позднее закрытие или исправление меняет сводку. Прогноз продаж хранится отдельно. Количество для приготовления выбираете вы.')}</p></>}
  </dialog>;
+}
+
+function PlanServiceCheck({context:c,portions,observations}:{context:Context;portions:number|null;observations:Row[]}){
+ const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
+ if(portions===null)return <p>{w('Өткен ауысымдармен салыстыру үшін кестеде дайындау санын енгізіңіз.','Введите в таблице количество для приготовления, чтобы сравнить его с прошлыми сменами.')}</p>;
+ const recorded=observations.filter(o=>o.units_sold!=null);
+ if(!recorded.length)return null;
+ const below=recorded.map(o=>({
+  day:o.business_date, sold:o.units_sold as number, unserved:o.unserved_portions as number|null,
+  minimumGap:o.units_sold+(o.unserved_portions??0)-portions,
+ })).filter(o=>o.minimumGap>0);
+ return <section aria-label={w('Жоспарды ауысымдармен салыстыру','Сравнение плана со сменами')}>
+  <h4>{w('Дайындау жоспары','План приготовления')} · {fmt(portions)} {w('порция','порц.')}</h4>
+  {below.length>0?<><p>{w('Мына күндері тіркелген сұраныс жоспардан асқан.','В эти дни зарегистрированных запросов было больше, чем порций в плане.')}</p>
+   <ul>{below.map(o=><li key={o.day}>{date(o.day)} · {w('сатылды','продали')} {fmt(o.sold)} · {o.unserved===null?w('берілмеген порциялар саналмаған','невыданные не считали'):w('берілмеді','не выдали')+' '+fmt(o.unserved)}
+    {' · '}{w('кемінде','не хватило бы как минимум')} {fmt(o.minimumGap)} {w('порция жетпес еді','порц.')}</li>)}</ul></>:
+   <p>{w('Салыстырылған ауысымдарда тіркелген сұраныс осы саннан аспады.','В сравниваемых сменах зарегистрированные запросы укладывались в это количество.')}</p>}
+  <p className="production-help">{w('Салыстырылған ауысымдар','Смен для сравнения')} · {recorded.length} / {observations.length}. {w(
+   'Сатылған порциялар мен ауысым соңына дейін берілмеген, саналған порциялар ескерілді. Санау жүргізілмеген күні тек сатылым белгілі.',
+   'Учтены продажи и подсчитанные порции, которые гости так и не получили к концу смены. В дни без подсчёта известны только продажи.')}</p>
+ </section>;
 }

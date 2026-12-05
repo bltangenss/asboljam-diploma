@@ -60,6 +60,7 @@ def current_evidence(db, org, branch, day, meal, context):
     review = reconcile_day(db,org,branch,day,context=context)
     row = next((r for r in review['rows'] if r['meal_id']==meal), {})
     confirmed = row.get('fact_status')=='closed'
+    observation = row.get('stockout_observation') if confirmed else None
     source_status='scenario'
     if context['data_origin']=='REAL':
         forecast=db.get(Forecast,review['forecast_id']) if review['forecast_id'] else None
@@ -70,8 +71,9 @@ def current_evidence(db, org, branch, day, meal, context):
                 forecast_source_status=source_status,
                 actual_units=row.get('actual_units') if confirmed else None, delta=row.get('delta'), fact_status=row.get('fact_status','missing'),
                 fact_identity=row.get('fact_identity'), stockout=row.get('stockout') if confirmed else None,
-                stockout_time=row.get('stockout_time') if confirmed else None,
-                replenished_time=row.get('replenished_time') if confirmed else None, closure_status=review['closure_status'],
+                stockout_observation=observation,
+                stockout_time=observation.get('stockout_time') if observation else None,
+                replenished_time=observation.get('replenished_time') if observation else None, closure_status=review['closure_status'],
                 closure_version=review['closure_version'], data_origin=context['data_origin'], usage_mode=context['usage_mode'])
 
 
@@ -94,8 +96,22 @@ def public_note(note, current):
     elif current['fact_status'] != 'closed' or current['fact_identity'] is None:
         fact_state = 'unverified'
     else:
-        fields = ('fact_identity','actual_units','stockout','stockout_time','replenished_time')
-        fact_state = 'unchanged' if all(current[k]==saved[k] for k in fields) else 'changed'
+        fact_state = 'unchanged'
+        if any(current[key] != saved[key] for key in ('actual_units', 'stockout')):
+            fact_state = 'changed'
+        elif 'stockout_observation' in saved:
+            if saved['stockout_observation'] is not None and current['stockout_observation'] is None:
+                fact_state = 'unverified'
+            elif saved['stockout_observation'] != current['stockout_observation']:
+                fact_state = 'changed'
+        elif saved.get('stockout'):
+            # Older versions recorded only clocks. They cannot prove that the
+            # unserved count changed, even when today's count is explicit zero.
+            times = ('stockout_time', 'replenished_time')
+            if current['stockout_observation'] is None and any(saved.get(k) is not None for k in times):
+                fact_state = 'unverified'
+            elif any(saved.get(k) != current[k] for k in times):
+                fact_state = 'changed'
     return dict(id=note.id, business_date=note.business_date, meal_id=note.meal_id, version=note.version,
                 classification=note.classification, category=note.category, text=note.note, recorded_at=note.recorded_at,
                 revision_reason=note.revision_reason, actor_id=note.actor_id, evidence=saved, fact_state=fact_state,

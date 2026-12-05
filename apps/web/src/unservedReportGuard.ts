@@ -34,6 +34,7 @@ export function checkedUnservedReport(report:Row|null,c:Context,from:string,to:s
   for(const obs of row.observations){
    const d=obs?.business_date,q=obs?.unserved_portions;
    if(typeof d!=='string'||shiftDate(d,0)!==d||d<from||d>to||dates.has(d)||!whole(obs.closure_version)||obs.closure_version<1
+      ||(obs.units_sold!=null&&(!whole(obs.units_sold)||obs.units_sold>1_000_000_000))
       ||(q!==null&&(!whole(q)||q>1_000_000_000)))return false;
    const start=clockMinutes(obs.stockout_time),end=clockMinutes(obs.replenished_time);
    if((obs.stockout_time!=null&&start===null)||(obs.replenished_time!=null&&end===null))return false;

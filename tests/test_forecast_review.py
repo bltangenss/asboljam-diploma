@@ -8,6 +8,8 @@ import time
 import unittest
 from unittest.mock import patch
 import uuid
+import hashlib
+import json
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -219,6 +221,57 @@ class ForecastReviewTests(unittest.TestCase):
         review_period(self.db, 'one', '1', 1, date.fromisoformat(DAY))
         self.assertEqual(self.db.scalar(select(func.count()).select_from(ReconciliationSnapshot)), 2)
 
+    def test_unsealed_real_day_does_not_supply_unserved_counts(self):
+        self.forecast()
+        closure = self.close(stockout=True)
+        closure.lines = [dict(closure.lines[0], unserved_portions=9), closure.lines[1]]
+        self.db.commit()
+        review = reconcile_day(self.db, 'one', '1', DAY)
+        self.assertIsNone(review['fact_finalization'])
+        self.assertIsNone(review['rows'][0]['stockout_observation'])
+        self.assertEqual(review['rows'][0]['actual_units'], 12)
+
+    def test_synthetic_unknown_count_ambiguous_day_and_changed_fact(self):
+        self.db.get(Organization, 'one').data_policy = 'synthetic_only'
+        closure = self.close(origin='SYNTHETIC', stockout=True)
+        first, other = closure.lines
+        def observe(lines):
+            closure.lines = lines
+            self.db.commit()
+            return reconcile_day(self.db, 'one', '1', DAY)['rows'][0]['stockout_observation']
+        self.assertEqual(observe([first, other]), {
+            'unserved_portions': None, 'stockout_time': None, 'replenished_time': None, 'recorded_interval_minutes': None})
+        case = dict(first, unserved_portions=3, stockout_time='23:50', replenished_time='00:05')
+        self.assertEqual(observe([case, other]), {
+            'unserved_portions': 3, 'stockout_time': '23:50', 'replenished_time': '00:05', 'recorded_interval_minutes': None})
+        for lines in ([case, other, other], [dict(case, unserved_portions=True), other],
+                      [dict(case, units_sold=11), other], [case, None]):
+            with self.subTest(lines=lines):
+                self.assertIsNone(observe(lines))
+        closure.data_origin = 'REAL'
+        self.assertIsNone(observe([case, other]))
+
+    def test_refresh_enriches_a_legacy_snapshot_once_with_unchanged_inputs(self):
+        self.db.get(Organization, 'one').data_policy = 'synthetic_only'
+        closure = self.close(origin='SYNTHETIC', not_offered=('1', '2'))
+        # Recreate the persisted fingerprint layout used before measured stockouts.
+        legacy_inputs = dict(closure=dict(version=closure.version, status='closed', lines=closure.lines,
+            is_open=1, closed_at=closure.closed_at), facts=[None, None], forecast=None, forecast_id=None,
+            job_created=None, job_finished=None, working=None, timezone='Asia/Qyzylorda',
+            data_origin='SYNTHETIC', usage_mode='DEMO', finalization_timing=None, fact_finalization=None)
+        encoded = json.dumps(legacy_inputs, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+        digest = hashlib.sha256(encoded).hexdigest()
+        legacy = {'date': DAY, 'fact_fingerprint': digest, 'rows': [{'meal_id': '1'}, {'meal_id': '2'}]}
+        self.db.add(ReconciliationSnapshot(id='archived-review', organization_id='one', branch_id='1',
+            target_date=DAY, version=1, input_sha256=digest, document=deepcopy(legacy)))
+        self.db.commit()
+        updated = capture_day_snapshot(self.db, 'one', '1', DAY)
+        self.db.commit()
+        self.assertEqual(updated.version, 2)
+        self.assertEqual([row['stockout_observation'] for row in updated.document['rows']], [None, None])
+        self.assertEqual(capture_day_snapshot(self.db, 'one', '1', DAY).id, updated.id)
+        self.assertEqual(self.db.get(ReconciliationSnapshot, 'archived-review').document, legacy)
+
     def test_working_plan_compares_its_own_baseline_and_late_choice_cannot_replace_early(self):
         earlier = self.forecast('plan-source', point=(10, 20))
         self.forecast('day-source', created='2026-09-30T18:30:00+00:00', finished='2026-09-30T18:40:00+00:00', point=(50, 60))
@@ -306,6 +359,7 @@ class ForecastReviewTests(unittest.TestCase):
         self.forecast();client = self.http_client()
         lines = [{'meal_id': str(index + 1), 'state': 'sold', 'units_sold': units, 'available_portions': 20,
                   'stockout_flag': 0, 'promo': 0, 'price_kzt': '1000'} for index, units in enumerate((12, 16))]
+        lines[0].update(stockout_flag=1, stockout_time='13:30', replenished_time='14:05', unserved_portions=7)
         def request(method, path, body):
             response = client.request(method, '/api/v1/day-close' + path, json=body,
                                        headers={'Idempotency-Key': uuid.uuid4().hex})
@@ -316,20 +370,34 @@ class ForecastReviewTests(unittest.TestCase):
         closed = request('POST', '/close', {**base, 'expected_version': draft['version']})
         first = client.get('/api/v1/forecast-review', params={'branch_id': '1', 'days': 1}).json()
         self.assertEqual(len(first['history']), 1)
+        observed = {'unserved_portions': 7, 'stockout_time': '13:30', 'replenished_time': '14:05',
+                    'recorded_interval_minutes': 35}
+        self.assertEqual(first['rows'][0]['stockout_observation'], observed)
+        self.assertIsNone(first['rows'][1]['stockout_observation'])
+        self.assertEqual(first['summary']['metrics']['mae'], 3)
         identifier = first['history'][0]['id']
         opened = request('POST', '/reopen', {**base, 'expected_version': closed['version'], 'reason': 'Receipt correction'})
         during = client.get('/api/v1/forecast-review', params={'branch_id': '1', 'days': 1, 'end_date': DAY}).json()
         self.assertEqual(during['summary']['metrics']['n'], 0)
         self.assertEqual(during['days'][0]['closure_status'], 'draft')
+        self.assertIsNone(during['rows'][0]['stockout_observation'])
         lines[0]['units_sold'] = 13
+        lines[0]['unserved_portions'] = 0
         corrected = request('PUT', '', {**base, 'expected_version': opened['version'], 'is_open': 1, 'lines': lines})
         request('POST', '/close', {**base, 'expected_version': corrected['version'], 'correction_reason': 'Corrected receipt total'})
         latest = client.get('/api/v1/forecast-review', params={'branch_id': '1', 'days': 1}).json()
         self.assertEqual(len(latest['history']), 2)
         self.assertEqual(latest['rows'][0]['actual_units'], 13)
+        self.assertEqual(latest['rows'][0]['stockout_observation'], dict(observed, unserved_portions=0))
         frozen = client.get('/api/v1/forecast-review/history/' + identifier).json()
         self.assertEqual(frozen['rows'][0]['actual_units'], 12)
+        self.assertEqual(frozen['rows'][0]['stockout_observation'], observed)
         self.assertEqual(frozen['closure_version'], closed['version'])
+        self.db.get(OrganizationSource, 'one').mapping_version = 'new-kitchen'
+        self.db.commit()
+        remapped = reconcile_day(self.db, 'one', '1', DAY)
+        self.assertFalse(remapped['fact_finalization']['valid'])
+        self.assertIsNone(remapped['rows'][0]['stockout_observation'])
 
 
 if __name__ == '__main__':

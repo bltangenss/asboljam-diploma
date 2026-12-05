@@ -14805,6 +14805,17 @@
             ],
             "title": "Unserved Portions"
           },
+          "units_sold": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Sold"
+          },
           "stockout_time": {
             "anyOf": [
               {

@@ -134,6 +134,11 @@ class UnservedReportTests(unittest.TestCase):
         self.assertEqual(doc['coverage']['distinct_stockout_days'], 3)
         self.assertEqual(doc['totals'], dict(cases=3,counted_cases=2,zero_cases=1,unknown_cases=1,unserved_from_counted=7))
         self.assertEqual([row['meal_id'] for row in doc['meals']], ['001'])
+        self.assertEqual([(row['units_sold'], row['unserved_portions']) for row in doc['meals'][0]['observations']],
+                         [(2, 7), (2, None), (2, 0)])
+        for invalid in [None, -1, '2', True, 1_000_000_001]:
+            legacy = dict(meal_id='001', state='sold', stockout_flag=1, unserved_portions=7, units_sold=invalid)
+            self.assertIsNone(_stockouts([legacy], include_sales=True)[0][1]['units_sold'])
         self.assertEqual(self.get(meal_id='1', **base).json()['totals']['unserved_from_counted'], 51)
         empty = self.get(meal_id='0001', **base).json()
         self.assertEqual((empty['total_meals'],empty['meals'],empty['totals']['unserved_from_counted']), (0,[],None))

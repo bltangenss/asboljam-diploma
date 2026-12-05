@@ -19,6 +19,7 @@ class StockoutObservation(BaseModel):
     business_date: date
     closure_version: int
     unserved_portions: int | None
+    units_sold: int | None = None
     stockout_time: str | None = None
     replenished_time: str | None = None
     recorded_interval_minutes: int | None = None
@@ -86,7 +87,7 @@ def _recorded_timing(line):
     return dict(stockout_time=start, replenished_time=end, recorded_interval_minutes=interval)
 
 
-def _stockouts(lines):
+def _stockouts(lines, *, include_sales=False):
     """Return one observation per distinct dish, or None if the archived day is ambiguous."""
     if not isinstance(lines, list) or not 1 <= len(lines) <= 1000:
         return None
@@ -106,7 +107,11 @@ def _stockouts(lines):
         if count is not None and (not stockout or type(count) is not int or not 0 <= count <= 1_000_000_000):
             return None
         if stockout:
-            observations.append((meal, dict(unserved_portions=count, **_recorded_timing(line))))
+            observation = dict(unserved_portions=count, **_recorded_timing(line))
+            if include_sales:
+                sold = line.get('units_sold')
+                observation['units_sold'] = sold if type(sold) is int and 0 <= sold <= 1_000_000_000 else None
+            observations.append((meal, observation))
     return observations
 
 
@@ -174,7 +179,7 @@ def unserved_report(db, org, branch, start, end, cursor, limit, *, meal_id=None,
         if closure.is_open == 0:
             coverage['closed_without_service_days'] += 1
             continue
-        observations = _stockouts(closure.lines)
+        observations = _stockouts(closure.lines, include_sales=before_plan_date is not None)
         if observations is None:
             coverage['excluded_closed_days'] += 1
             continue

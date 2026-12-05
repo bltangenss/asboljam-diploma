@@ -255,7 +255,7 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
     except (OverflowError, ValueError):
         raise DataPolicyError('REVIEW_DATE_RANGE_INVALID', 'Сверка кезеңінің күндерін тексеріңіз.') from None
     closure = db.get(DayClosure, (organization_id, branch_id, target))
-    fact_finalization = None
+    fact_finalization = latest_fact = None
     if context['data_origin'] == 'REAL':
         latest_fact = current_finalization(db, organization_id, branch_id, target)
         if latest_fact is not None:
@@ -276,7 +276,8 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
         RecordRevision.branch_id == branch_id, RecordRevision.kind == 'daily_sales',
         RecordRevision.after_data['date'].as_string() == target).order_by(RecordRevision.revision.desc())):
         revisions.setdefault(revision.natural_key, revision)
-    lines = {str(row['meal_id']): row for row in closure.lines} if closure else {}
+    archived_lines = closure.lines if closure and isinstance(closure.lines, list) else []
+    lines = {str(row['meal_id']): row for row in archived_lines if isinstance(row, dict) and row.get('meal_id') is not None}
     names = {str(row['meal_id']): row.get('meal_name') for row in rows_for(db, organization_id, 'meals')
              if row.get('data_origin') == context['data_origin']}
     # Missing historical meals must stay visible even if the current menu has changed.
@@ -284,6 +285,18 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
     rows = []
     trusted_closure = (closure is not None and closure.status == 'closed' and closure.data_origin == context['data_origin']
                        and (context['data_origin'] == 'SYNTHETIC' or bool(fact_finalization and fact_finalization['valid'])))
+    observations = {}
+    source = context.get('source')
+    same_source = (context['data_origin'] == 'SYNTHETIC' or
+                   bool(source and source.get('branch_id') == branch_id and latest_fact
+                        and latest_fact['source_context'] == context))
+    if trusted_closure and same_source and closure.is_open == 1:
+        # The REAL finalization above verifies both the signed shift and its canonical sales.
+        # Use the kitchen report's parser for duplicate dishes, counts and recorded times.
+        from .unserved_report import _stockouts
+        observations = {meal: {key: fact.get(key) for key in (
+            'unserved_portions', 'stockout_time', 'replenished_time', 'recorded_interval_minutes')}
+            for meal, fact in (_stockouts(archived_lines) or [])}
     for meal in meals:
         record, prediction, line = stored.get(meal), predictions.get(meal, {}), lines.get(meal, {})
         status = _fact_status(closure, line, record)
@@ -312,6 +325,7 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
             'actual_units': actual, 'delta': point - actual if paired else None,
             'absolute_error': abs(point - actual) if paired else None, 'interval_hit': interval,
             'stockout': stockout, 'stockout_time': line.get('stockout_time'), 'replenished_time': line.get('replenished_time'),
+            'stockout_observation': observations.get(meal) if status == 'closed' else None,
             'offering_status': offering,
             'fact_status': status, 'fact_identity': identity,
             'eligible_for_performance': paired and kind == 'prospective' and context['usage_mode'] == 'PILOT',
@@ -337,7 +351,10 @@ def reconcile_day(db, organization_id, branch_id, target, *, context=None):
         'forecast_id': forecast.id if forecast else None, 'job_created': job.created_at if job else None,
         'job_finished': job.finished_at if job else None, 'working': working, 'timezone': zone,
         'data_origin': context['data_origin'], 'usage_mode': context['usage_mode'], 'finalization_timing': finalization_timing,
-        'fact_finalization': fact_finalization})
+        'fact_finalization': fact_finalization,
+        # Domain-separate the enriched document even when all observations are unknown.
+        # An explicit refresh then appends a version without rewriting older snapshots.
+        'stockout_observations_v1': [(row['meal_id'], row['stockout_observation']) for row in rows]})
     matched = [row for row in rows if row['absolute_error'] is not None]
     return {'date': target, 'branch_id': branch_id, 'data_origin': context['data_origin'], 'usage_mode': context['usage_mode'],
         'timezone': zone, 'day_start_utc': cutoff.isoformat(), 'closure_status': closure.status if closure else 'none',

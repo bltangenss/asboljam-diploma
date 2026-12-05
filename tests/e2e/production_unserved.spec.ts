@@ -33,6 +33,7 @@ async function scenario(page:Page,options:Options={}){
   const dish=q.get('meal_id'),counts=empty?[]:control.mode==='known-zero'?[0]:dish==='001'?[7,0,null]:[null];
   const known=counts.filter((n):n is number=>n!==null),zeros=known.filter(n=>n===0).length;
   const end=q.get('date_to')!,observations=counts.map((unserved_portions,i)=>({unserved_portions,closure_version:2,
+   ...(control.mode==='archived-sales'?{units_sold:[2,9,10][i]}:{}),
    ...(dish==='001'&&i===0?{stockout_time:'13:30',replenished_time:'13:55',recorded_interval_minutes:25}:
     dish==='001'&&i===1?{stockout_time:'23:50',replenished_time:'00:10',recorded_interval_minutes:null}:
     dish==='001'?{replenished_time:'17:15',stockout_time:null,recorded_interval_minutes:null}:{}),
@@ -95,4 +96,23 @@ test('a delayed earlier dish and a superseded forecast source cannot populate th
  await page.unrouteAll({behavior:'wait'});
  const stale=await scenario(page,{changedSource:true});await stale.button('Сорпа').click();
  await expect(stale.dialog.getByRole('alert')).toContainText('Не удалось подтвердить дату плана или источник');expect(stale.calls).toHaveLength(0);
+});
+
+test('manual portions compare only with recorded requests and preserve missing counts',async({page})=>{
+ const {area,button,control,dialog}=await scenario(page);
+ control.mode='archived-sales';
+ const portions=area.getByRole('spinbutton',{name:'Приготовить · Сорпа'});
+ await portions.fill('8');
+ await button('Сорпа').click();
+ const check=dialog.getByRole('region',{name:'Сравнение плана со сменами'});
+ await expect(check.getByRole('listitem')).toHaveText([
+  /продали 2 · не выдали 7 · не хватило бы как минимум 1 порц\./,
+  /продали 9 · не выдали 0 · не хватило бы как минимум 1 порц\./,
+  /продали 10 · невыданные не считали · не хватило бы как минимум 2 порц\./,
+ ]);
+ await dialog.getByRole('button',{name:'Закрыть'}).click();
+ await portions.fill('10');
+ await button('Сорпа').click();
+ await expect(check).toContainText('зарегистрированные запросы укладывались в это количество');
+ await expect(check.getByRole('listitem')).toHaveCount(0);
 });

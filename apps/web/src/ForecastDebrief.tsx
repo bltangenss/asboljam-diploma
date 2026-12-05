@@ -39,6 +39,21 @@ function DebriefWorkspace({context:c,day,meals,priorOnly=false,onLock,registerNo
  </details>;
 }
 
+function StockoutEvidence({evidence, c, historical=false}:{evidence:Row;c:Context;historical?:boolean}){
+ if(evidence.stockout!==true)return null;
+ const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
+ const legacy=historical&&!('stockout_observation' in evidence);
+ const observation=legacy?evidence:evidence.stockout_observation;
+ if(!observation){
+  return <p>{w('Тағам таусылды. Берілмеген порциялар туралы расталған дерек жоқ.','Блюдо закончилось. Подтверждённых данных о невыданных порциях нет.')}</p>;
+ }
+ return <p>{w('Тағам таусылды.','Блюдо закончилось.')} {observation.stockout_time&&<>{w('Таусылған уақыт','Начало перерыва')} {observation.stockout_time}. </>}
+  {observation.replenished_time&&<>{w('Қайта берілген уақыт','Снова в продаже с')} {observation.replenished_time}. </>}
+  {quantity(observation.recorded_interval_minutes)&&<>{w('Тіркелген үзіліс','Записанный перерыв')} {fmt(observation.recorded_interval_minutes)} {w('мин.','мин.')} </>}
+  {legacy?w('Бұл нұсқада берілмеген порциялар саны сақталмаған.','Число невыданных порций в этой версии не сохранялось.'):
+   quantity(observation.unserved_portions)?<>{w('Саналған, бірақ берілмеген порциялар','Посчитано невыданных порций')} · <strong>{fmt(observation.unserved_portions)}</strong></>:
+   w('Берілмеген порциялар саны белгісіз.','Число невыданных порций неизвестно.')}</p>;
+}
 function NoteView({note:n,c,zone}:{note:Row;c:Context;zone:string}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru,idx=c.lang==='kk'?0:1;
  return <article><strong>{labels[n.classification]?.[idx]} · {labels[n.category]?.[idx]}</strong><p>{n.text}</p>
@@ -46,9 +61,10 @@ function NoteView({note:n,c,zone}:{note:Row;c:Context;zone:string}){
   {n.revision_reason&&<p>{w('Түзету себебі','Причина исправления')} · {n.revision_reason}</p>}
   <details><summary>{w('Жазба жасалған кездегі деректер','Данные в момент записи')}</summary>
    <p>{w('Болжам','Прогноз')} {fmt(n.evidence.forecast_point,1)} · {w('Сатылды','Продано')} {fmt(n.evidence.actual_units)} · {w('Жабылу нұсқасы','Версия закрытия')} {fmt(n.evidence.closure_version)}</p>
+   <StockoutEvidence evidence={n.evidence} c={c} historical/>
    {n.evidence.forecast_id&&<small>{w('Болжам есебінің нөмірі','Номер расчёта прогноза')} · {n.evidence.forecast_id}</small>}
   </details>
-  {n.fact_state!=='unchanged'&&<p className="alert warning">{n.fact_state==='changed'?w('Жазба жасалғаннан кейін сату дерегі өзгерді.','После записи факт продажи изменился.'):w('Бүгінде бастапқы сату дерегі расталмаған.','Исходный факт продажи сейчас не подтверждён.')}{' '}
+  {n.fact_state!=='unchanged'&&<p className="alert warning">{n.fact_state==='changed'?w('Жазба жасалғаннан кейін ауысым деректері өзгерді.','После записи изменились данные смены.'):w('Бастапқы ауысым деректері қазір расталмаған.','Исходные данные смены сейчас не подтверждены.')}{' '}
    {w('Жазба жасалғандағы сатылым','Продажи в момент записи')} · {fmt(n.evidence.actual_units)}.</p>}
   {n.forecast_changed&&<p>{w('Салыстырылатын болжам өзгерген.','В текущей сверке выбран другой прогноз.')}</p>}
   {n.closure_changed&&<small>{w('Ауысым жабылуының нұсқасы өзгерген.','Версия закрытия смены изменилась.')}</small>}
@@ -81,7 +97,7 @@ function NotePanel({c,day,meal,priorOnly,onLock,registerNoteGuard}:{c:Context;da
   {!priorOnly&&<>
    <p>{w('Болжам','Прогноз')} <strong>{quantity(evidence.forecast_point)?fmt(evidence.forecast_point,1):'—'}</strong> · {w('Сатылды','Продано')} <strong>{quantity(evidence.actual_units)?fmt(evidence.actual_units):'—'}</strong> ·
     {' '}{w('Болжам минус сатылым','Прогноз минус продажи')} {quantity(evidence.delta)?fmt(evidence.delta,1):'—'} {w('порция','порц.')}</p>
-   {evidence.stockout===true&&<p>{w('Жабылған ауысымда тағам таусылғаны көрсетілген.','В закрытии смены отмечено, что блюдо закончилось.')} {evidence.stockout_time||''} {w('Қосымша сұраныс өлшенбеген.','Дополнительный спрос не измерен.')}</p>}
+   <StockoutEvidence evidence={evidence} c={c}/>
    <p>{w('Куә болған оқиға мен оның сатылымға ықпалы туралы жорамалды бөлек жазыңыз. Жазбалар үлгіні оқытуға берілмейді.','Запишите отдельно, что видели, и как это могло повлиять на продажи. Эти записи не используются для обучения модели.')}</p>
    {(['admin','manager'].includes(c.user.role)&&eligible||locked)&&<NoteEditor c={c} doc={doc} fresh={Boolean(valid)} onLock={lock} registerNoteGuard={registerNoteGuard}
     reload={confirmed=>{setSaved(confirmed);setCursor(0);refresh(n=>n+1)}}/>}

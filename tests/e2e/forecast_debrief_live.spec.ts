@@ -42,12 +42,14 @@ test('manager keeps distinct post-shift observations and hypotheses and analyst 
   let saved='';
   await expect.poll(async()=>{const job=await get(m,'/runs/'+run.run_id);saved=job.result_id;return job.status},{timeout:90000}).toBe('succeeded');
   const forecastBefore=await get(m,'/forecasts/'+saved),body={branch_id:branch,business_date:day};
-  const line={meal_id:meal,state:'sold',units_sold:11,available_portions:11,stockout_flag:1,stockout_time:'13:30',promo:0,price_kzt:'1500'};
+  const line={meal_id:meal,state:'sold',units_sold:11,available_portions:11,stockout_flag:1,stockout_time:'13:30',replenished_time:'13:50',unserved_portions:0,promo:0,price_kzt:'1500'};
   await command(m,'PUT','/day-close',{...body,expected_version:0,is_open:1,lines:[line]});
   await command(m,'POST','/day-close/close',{...body,expected_version:1});
   const addr='/forecast-debrief?'+new URLSearchParams({...body,meal_id:meal});
   const first=await get(m,addr);expect(first).toMatchObject({can_record:true,versions:{},notes:[],evidence:{fact_status:'closed',forecast_kind:'synthetic_demo',actual_units:11}});
   let tool=await open(m);await expect(tool).toContainText('13:30');
+  await expect(tool).toContainText('Посчитано невыданных порций · 0');
+  await expect(tool).toContainText('Записанный перерыв 20 мин.');
   await tool.getByRole('combobox',{name:'Тема',exact:true}).selectOption('queue');
   await tool.getByLabel('Что вы наблюдали?').fill('У стойки стояла очередь в 13:20');
  const observation=tool.getByRole('article').getByText('У стойки стояла очередь в 13:20',{exact:true});
@@ -66,12 +68,14 @@ test('manager keeps distinct post-shift observations and hypotheses and analyst 
  await expect(tool.getByRole('article').getByText('Очередь была в 13:25',{exact:true})).toBeVisible();
   expect((await get(m,'/forecasts/'+saved)).predictions).toEqual(forecastBefore.predictions);
   await command(m,'POST','/day-close/reopen',{...body,expected_version:2,reason:'Проверка пересчитанных продаж'});
-  await command(m,'PUT','/day-close',{...body,expected_version:3,is_open:1,lines:[{...line,units_sold:12,available_portions:12}]});
+  await command(m,'PUT','/day-close',{...body,expected_version:3,is_open:1,lines:[{...line,units_sold:12,available_portions:12,unserved_portions:3}]});
   await command(m,'POST','/day-close/close',{...body,expected_version:4,correction_reason:'Сверено с исправленным отчётом кассы'});
   const corrected=await get(a,addr);
   expect(corrected.evidence.actual_units).toBe(12);expect(corrected.can_record).toBe(false);expect(corrected.notes).toHaveLength(3);
   expect(corrected.notes.every((n:any)=>n.evidence.actual_units===11&&n.fact_state==='changed'&&n.closure_changed)).toBe(true);
-  const read=await open(a);await expect(read).toContainText('Жазба жасалғаннан кейін сату дерегі өзгерді.');
+  expect(corrected.evidence.stockout_observation.unserved_portions).toBe(3);
+  expect(corrected.notes.every((n:any)=>n.evidence.stockout_observation.unserved_portions===0)).toBe(true);
+  const read=await open(a);await expect(read).toContainText('Жазба жасалғаннан кейін ауысым деректері өзгерді.');
   await expect(read.getByRole('button',{name:'Жазбаны сақтау'})).toHaveCount(0);
   expect(errors).toEqual([]);
  }finally{await manager.close();await analyst.close()}

@@ -63,6 +63,9 @@ test('analyst reads the actually available earlier version and explicitly opens 
  await expect(tool.getByRole('button',{name:'Сохранить запись'})).toHaveCount(0);
  await expect(tool.getByText('Initial shift observation',{exact:true})).toBeVisible();await expect(tool.getByText('Late update',{exact:true})).toBeHidden();
  await tool.getByText('Посмотреть версию, внесённую позже',{exact:true}).click();
- await expect(tool.getByText('Late update',{exact:true})).toBeVisible();await expect(tool).toContainText('После записи факт продажи изменился.');
+ await expect(tool.getByText('Late update',{exact:true})).toBeVisible();await expect(tool).toContainText('После записи изменились данные смены.');
+ const revision=tool.getByRole('article').filter({hasText:'Late update'});
+ await revision.getByText('Данные в момент записи',{exact:true}).click();
+ await expect(revision).toContainText('Число невыданных порций в этой версии не сохранялось.');
  expect(requests).toHaveLength(0);
 });

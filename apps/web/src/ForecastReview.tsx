@@ -59,7 +59,7 @@ function ReviewWorkspace({context:c}:{context:Context}){
  const summary=review.summary,latest=review.latest_closed_day;
  const chosen=review.days.find((entry:Row)=>entry.date===day)||latest||review.days[review.days.length-1];
  const selected=snapshotId?history.data:chosen;
- const rows:Row[]=selected?.rows||review.rows?.filter((row:Row)=>row.date===selected?.date)||[];
+ const rows:Row[]=selected?.rows??(snapshotId?[]:review.rows?.filter((row:Row)=>row.date===selected?.date)??[]);
  const metrics=summary.metrics||{},demo=summary.demonstration_metrics||{},adjustment=summary.adjustment||{};
  const nonBusiness=review.data_origin==='SYNTHETIC'||review.usage_mode==='TEST';
  return <section className="forecast-review" aria-labelledby="forecast-review-title" data-testid="forecast-review">
@@ -80,6 +80,7 @@ function ReviewWorkspace({context:c}:{context:Context}){
     {selected.finalization_timing?.evidence?.length>0&&<p className="review-caveat">{selected.finalization_timing.valid?w('Есепке пайдаланылған күндердің аяқталу растаулары мақсатты күн басталған сәтте жарамды болды. Кейінгі түзету ағымдағы жоспарды ескіртеді, бірақ сол сәттегі болжамның қолжетімділігін өзгертпейді.','Подтверждения дней, использованных для расчёта, действовали на начало целевого дня. Поздняя правка делает текущий план устаревшим, но не отменяет доступность прогноза на момент решения.'):w('Күннің аяқталу растауы шешім сәтінде жарамсыз болды. Бұл есеп алдын ала болжам көрсеткішіне кірмейді.','Подтверждение завершения дня было недействительно на момент решения. Этот расчёт исключён из показателей заблаговременного прогноза.')}</p>}
     <Table t={c.t} rows={rows} columns={[{key:'meal',label:c.t('meal'),render:row=>name(row.meal_name||row.meal_id)},{key:'forecast_point',label:w('Күн болжамы','Прогноз дня'),numeric:true,render:row=>fmt(row.forecast_point,1)},{key:'planned_portions',label:w('Жұмыс жоспары','Рабочий план'),numeric:true,render:row=>fmt(row.planned_portions)},{key:'actual_units',label:w('Сатылды','Продано'),numeric:true,render:row=>fmt(row.actual_units)},{key:'delta',label:w('Болжам − факт','Прогноз − факт'),numeric:true,render:row=>fmt(row.delta,1)},{key:'stockout',label:w('Бітті ме','Закончилось'),render:row=>row.stockout===null||row.stockout===undefined?'—':row.stockout?w('Иә','Да')+(row.stockout_time?' · '+row.stockout_time:''):w('Жоқ','Нет')},{key:'fact_status',label:w('Фактінің толықтығы','Полнота факта'),render:row=>statuses[row.fact_status]?.[kk?0:1]||w('Белгісіз','Неизвестно')},...(rows.some(row=>known(row.plan_forecast_point))?[{key:'plan_forecast_point',label:w('Жоспардың бастапқы болжамы','Исходный прогноз варианта'),numeric:true,render:(row:Row)=>fmt(row.plan_forecast_point,1)}]:[])]}/>
     <p className="muted">{w('Сатылым жолы жоқ болса — мән белгісіз, нөл емес. Тағам біткен күннің сатылымы жасырын сұранысты көрсетпейді.','Нет строки продаж — значение неизвестно, а не ноль. Продажи в день окончания блюда не показывают скрытый спрос.')}</p>
+    <DayStockouts context={c} rows={rows}/>
     {!snapshotId&&!busy&&!uncertain&&<ForecastDebrief context={c} day={selected.date} meals={rows} onLock={setNoteLocked} registerNoteGuard={registerNoteGuard}/>}
     {selected.working_plan&&<p className="muted">{w('Жұмыс нұсқасын таңдаған','Рабочий вариант выбрал')}: {selected.working_plan.actor_id} · {selected.working_plan.reason}. {w('Факт пайда болғаннан кейінгі таңдау алдын ала шешімдердің салыстыруына кірмейді.','Выбор после появления факта не входит в сравнение заблаговременных решений.')}</p>}
     <details className="review-details"><summary>{w('Дерек нұсқасы мен таңдау ережесі','Версия данных и правило выбора')}</summary><p>{w('Жұмыс болжамы — күн басталғанға дейін жасалған соңғы есептеу. Демо күндер оқу сценарийі ретінде бөлек қаралады.','Рабочий прогноз — последний расчёт до начала целевого дня. Демо-дни рассматриваются отдельно как учебный сценарий.')}</p><p className="review-fingerprint">{w('Факт ізі','Отпечаток факта')}: {selected.fact_fingerprint||'—'}</p><p className="review-fingerprint">{w('Шығарылу кодтары','Коды исключения')}: {(selected.exclusion_reasons||[]).join(', ')||'—'}</p></details>
@@ -89,6 +90,29 @@ function ReviewWorkspace({context:c}:{context:Context}){
    {canSave&&<div className="review-save"><button className="button secondary" disabled={busy||!c.online||noteLocked} onClick={()=>void saveReview()}><Save size={16}/>{uncertain?w('Сол сақтауды қайта тексеру','Повторить и проверить сохранение'):w('Ағымдағы сверканы сақтау','Сохранить текущую сверку')}</button><p className="muted">{w('Тек осы әрекет тарихқа нұсқа сақтайды. Бетті ашу сатылымды өзгертпейді.','Только это действие сохраняет версию в историю. Открытие страницы не меняет продажи.')}</p></div>}
    {error&&<p className="alert warning" role="alert">{error}</p>}{notice&&<p className="alert success" role="status">{notice}</p>}
   </details>
+ </section>;
+}
+
+function DayStockouts({context:c,rows}:{context:Context;rows:Row[]}){
+ const observed=rows.filter(row=>row.stockout_observation!=null);
+ if(!observed.length)return null;
+ const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
+ const title=w('Тағам таусылған кездегі бақылаулар','Наблюдения при окончании блюда');
+ const timeUnknown=w('Жазылмаған','Не записано');
+ return <section className="review-adjustment" aria-label={title}>
+  <h3>{title}</h3>
+  <p>{w('Қызметкерлер тағам таусылғаннан кейін қонақтар сұраған, бірақ ала алмаған порцияларды бөлек санайды. Болжам қатесі сатылған порциялар бойынша есептеледі.',
+   'Сотрудники отдельно считают порции, которые попросили, когда блюдо закончилось. Ошибка прогноза рассчитывается по проданным порциям.')}</p>
+  <Table t={c.t} rows={observed} columns={[
+   {key:'meal',label:c.t('meal'),render:row=>name(row.meal_name||row.meal_id)},
+   {key:'actual_units',label:w('Сатылды','Продано'),numeric:true,render:row=>fmt(row.actual_units)},
+   {key:'unserved_portions',label:w('Сұралды, бірақ берілмеді','Попросили и не получили'),numeric:true,
+    render:({stockout_observation:o})=>o.unserved_portions==null?w('Саналмаған','Не считали'):fmt(o.unserved_portions)},
+   {key:'stockout_time',label:w('Таусылды','Закончилось'),render:({stockout_observation:o})=>o.stockout_time??timeUnknown},
+   {key:'replenished_time',label:w('Қайта беріле бастады','Снова выдавали'),render:({stockout_observation:o})=>o.replenished_time??timeUnknown},
+   {key:'recorded_interval_minutes',label:w('Үзіліс ұзақтығы','Длительность перерыва'),numeric:true,
+    render:({stockout_observation:o})=>o.recorded_interval_minutes==null?w('Белгісіз','Неизвестно'):fmt(o.recorded_interval_minutes)+' '+w('мин','мин')},
+  ]}/>
  </section>;
 }
 

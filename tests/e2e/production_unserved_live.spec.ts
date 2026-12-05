@@ -37,19 +37,20 @@ test('a manager can consult a signed unserved count while entering portions for 
   if(r.method()!=='GET'&&url.pathname.startsWith('/api/v1/'))writes.push(url.pathname)});
  await page.goto('/forecasts/'+id);const area=page.getByTestId('production-planning');
  const portions=area.getByRole('spinbutton',{name:'Приготовить · '+f.meal_name}),trigger=area.getByRole('button',{name:'Не выдано гостям · '+f.meal_name});
- await portions.fill('19');await expect(trigger).toBeVisible();expect(reads).toHaveLength(0);
+ await portions.fill('6');await expect(trigger).toBeVisible();expect(reads).toHaveLength(0);
  const preflight=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/kitchen-losses/unserved');await trigger.click();
  const response=await preflight;expect(response.status()).toBe(200);
  expect(await response.json()).toMatchObject({branch_id:f.branch_id,meal_id:f.meal_id,before_plan_date:target,
   date_from:offset(day,-27),date_to:day,total_meals:1,coverage:{closed_service_days:1,distinct_stockout_days:1},
   totals:{cases:1,counted_cases:1,zero_cases:0,unknown_cases:0,unserved_from_counted:7}});
  const panel=page.getByRole('dialog');await expect(panel).toContainText('Не выдано порций по подсчитанным случаям · 7');
+ await expect(panel.getByRole('region',{name:'Сравнение плана со сменами'})).toContainText('продали 2 · не выдали 7 · не хватило бы как минимум 3 порц.');
  await panel.getByText('Отметки времени по дням').click();
- await expect(panel.getByRole('listitem')).toContainText('Закончилось · 13:30. Снова выдавали · 13:55. Между отметками · 25 мин.');
- await panel.getByRole('button',{name:'Закрыть'}).click();await expect(portions).toHaveValue('19');
+ await expect(panel.locator('details').getByRole('listitem')).toContainText('Закончилось · 13:30. Снова выдавали · 13:55. Между отметками · 25 мин.');
+ await panel.getByRole('button',{name:'Закрыть'}).click();await expect(portions).toHaveValue('6');
  // Reopening invalidates the shift signature. The next lookup reads the current closures.
  const reopen=await page.request.post('/api/v1/day-close/reopen',{headers:headers(),data:{...base,expected_version:2,reason:'Учебная сверка источника после повторного открытия.'}});
  expect(reopen.status()).toBe(200);await trigger.click();
  await expect(panel).toContainText('За этот период нет подтверждённых закрытых смен с обслуживанием');
- await page.keyboard.press('Escape');await expect(portions).toHaveValue('19');expect(reads).toHaveLength(2);expect(writes).toEqual([]);
+ await page.keyboard.press('Escape');await expect(portions).toHaveValue('6');expect(reads).toHaveLength(2);expect(writes).toEqual([]);
 });
