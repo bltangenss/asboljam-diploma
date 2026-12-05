@@ -1,8 +1,9 @@
-import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react';
+import {useEffect,useMemo,useRef,useState,type Dispatch,type SetStateAction} from 'react';
 import {type Context,type Row,date,name} from './shared';
 import {useWorkdayData} from './workdayData';
 import './kitchen-picklist.css';
 import KitchenScreenAwake from './KitchenScreenAwake';
+import {PicklistMealUses,picklistUses} from './PicklistMealUses';
 
 const reasons:Record<string,[string,string]>={
  outside_business_day:['Партияларды тек бөлімшенің ағымдағы жұмыс күнінде таңдауға болады.','Подбор доступен в рабочую дату плана. В другой день остатки могут отличаться.'],
@@ -109,7 +110,7 @@ function PicklistRead({c,id,day,revision,workingVersion,checklist}:{c:Context;id
   {valid&&<>
    <p className={r.status==='shortage'?'alert warning':'production-help'} role="status">{r.status==='shortage'?w('Жарамды қор толық жетпейді. Кестеде жетіспейтін мөлшер көрсетілген.','Сырья не хватает. В таблице указан непокрытый остаток потребности.'):w('Тіркелген қалдық жоспардағы порцияларға жеткілікті.','По учтённым остаткам сырья хватает на выбранные порции.')}</p>
    <p>{w('Барлық тағамға ортақ өнім бірге есептелді. Алдымен жарамдылық мерзімі ерте бітетін партияны алыңыз.','Общее сырьё для всех блюд посчитано один раз. Первыми указаны партии с ближайшим сроком годности.')}</p>
-   <PicklistTable key={scope} c={c} rows={r.rows} scope={scope!} checklist={checklist}/>
+   <PicklistTable key={scope} c={c} rows={r.rows} meals={r.meals} proof={r.recipe_evidence} scope={scope!} checklist={checklist}/>
    <p>{w('Тексерілген уақыт','Проверено')} <time dateTime={r.checked_at}>{new Date(r.checked_at).toLocaleTimeString(c.lang==='kk'?'kk-KZ':'ru-RU',{timeZone:c.dataContext?.timezone||'UTC'})}</time>{' · '}
     {w('Қойма журналының нұсқасы','Версия складского журнала')} {r.source.journal_version} · {r.source.through_sequence>0?
     <>{w('ескерілген соңғы қозғалыс','последнее учтённое движение')} №{r.source.through_sequence}</>:w('қозғалыс әлі тіркелмеген','движений ещё не было')}.{' '}
@@ -127,10 +128,11 @@ function remainingQuantity(nanos:bigint){
  return value.slice(0,-9)+(fraction?','+fraction:'');
 }
 
-function PicklistTable({c,rows,scope,checklist}:{c:Context;rows:Row[];scope:string;checklist:Checklist}){
+function PicklistTable({c,rows,meals,proof,scope,checklist}:{c:Context;rows:Row[];meals:Row[];proof?:Row;scope:string;checklist:Checklist}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const [onlyRemaining,setOnlyRemaining]=useState(false);
  const filter=useRef<HTMLInputElement>(null);
+ const uses=useMemo(()=>picklistUses(rows,meals,proof),[rows,meals,proof]);
  const checked=checklist.round?.scope===scope?checklist.round.lots:new Set<string>();
  const editable=c.user.role!=='analyst';
  let total=0;
@@ -168,7 +170,8 @@ function PicklistTable({c,rows,scope,checklist}:{c:Context;rows:Row[];scope:stri
   </>}
   {visible.length===0?<p>{w('Барлық қолжетімді партия жиналды.','Все доступные партии отмечены.')}</p>:
   <div className="picklist-table"><table><thead><tr>{[w('Шикізат','Ингредиент'),w('Қажет','Нужно'),w('Жарамды қор','Пригодный остаток'),w('Таңдалды','К отбору'),w('Жетіспейді','Не хватает'),w('Партия және жарамдылық мерзімі','Партия и срок годности')].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>
-  {visible.map(({row,lots})=><tr key={row.ingredient_id}><th scope="row">{name(row.ingredient_name||row.ingredient_id)}</th>
+  {visible.map(({row,lots})=><tr key={row.ingredient_id}><th scope="row" aria-label={name(row.ingredient_name||row.ingredient_id)}>{name(row.ingredient_name||row.ingredient_id)}
+   {proof!==undefined&&<PicklistMealUses row={row} items={uses?.get(row.ingredient_id)?.items} lang={c.lang}/>}</th>
    {[row.gross_required,row.available_qty,row.pick_qty,row.short_qty].map((n:string,i:number)=><td key={i}>{qty(n)} {row.unit==='kg'?'кг':'л'}</td>)}
    <td>{lots.length?<ul>{lots.map((lot:Row)=>{
     const key=lotKey(row,lot);

@@ -66,6 +66,13 @@ test('saved kitchen and warehouse views reconcile shared raw material after a re
   const refresh=kitchen.getByRole('button',{name:'Обновить остатки'});
   await refresh.click();await expect(kitchen).toContainText('Сырья не хватает');
   await expect(kitchen.getByRole('row').last()).toContainText('2 кг');
+  const uses=kitchen.getByText('Для каких блюд?',{exact:true});
+  await uses.click();
+  const dishUses=uses.locator('..');
+  await expect(dishUses.getByRole('listitem')).toHaveCount(2);
+  await expect(dishUses.getByRole('listitem').filter({hasText:'Сырьё на блюдо · 6 кг'})).toHaveCount(2);
+  await expect(dishUses).toContainText('Общий дефицит на перечисленные блюда · 2 кг');
+  await expect(dishUses).toContainText('kitchen-v1');
   const firstLot=kitchen.getByRole('checkbox',{name:/^Партия собрана/});
   await firstLot.check();
   await expect(kitchen).toContainText('Отмечено партий · 1 / 1');

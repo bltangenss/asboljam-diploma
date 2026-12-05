@@ -5,52 +5,13 @@ import type {NavigationPhase} from './navigationGuard';
 import KitchenScreenAwake from './KitchenScreenAwake';
 import './meal-reservations.css';
 
-type Stage='waiting'|'in_progress'|'ready';
-type Block='no_working_plan'|'outside_business_day'|'day_closed'|'plan_changed'|'read_only';
-type Dish={meal_id:string;meal_name:string;planned_portions:number;state:Stage;revision:number;actor_id:string|null;recorded_at:string|null};
-type Previous=Dish & {selection_id:string;selection_version:number;production_plan_id:string};
-type Selection={id:string;version:number;production_plan_id:string;plan_name:string};
-type Board={branch_id:string;target_date:string;business_today:string;data_origin:string;usage_mode:string;timezone:string;selection:Selection|null;
- write_allowed:boolean;blocked_reason:Block|null;rows:Dish[];previous_rows:Previous[]};
+import {cookingBlocks as blocks,cookingStages as stages,validCookingBoard as validBoard,validCookingDay as validDay,
+ validCookingTimestamp as timestamp,type CookingBoard as Board,type CookingDish as Dish,type CookingStage as Stage} from './cookingBoard';
+
 type Body={branch_id:string;target_date:string;selection_id:string;expected_working_version:number;meal_id:string;expected_revision:number;state:Stage;
  reason?:string;acknowledge_previous?:boolean};
 type Attempt={key:string;body:Body;from:Stage;planId:string};
 type Edit={mealId:string;to:Stage;from:Stage;revision:number;selectionId:string;previous:boolean};
-const stages:Record<Stage,[string,string]>={waiting:['Кезекте','Ожидает'],in_progress:['Дайындалып жатыр','В работе'],ready:['Дайын','Готово']};
-const blocks:Record<Block,[string,string]>={
- no_working_plan:['Бұл күнге жұмыс жоспары таңдалмаған.','На этот день ещё не выбран рабочий план.'],
- outside_business_day:['Күйді тек ағымдағы жұмыс күнінде өзгертуге болады.','Менять статус можно только в текущий рабочий день.'],
- day_closed:['Ауысым жабылды. Белгілерді көруге болады.','Смена закрыта. Отметки доступны для просмотра.'],
- plan_changed:['Жұмыс жоспарының негізі өзгерді. Дайындау жоспарын қайта тексеріңіз.','Основание рабочего плана изменилось. Проверьте план приготовления.'],
- read_only:['Күйді басқарушы немесе әкімші өзгертеді.','Менять статусы могут управляющий и администратор.'],
-};
-const text=(s:unknown):s is string=>typeof s==='string'&&s.trim().length>0;
-const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>0;
-const timestamp=(value:unknown):value is string=>text(value)&&Number.isFinite(Date.parse(value));
-function validDay(value:unknown):value is string{
- if(typeof value!=='string'||!/^\d{4}-\d\d-\d\d$/.test(value))return false;
- const time=Date.parse(value+'T00:00:00Z');
- return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value;
-}
-function validDish(row:Dish){
- return row&&text(row.meal_id)&&text(row.meal_name)&&positive(row.planned_portions)&&row.planned_portions<=1e9&&
-  Object.hasOwn(stages,row.state)&&(row.revision===0?row.state==='waiting'&&row.actor_id===null&&row.recorded_at===null:
-  positive(row.revision)&&text(row.actor_id)&&timestamp(row.recorded_at));
-}
-function validBoard(board:Board,c:Context,day:string){
- if(!board||board.branch_id!==c.branch||board.target_date!==day||!validDay(board.business_today)||board.data_origin!==c.dataContext?.data_origin||
-    board.usage_mode!==c.dataContext?.usage_mode||board.timezone!==(c.dataContext?.timezone||'UTC')||
-    typeof board.write_allowed!=='boolean'||!(board.blocked_reason===null||Object.hasOwn(blocks,board.blocked_reason))||
-    board.write_allowed!==(board.blocked_reason===null)||!Array.isArray(board.rows)||!Array.isArray(board.previous_rows))return false;
- const selection=board.selection;
- if(!selection)return selection===null&&!board.write_allowed&&board.rows.length===0&&board.previous_rows.length===0;
- if(!text(selection.id)||!text(selection.production_plan_id)||!text(selection.plan_name)||!positive(selection.version))return false;
- if(board.write_allowed&&(board.business_today!==day||!['admin','manager'].includes(c.user.role)))return false;
- return board.rows.every(validDish)&&new Set(board.rows.map(row=>row.meal_id)).size===board.rows.length&&
-  board.previous_rows.every(row=>validDish(row)&&row.state!=='waiting'&&text(row.selection_id)&&row.selection_id!==selection.id&&
-    text(row.production_plan_id)&&positive(row.selection_version)&&row.selection_version<selection.version)&&
-  new Set(board.previous_rows.map(row=>JSON.stringify([row.selection_id,row.meal_id]))).size===board.previous_rows.length;
-}
 function receiptMatches(r:any,attempt:Attempt,actorId:string){
  const b=attempt.body;
  return r&&r.branch_id===b.branch_id&&r.target_date===b.target_date&&r.selection_id===b.selection_id&&
@@ -168,6 +129,13 @@ function QueueDay({c,day}:{c:Context;day:string}){
  const rows=board?.rows??[];
  const stage=rows.length>1&&filter&&board?.selection?.id===filter.selection?filter.stage:'all';
  const shown=stage==='all'?rows:rows.filter(row=>row.state===stage);
+ const nameKey=(row:Dish)=>name(row.meal_name).normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+ const codesByName=new Map<string,Set<string>>();
+ for(const row of [...rows,...(board?.previous_rows??[])]){
+  const key=nameKey(row),codes=codesByName.get(key)??new Set<string>();
+  codes.add(row.meal_id);codesByName.set(key,codes);
+ }
+ const dishLabel=(row:Dish)=>name(row.meal_name)+((codesByName.get(nameKey(row))?.size??0)>1?' · '+w('коды','код')+' '+row.meal_id:'');
  return <>
   <div className="reservation-actions"><strong>{c.branchName||c.branch} · {date(day)}</strong>
    <button type="button" className="text-button" disabled={!c.online||reading||locked||phase==='dirty'&&draftMatches} onClick={reload}>{w('Кезекті жаңарту','Обновить очередь')}</button>
@@ -189,12 +157,16 @@ function QueueDay({c,day}:{c:Context;day:string}){
   {!board&&reading&&<p role="status">{c.t('loading')}</p>}
   {board&&<>
    {board.selection&&<h2>{name(board.selection.plan_name)} · {w('нұсқа','версия')} {board.selection.version}</h2>}
-   {board.blocked_reason&&<p role="status" className="alert info">{w(...blocks[board.blocked_reason])}
+   {board.blocked_reason&&!(board.blocked_reason==='plan_changed'&&board.plan_freshness==='unknown')&&<p role="status" className="alert info">{w(...blocks[board.blocked_reason])}
     {board.blocked_reason==='no_working_plan'&&canManage&&<button type="button" className="text-button" onClick={()=>c.go('/forecasts')}>{w('Жоспарды таңдау','Выбрать план')}</button>}</p>}
+   {board.selection&&board.blocked_reason!=='plan_changed'&&board.plan_freshness==='changed'&&<p role="status" className="alert warning">{w(...blocks.plan_changed)}</p>}
+   {board.selection&&board.plan_freshness==='unknown'&&<p role="status" className="alert warning">
+    {w('Белгілер сақталған. Оларды салыстыру үшін жұмыс жоспарының негізін растау қажет.',
+     'Отметки сохранены. Для сравнения нужно подтвердить основание рабочего плана.')}</p>}
    {board.previous_rows.length>0&&<section className="panel reservation-card"><h2>{w('Алдыңғы жоспар бойынша дайындау','Готовка по предыдущим планам')}</h2>
     <p>{w('Жұмысты қайталамау үшін алдыңғы белгілерді тексеріңіз.','Проверьте прежние отметки, чтобы повторно не приготовить блюдо.')}</p>
     <ul className="reservation-documents">{board.previous_rows.map(row=><li key={row.selection_id+'|'+row.meal_id}>
-     <strong>{name(row.meal_name)}</strong> · {w('нұсқа','версия')} {row.selection_version} · {row.planned_portions} {w('жоспарлы порция','порц. по плану')} · {w(...stages[row.state])}
+     <strong>{dishLabel(row)}</strong> · {w('нұсқа','версия')} {row.selection_version} · {row.planned_portions} {w('жоспарлы порция','порц. по плану')} · {w(...stages[row.state])}
      {authorship(row)}
     </li>)}</ul></section>}
    {board.selection&&<section className="panel reservation-card"><h2>{w('Осы жоспардың тағамдары','Блюда текущего плана')}</h2>
@@ -205,7 +177,7 @@ function QueueDay({c,day}:{c:Context;day:string}){
     </select></label>}
     {!shown.length&&<p>{rows.length?w('Бұл күйде тағам жоқ.','Блюд с таким статусом пока нет.'):w('Жоспарда дайындалатын порция жоқ.','В плане нет порций к приготовлению.')}</p>}
     <ul className="reservation-documents">{shown.map(row=><li key={row.meal_id}>
-     <strong>{name(row.meal_name)} · {row.planned_portions} {w('порция','порц.')}</strong> · {w(...stages[row.state])}
+     <strong>{dishLabel(row)} · {row.planned_portions} {w('порция','порц.')}</strong> · {w(...stages[row.state])}
      {authorship(row)}
      {board.write_allowed&&canManage&&<div className="reservation-actions">
       {row.state!=='ready'&&<button type="button" className="button secondary" disabled={phase!=='clean'||reading||!c.online}
@@ -214,7 +186,7 @@ function QueueDay({c,day}:{c:Context;day:string}){
        onClick={()=>begin(row,row.state==='in_progress'?'waiting':'in_progress')}>{row.state==='ready'?w('Дайындауға қайтару','Вернуть в работу'):w('Кезекке қайтару','Вернуть в ожидание')}</button>}
      </div>}
      {edit?.mealId===row.meal_id&&currentDish&&draftMatches&&<form onSubmit={e=>{e.preventDefault();void send(edit)}}><fieldset disabled={locked||!c.online}>
-      <legend>{name(currentDish.meal_name)} · {w(...stages[edit.to])}</legend>
+      <legend>{dishLabel(currentDish)} · {w(...stages[edit.to])}</legend>
       {edit.previous&&<label><span><input style={{width:'auto'}} type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>{' '}
        {w('Алдыңғы жоспардың белгілерін тексердім. Қайта бастауды растаймын.','Проверил отметки предыдущего плана и подтверждаю повторный старт.')}</span></label>}
       <label>{w('Себебі','Причина')}<input autoFocus type="text" minLength={3} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>

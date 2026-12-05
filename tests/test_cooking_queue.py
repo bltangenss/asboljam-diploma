@@ -57,10 +57,12 @@ class CookingQueueTests(unittest.TestCase):
         self.assertEqual(response.json()['detail']['code'],expected)
 
     def test_shared_state_replay_corrections_do_not_post_measured_portions_or_stock(self):
-        self.assertEqual(self.read().json()['blocked_reason'],'no_working_plan')
+        empty=self.read().json()
+        self.assertEqual((empty['blocked_reason'],empty['plan_freshness']),('no_working_plan','unknown'))
         selected=self.setup_plan()
         initial=self.read().json()
         self.assertTrue(initial['write_allowed'])
+        self.assertEqual(initial['plan_freshness'],'unchanged')
         self.assertEqual(initial['rows'],[dict(meal_id='01',meal_name='01',planned_portions=12,state='waiting',
                                                revision=0,actor_id=None,recorded_at=None)])
         self.code(self.post(selected,state='ready'),'COOKING_STATE_INVALID',422)
@@ -157,7 +159,16 @@ class CookingQueueTests(unittest.TestCase):
         with self.factory.begin() as db:
             db.add(DayClosure(organization_id='A',branch_id=self.branch,business_date=self.day,status='closed',version=2,
                 is_open=1,lines=[],data_origin='SYNTHETIC',batch_ids=[],created_by='Aadmin',updated_by='Aadmin'))
-        self.assertEqual(self.read().json()['rows'][0]['state'],'in_progress')
+        closed=self.read().json()
+        self.assertEqual(closed['rows'][0]['state'],'in_progress')
+        self.assertEqual((closed['blocked_reason'],closed['plan_freshness']),('day_closed','unchanged'))
+        with self.factory.begin() as db:
+            previous_sale=db.scalar(select(Record).filter_by(organization_id='A',kind='daily_sales'))
+            previous_sale.data=dict(previous_sale.data,units_sold=8,available_portions=8)
+        closed=self.read().json()
+        self.assertEqual((closed['blocked_reason'],closed['plan_freshness'],closed['write_allowed']),
+                         ('day_closed','changed',False))
+        self.assertEqual(closed['rows'][0]['state'],'in_progress')
         self.code(self.post(chosen,1,'ready'),'COOKING_DAY_LOCKED')
         self.assertEqual(self.post(chosen,key='before-closing').json(),saved)
         with self.factory.begin() as db:
@@ -174,7 +185,8 @@ class CookingQueueTests(unittest.TestCase):
             finalization.revoked_reason='Reopened in the test'
             f=db.get(Forecast,'forecast')
             f.result=dict(f.result,target_date='2026-01-02')
-        self.assertEqual(self.read().json()['blocked_reason'],'plan_changed')
+        invalid=self.read().json()
+        self.assertEqual((invalid['blocked_reason'],invalid['plan_freshness']),('plan_changed','unknown'))
         self.code(self.post(chosen,1,'ready'),'COOKING_PLAN_CHANGED')
 
     def test_gate_roles_branch_source_and_calendar(self):
@@ -243,6 +255,12 @@ class CookingQueueTests(unittest.TestCase):
         with patch('apps.api.cooking_queue.business_clock',return_value=(None,date(2026,1,2))):
             self.code(self.post(selection,1,'ready'),'COOKING_DAY_LOCKED')
             self.assertEqual(self.post(selection,key='only-today').json(),response.json())
+            with self.factory.begin() as db:
+                sale=db.scalar(select(Record).filter_by(organization_id='A',kind='daily_sales'))
+                sale.data=dict(sale.data,units_sold=8,available_portions=8)
+            previous=self.read().json()
+            self.assertEqual((previous['blocked_reason'],previous['plan_freshness'],previous['write_allowed']),
+                             ('outside_business_day','changed',False))
         with self.factory.begin() as db:
             db.get(OrganizationSource,'A').mapping_version='v2'
         self.code(self.post(selection,key='only-today'),'IDEMPOTENCY_CONFLICT')

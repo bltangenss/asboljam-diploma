@@ -7,7 +7,7 @@ const old={...row,planned_portions:10,state:'ready',revision:2,actor_id:'first-c
  selection_id:'old',selection_version:1,production_plan_id:'old-plan'};
 async function setup(page:Page,{role='manager',kk=false,previous=false,behaviour='ok'}={}){
  const state=fixture(role),write=['admin','manager'].includes(role);
- const board={...origin,branch_id:'B-1',target_date:day,business_today:day,write_allowed:write,blocked_reason:write?null:'read_only',
+ const board={...origin,branch_id:'B-1',target_date:day,business_today:day,write_allowed:write,blocked_reason:write?null:'read_only',plan_freshness:'unchanged',
   selection:{id:'selection',version:2,production_plan_id:'plan',plan_name:'Обед'},rows:[{...row}],previous_rows:previous?[old]:[]};
  const receipts=new Map<string,object>(),posts:{body:any;key:string|undefined}[]=[];
  const control:{onRead?:(route:import('@playwright/test').Route)=>Promise<void>}={};
@@ -76,6 +76,19 @@ test('конфликт выбора открывает свежий план б�
  await area.getByRole('button',{name:'Начать готовить'}).click();await expect(area).toContainText('Проверьте обновлённую очередь');
  await expect(area).toContainText('23 порц.');expect(posts).toHaveLength(1);
 });
+test('одноимённые блюда в текущем и предыдущем вариантах различаются исходным кодом',async({page})=>{
+ const {area,board,posts}=await setup(page);
+ board.rows[0]={...row,meal_id:'0007'};
+ board.rows.push({...row,meal_id:'7'}, {...row,meal_id:'side',meal_name:'Салат'});
+ board.previous_rows=[{...old,meal_id:'7'}];
+ await area.getByRole('button',{name:'Обновить очередь'}).click();
+ await expect(area.getByText('Сорпа · код 7',{exact:true})).toBeVisible();
+ await expect(area.getByText('Сорпа · код 7 · 12 порц.',{exact:true})).toBeVisible();
+ await expect(area.getByText('Салат · 12 порц.',{exact:true})).toBeVisible();
+ const dish=area.getByRole('listitem').filter({has:page.getByText('Сорпа · код 0007 · 12 порц.',{exact:true})});
+ await dish.getByRole('button',{name:'Начать готовить'}).click();
+ await expect(area).toContainText('Статус сохранён · В работе');expect(posts[0].body.meal_id).toBe('0007');
+});
 test('фильтр показывает остающиеся блюда по статусу, при смене плана открывает весь новый список',async({page})=>{
  const {area,board}=await setup(page);
  board.rows.push({...row,meal_id:'second',meal_name:'Плов'});await area.getByRole('button',{name:'Обновить очередь'}).click();
@@ -91,6 +104,20 @@ test('қоймадағы қызметкер өз филиалының кезег
  await expect(area).toContainText('Күйді басқарушы немесе әкімші өзгертеді');await expect(area.getByRole('button',{name:'Дайындауды бастау'})).toHaveCount(0);
  board.branch_id='B-2';await area.getByRole('button',{name:'Кезекті жаңарту'}).click();await expect(area).toContainText('Кезек деректері расталмады.');
  await expect(area).not.toContainText('Сорпа');expect(posts).toHaveLength(0);
+});
+test('на закрытой смене отдельно показывает изменённое основание плана и исключает противоречивое право записи',async({page})=>{
+ const {area,board,posts}=await setup(page);
+ Object.assign(board,{write_allowed:false,blocked_reason:'day_closed',plan_freshness:'changed'});
+ const refresh=area.getByRole('button',{name:'Обновить очередь'});
+ await refresh.click();await expect(area).toContainText('Смена закрыта.');
+ await expect(area).toContainText('Основание рабочего плана изменилось.');
+ await expect(area.getByRole('button',{name:'Начать готовить'})).toHaveCount(0);
+ board.plan_freshness='unknown';await refresh.click();
+ await expect(area).toContainText('Для сравнения нужно подтвердить основание рабочего плана.');
+ await expect(area).not.toContainText('Основание рабочего плана изменилось.');
+ Object.assign(board,{write_allowed:true,blocked_reason:null});await refresh.click();
+ await expect(area).toContainText('Не удалось подтвердить данные очереди.');
+ expect(posts).toHaveLength(0);
 });
 test('медленное чтение помечает старую доску и ограничено таймаутом, затем доступна повторная проверка',async({page})=>{
  await page.clock.install();

@@ -141,11 +141,27 @@ class PicklistTests(unittest.TestCase):
             with self.factory.begin() as db:
                 rice=next(r for r in db.scalars(select(Record).filter_by(organization_id='A',kind='ingredients')) if r.data['ingredient_id']=='0007')
                 rice.data=rice.data|dict(yield_factor=factor)
-            self.post_preview('/stock/recipes',self.activation(meal_id=meal,rows=[dict(ingredient_id='0007',net_qty_per_portion=net)]),'activate-'+meal)
+            self.post_preview('/stock/recipes',self.activation(meal_id=meal,recipe_version='version-'+meal,
+                rows=[dict(ingredient_id='0007',net_qty_per_portion=net)]),'activate-'+meal)
         report=self.result(plan)
         self.assertEqual(report['status'],'ready')
         self.assertEqual(report['rows'][0]['gross_required'],'0.666666667')
         self.assertEqual(report['rows'][0]['lots'][-1]['pick_qty'],'0.266666667')
+        proof=report['recipe_evidence']
+        self.assertEqual(proof['rounding'],'ceil_9_decimal_places_after_ingredient_aggregation')
+        self.assertEqual([(row['meal_id'],row['recipe_version'],row['portions'],row['net_qty_per_portion'],
+                           row['yield_factor'],row['unit']) for row in proof['rows']],
+                         [('01','version-01',1,'0.1','0.3','kg'),('02','version-02',1,'0.2','0.6','kg')])
+
+    def test_recipe_inputs_keep_a_billionth_litre_and_omit_zero_portion_dishes(self):
+        plan=self.prepare({'01':1,'02':0});self.open()
+        self.post_preview('/stock/recipes',self.activation(meal_id='01',rows=[
+            dict(ingredient_id='oil',net_qty_per_portion='0.000000001')]),'tiny-recipe')
+        report=self.result(plan)
+        self.assertEqual(report['status'],'shortage')
+        self.assertEqual(report['rows'][0]['short_qty'],'0.000000001')
+        self.assertEqual(report['recipe_evidence']['rows'],[dict(meal_id='01',recipe_version='v1.0 fixture',
+            ingredient_id='oil',portions=1,net_qty_per_portion='0.000000001',yield_factor='1',unit='L')])
 
     def test_zero_portions_and_one_consistent_snapshot_during_a_receipt(self):
         plan=self.prepare({'01':0,'02':0})

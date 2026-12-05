@@ -97,22 +97,23 @@ def latest_events(db, org, branch, day, selection_id, source):
 
 def plan_rows(db, selection, plan):
     if plan is None or plan.forecast_id!=selection.forecast_id or plan.target_date!=selection.target_date:
-        return None,False
+        return None,'unknown'
     forecast = db.get(Forecast,selection.forecast_id)
     if forecast is None or forecast.branch_id!=selection.branch_id:
-        return None,False
+        return None,'unknown'
     try:
         validate_production_binding(plan,forecast,selection.branch_id)
         context = forecast_context(db,selection.organization_id,forecast)
         if (plan.document.get('execution_context')!=context or selection.data_origin!=context['data_origin']
                 or selection.usage_mode!=context['usage_mode']):
-            return None,False
+            return None,'unknown'
     except (HTTPException,DataPolicyError,ValueError,KeyError,TypeError,AttributeError):
-        return None,False
+        return None,'unknown'
     cache = {}
-    fresh = all(input_freshness(db,selection.organization_id,lineage,state_cache=cache)=='unchanged'
-                for lineage in (forecast.result.get('input_lineage'),plan.input_lineage))
-    return [line for line in plan.document['portions'] if line['portions']>0],fresh
+    states = {input_freshness(db,selection.organization_id,lineage,state_cache=cache)
+              for lineage in (forecast.result.get('input_lineage'),plan.input_lineage)}
+    freshness = 'changed' if 'changed' in states else 'unchanged' if states=={'unchanged'} else 'unknown'
+    return [line for line in plan.document['portions'] if line['portions']>0],freshness
 
 
 def board(db, actor, branch, day, context):
@@ -122,11 +123,11 @@ def board(db, actor, branch, day, context):
                           .order_by(WorkingPlanSelection.version.desc()).limit(1))
     result = dict(branch_id=branch,target_date=day,business_today=today,data_origin=context['data_origin'],
                   usage_mode=context['usage_mode'],timezone=context['timezone'] or 'UTC',selection=None,
-                  write_allowed=False,blocked_reason='no_working_plan',rows=[],previous_rows=[])
+                  plan_freshness='unknown',write_allowed=False,blocked_reason='no_working_plan',rows=[],previous_rows=[])
     if selection is None:
         return result
     plan = db.scalar(select(ProductionPlan).filter_by(organization_id=org,branch_id=branch,id=selection.production_plan_id))
-    lines,fresh = plan_rows(db,selection,plan)
+    lines,freshness = plan_rows(db,selection,plan)
     current,previous = latest_events(db,org,branch,day,selection.id,digest(context))
     result['selection'] = dict(id=selection.id,version=selection.version,production_plan_id=selection.production_plan_id,
                                plan_name=(plan.document.get('name') if lines is not None else None) or selection.production_plan_id)
@@ -135,9 +136,10 @@ def board(db, actor, branch, day, context):
         meal=line['meal_id']
         saved = current.get(meal)
         if saved and saved['planned_portions'] != line['portions']:
-            fresh = False
+            freshness = 'changed'
         result['rows'].append(saved or dict(meal_id=meal,meal_name=line.get('meal_name') or meal,
             planned_portions=line['portions'],state='waiting',revision=0,actor_id=None,recorded_at=None))
+    result['plan_freshness']=freshness
     date_scope=dict(organization_id=org,branch_id=branch,business_date=day)
     closed=db.scalar(select(or_(select(DayClosure.version).filter_by(**date_scope,status='closed').exists(),
                                 select(DayFinalization.id).filter_by(**date_scope,revoked_at=None).exists())))
@@ -145,7 +147,7 @@ def board(db, actor, branch, day, context):
         result['blocked_reason']='outside_business_day'
     elif closed:
         result['blocked_reason']='day_closed'
-    elif not fresh:
+    elif freshness!='unchanged':
         result['blocked_reason']='plan_changed'
     elif actor.role not in WRITE_ROLES:
         result['blocked_reason']='read_only'

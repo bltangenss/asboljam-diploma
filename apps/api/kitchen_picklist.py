@@ -104,7 +104,7 @@ def picklist(db, user, branch, plan_id, working_version=None):
         return report | dict(status='empty')
     try:
         resolved = resolve_recipes(db, org, branch, target, list(portions))
-        requirements, _ = recipe_requirements(resolved['recipes'], resolved['ingredients'], portions, resolved['versions'])
+        requirements, recipe_evidence = recipe_requirements(resolved['recipes'], resolved['ingredients'], portions, resolved['versions'])
     except StockError as error:
         if error.code == 'STOCK_RECIPE_NOT_ACTIVE':
             active_ids = set(db.scalars(select(RecipeActivation.meal_id).where(RecipeActivation.organization_id==org,
@@ -153,7 +153,13 @@ def picklist(db, user, branch, plan_id, working_version=None):
     evidence['fingerprint'] = digest(dict(branch_id=branch, organization_id=org, target_date=target, **evidence))
     for meal in report['meals']:
         meal['recipe_version'] = resolved['versions'][meal['meal_id']]
-    return report | dict(status='shortage' if any(r['short_qty']!='0' for r in rows) else 'ready', rows=rows, source=evidence)
+    # Keep the dated, captured recipe norms in plain decimal notation even for
+    # one billionth kg/L. The warehouse arithmetic has already used these rows.
+    for line in recipe_evidence['rows']:
+        for field in ('net_qty_per_portion','yield_factor'):
+            line[field] = decimal_text(Decimal(line[field]))
+    return report | dict(status='shortage' if any(r['short_qty']!='0' for r in rows) else 'ready',
+                         rows=rows, source=evidence, recipe_evidence=recipe_evidence)
 
 
 def register_kitchen_picklist(app, *, current, get_db, roles, branch_access):
