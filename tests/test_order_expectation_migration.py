@@ -5,7 +5,8 @@ from sqlalchemy import func, inspect, insert, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from apps.api import migrations
-from apps.api.db import Plan, migrate
+from apps.api.db import migrate
+from migration_snapshot import historical_table
 from apps.api.order_expectations import OrderExpectation
 import test_stock_migration as fixture
 
@@ -22,13 +23,13 @@ class OrderExpectationMigrationTests(TestCase):
     def test_upgrade_preserves_approved_orders_and_adds_no_inferred_decisions(self):
         self.old()
         with self.engine.begin() as db:
-            db.execute(insert(Plan).values(id='existing',organization_id='A',branch_id='001',forecast_id='history',
+            db.execute(insert(historical_table("plans",25)).values(id='existing',organization_id='A',branch_id='001',forecast_id='history',
                 version=2,status='approved',result={'lines':[{'supplier_id':'001'}]},created_at='2026-01-01'))
-            before=db.execute(select(Plan.__table__)).mappings().all()
+            before=db.execute(select(historical_table("plans",25))).mappings().all()
         self.assertEqual(migrate(self.engine),migrations.VERSIONS[25:])
         self.assertEqual(migrate(self.engine),())
         with self.engine.connect() as db:
-            self.assertEqual(db.execute(select(Plan.__table__)).mappings().all(),before)
+            self.assertEqual(db.execute(select(historical_table("plans",25))).mappings().all(),before)
             self.assertEqual(db.scalar(select(func.count()).select_from(OrderExpectation)),0)
 
     def test_conflicting_table_does_not_advance_schema(self):

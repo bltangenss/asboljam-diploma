@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from apps.api.db import Base, Idempotency, ImportBatch, ImportEvidence, ImportReceipt, RecordRevision, make_engine, migrate
 from apps.api.migrations import IMPORT_TABLE_NAMES, LEGACY_TABLE_NAMES, VERSIONS, _tenant_schema
 from database_fixture import isolated_database_url
+from migration_snapshot import historical_table
 import test_tenant_migration as legacy_fixture
 
 
@@ -44,8 +45,7 @@ class ImportMigrationTests(unittest.TestCase):
     def old_snapshot(self):
         with self.engine.connect() as connection:
             return {name: [dict(row._mapping) for row in connection.execute(
-                select(*[c for c in Base.metadata.tables[name].columns
-                        if not (name == "jobs" and c.name == "heartbeat_at")]).order_by(*Base.metadata.tables[name].primary_key.columns))]
+                select(historical_table(name, 2)).order_by(*historical_table(name, 2).primary_key.columns))]
                 for name in (*LEGACY_TABLE_NAMES, 'organizations')}
 
     def assert_empty_evidence(self):

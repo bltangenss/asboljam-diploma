@@ -9,7 +9,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 GENERAL_SOURCES = ('main.py', 'data_policy.py', 'import_service.py', 'importing.py', 'accounts.py', 'lineage.py', 'production.py',
-                   'places_api.py', 'factor_builder.py', 'weather.py', 'supplier_offer_history.py', 'supplier_contacts.py')
+                   'places_api.py', 'factor_builder.py', 'weather.py', 'supplier_offer_history.py', 'supplier_contacts.py',
+                   'manual_procurement.py', 'manual_procurement_queue.py')
 STOCK_SOURCES = ('stock.py', 'stock_service.py', 'stock_api.py', 'stock_recipes.py', 'stock_dependencies.py', 'stock_count_sheet.py')
 CODE = re.compile(r"""['"]([A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)['"]""")
 # Codes that never reach the web interface as a refusal: operator CLIs, setting names,

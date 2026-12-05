@@ -47,14 +47,14 @@ class CapacityReport(BaseModel):
     plan_id: str
     plan_version: int
     branch_id: str
-    forecast_id: str
+    forecast_id: str | None
     production_plan_id: str | None
     target_date: str | None
     data_origin: str | None
     usage_mode: str | None
     method: Literal['reserved_maxmin_portions_v1']
     status: Literal['ready','minima_infeasible','unavailable']
-    reason: Literal['manual_plan_required','evidence_mismatch','snapshot_unavailable','calculation_limit'] | None
+    reason: Literal['manual_plan_required','manual_basis_without_reservations','evidence_mismatch','snapshot_unavailable','calculation_limit'] | None
     bookings_basis: Literal['not_recorded','frozen'] | None
     requested_total: int | None
     allocated_total: int | None
@@ -206,6 +206,8 @@ def capacity_report(plan,job):
               data_origin=result.get('data_origin'),usage_mode=saved_context.get('usage_mode') if isinstance(saved_context,dict) else None,
               method='reserved_maxmin_portions_v1',bookings_basis=None,requested_total=None,allocated_total=None,
               total_optimal=None,minimum_share=None,rows=[],ingredients=[],status='unavailable')
+    if getattr(plan,'manual_basis_id',None):
+        return base|{'reason':'manual_basis_without_reservations'}
     if not base['production_plan_id']:
         return base|{'reason':'manual_plan_required'}
     if job is None or not isinstance(job.snapshot,dict) or not result.get('input_snapshot_sha256'):

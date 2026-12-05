@@ -2,7 +2,7 @@
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, create_engine, event
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, JSON, String, Text, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -302,16 +302,47 @@ class Forecast(Base):
     branch_id: Mapped[str] = mapped_column(String(64))
     result: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[str] = mapped_column(String(64), default=now)
+class ManualProcurementBasis(Base):
+    __tablename__ = 'manual_procurement_bases'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(ForeignKey('organizations.id'))
+    branch_id: Mapped[str] = mapped_column(String(64))
+    target_date: Mapped[str] = mapped_column(String(10))
+    actor_id: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[str] = mapped_column(String(64))
+    document: Mapped[dict] = mapped_column(JSON)
+    document_sha256: Mapped[str] = mapped_column(String(64))
+    input_lineage: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (
+        Index('ix_manual_procurement_day', 'organization_id', 'branch_id', 'target_date', 'created_at'),
+        UniqueConstraint('id','organization_id','branch_id',name='uq_manual_procurement_basis_scope'),
+    )
+
+
+@event.listens_for(ManualProcurementBasis, 'before_update')
+@event.listens_for(ManualProcurementBasis, 'before_delete')
+def _immutable_manual_procurement_basis(_mapper, _connection, _row):
+    raise ValueError('A saved manual procurement basis is immutable.')
+
+
 class Plan(Base):
     __tablename__ = 'plans'
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     organization_id: Mapped[str] = mapped_column(String(64), index=True)
     branch_id: Mapped[str] = mapped_column(String(64))
-    forecast_id: Mapped[str] = mapped_column(String(64))
+    forecast_id: Mapped[str | None] = mapped_column(String(64))
+    manual_basis_id: Mapped[str | None] = mapped_column(String(64))
     version: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(32), default='ready')
     result: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[str] = mapped_column(String(64), default=now)
+    __table_args__ = (
+        CheckConstraint('(forecast_id IS NOT NULL AND manual_basis_id IS NULL) OR '
+                        '(forecast_id IS NULL AND manual_basis_id IS NOT NULL)', name='ck_plan_one_demand_basis'),
+        ForeignKeyConstraint(['manual_basis_id','organization_id','branch_id'],
+            ['manual_procurement_bases.id','manual_procurement_bases.organization_id','manual_procurement_bases.branch_id'],
+            name='fk_plan_manual_basis_scope'),
+    )
 class ProductionPlan(Base):
     __tablename__ = 'production_plans'
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

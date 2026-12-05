@@ -1,5 +1,6 @@
 import {ArrowRight} from 'lucide-react';
 import {type Context,type Row,fmt,name} from './shared';
+import {manualTarget,savedManualBasis,validManualBudget} from './manualProcurementBasis';
 
 function exact(value:unknown) {
   if (typeof value!=='string' || !/^\d+(?:\.\d+)?$/.test(value)) return '—';
@@ -25,9 +26,17 @@ export default function ProcurementBudgetRecovery({context:c,plan,report,require
     /^\d+\.\d{2}$/.test(report.budget_to_enter_kzt) && Array.isArray(report.orders) && report.orders.length>0;
   const topUp=valid && Number(report.extra_budget_kzt)>0;
   const draftBudget=topUp?report.budget_to_enter_kzt:report.original_budget_kzt;
-  const editable=valid && canPlan && typeof plan.forecast_id==='string' && plan.input_freshness==='unchanged' &&
-    typeof draftBudget==='string' && /^\d{1,10}(?:\.\d{1,2})?$/.test(draftBudget) && Number(draftBudget)<=1_000_000_000;
+  const manual=plan.demand_basis==='manual_portions'||plan.manual_basis_id!=null;
+  const verified=manual?plan.demand_basis==='manual_portions'&&plan.forecast_id===null&&plan.branch_id===c.branch&&
+    plan.target_date===manualTarget(c)&&savedManualBasis(plan.manual_basis_evidence,c,plan.manual_basis_id,plan.target_date):
+    typeof plan.forecast_id==='string'&&Boolean(plan.forecast_id);
+  const editable=valid&&canPlan&&verified&&plan.input_freshness==='unchanged'&&typeof draftBudget==='string'&&validManualBudget(draftBudget);
   function openDraft(){
+    if(!editable)return;
+    if(manual){
+      c.go('/procurement?'+new URLSearchParams({basis:'manual',branch_id:c.branch,manual_basis_id:plan.manual_basis_id,budget:draftBudget}));
+      return;
+    }
     const params=new URLSearchParams({forecast:plan.forecast_id,budget:draftBudget,
       strategy:plan.strategy||'point',branch_id:c.branch});
     const production=plan.production_plan_evidence?.id;

@@ -10,6 +10,7 @@ class PilotBrowserCaseTests(unittest.TestCase):
     def test_real_fixture_switches_and_gates_match_checked_in_specs(self):
         selected = {
             'day_close_menu': (('--day-close-transfer',), False), 'pos_full_import': ((), False),
+            'manual_procurement': (('--manual-first-shift',), True),
             'stock_count_bridge': (('--count-bridge',), False), 'continuous_tail': (('--supplier-order',), True),
             'today_purchase_prices': ((), False), 'cash_day': ((), False), 'cash_drawer': ((), False),
             'cash_weekday_comparison': ((), False), 'platform_settlements': ((), False),
@@ -32,7 +33,7 @@ class PilotBrowserCaseTests(unittest.TestCase):
                 self.assertIn("'REAL'",spec)
                 for flag in flags:
                     self.assertIn("add_argument('"+flag+"'",setup)
-        self.assertEqual(sum(catalog.CASES[n].expected_tests for n in selected),16)
+        self.assertEqual(sum(catalog.CASES[n].expected_tests for n in selected),17)
 
     def test_four_named_results_are_required_and_each_must_execute_once(self):
         name = 'owner_price_navigation'

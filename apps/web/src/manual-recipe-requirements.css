@@ -10,6 +10,10 @@
 .manual-recipe-entries label { display: grid; grid-template-columns: minmax(7rem,1fr) auto 6rem; align-items: center; gap: .4rem; }
 .manual-recipe-entries span, .manual-recipe-result td, .manual-recipe-result li { overflow-wrap: anywhere; }
 .manual-recipe-form > button { justify-self: start; }
+.manual-basis-fields { display: grid; gap: .75rem; padding: 0; margin: 0; border: 0; min-inline-size: 0; }
+.procurement-basis-switch { margin: .65rem 0; }
+.plan-history-basis { display: block; margin-top: .2rem; }
+.manual-procurement { min-width: 0; }
 .manual-recipe-result table { width: 100%; min-width: 0; margin: .5rem 0; }
 .manual-recipe-result th, .manual-recipe-result td { white-space: normal; text-align: left; }
 @media (max-width: 560px) {

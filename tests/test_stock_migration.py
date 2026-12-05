@@ -18,6 +18,7 @@ from apps.api.db import (Base, Idempotency, ImportEvidence, ImportReceipt,
                          OrganizationSource, RecordRevision, StockCommandReceipt,
                          StockLedger, StockMovement, make_engine, migrate)
 from database_fixture import isolated_database_url
+from migration_snapshot import historical_table
 import test_tenant_migration as legacy_fixture
 
 
@@ -64,8 +65,8 @@ class StockMigrationTests(unittest.TestCase):
         names = (*migrations.LEGACY_TABLE_NAMES, 'organizations',
                  *migrations.IMPORT_TABLE_NAMES, *migrations.SOURCE_TABLE_NAMES)
         with self.engine.connect() as db:
-            return {name: [dict(row) for row in db.execute(select(Base.metadata.tables[name]).order_by(
-                *Base.metadata.tables[name].primary_key.columns)).mappings()] for name in names}
+            return {name: [dict(row) for row in db.execute(select(historical_table(name, 5)).order_by(
+                *historical_table(name, 5).primary_key.columns)).mappings()] for name in names}
 
     def assert_empty_stock(self):
         with self.engine.connect() as db:

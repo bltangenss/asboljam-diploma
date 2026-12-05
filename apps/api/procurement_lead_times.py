@@ -41,7 +41,7 @@ class LeadTimeReport(BaseModel):
     plan_id: str
     plan_version: int
     branch_id: str
-    forecast_id: str
+    forecast_id: str | None
     target_date: date | None
     data_origin: Literal['SYNTHETIC', 'REAL']
     usage_mode: Literal['DEMO', 'TEST', 'PILOT']
@@ -84,6 +84,8 @@ def label(row, field):
 
 
 def frozen_demand(plan, job, snap):
+    if getattr(plan, 'manual_basis_id', None):
+        return frozen_manual_demand(plan, job, snap)
     result, payload = plan.result, job.payload
     forecast, context = snap['forecast_result'], snap['execution_context']
     require(
@@ -165,6 +167,32 @@ def frozen_demand(plan, job, snap):
     return {r['meal_id']: amount(r[measurement]) for r in predictions}
 
 
+def frozen_manual_demand(plan, job, snap):
+    from .engine import procurement_input_hash
+    from .manual_procurement import validate_manual_evidence
+    result, payload, context = plan.result, job.payload, snap['execution_context']
+    document = snap['manual_basis_evidence']
+    portions = validate_manual_evidence(document, plan.manual_basis_id, plan.branch_id, context=context)
+    require(job.id == job.result_id == plan.id and job.status == 'succeeded' and job.kind == 'procurement'
+        and job.organization_id == context['organization_id'] == plan.organization_id
+        and job.branch_id == payload['branch_id'] == result['branch_id'] == context['branch_id'] == plan.branch_id
+        and plan.forecast_id is None and payload.get('forecast_id') is None
+        and payload['manual_basis_id'] == result['manual_basis_id'] == plan.manual_basis_id
+        and payload.get('production_plan_id') is None and result.get('production_plan_id') is None
+        and result.get('production_plan_evidence') is None
+        and 'forecast_result' not in snap and 'production_plan_evidence' not in snap
+        and result['constraints_valid'] is True and result['execution_context'] == context
+        and result['data_origin'] == context['data_origin']
+        and result['target_date'] == document['target_date'] == context['target_date']
+        and result['demand_basis'] == 'manual_portions' and result['manual_basis_evidence'] == document
+        and result['strategy'] == payload['strategy'] == 'point'
+        and amount(result['budget']) == amount(payload['budget']))
+    require(result['metadata']['input_hash'] == procurement_input_hash(
+        {'manual_basis':document},snap['ingredients'],snap['recipes'],snap['inventory_lots'],
+        snap['supplier_offers'],snap['suppliers'],plan.branch_id,result['target_date'],payload['budget'],'point'))
+    return {meal:amount(quantity) for meal,quantity in portions.items()}
+
+
 def dated_shortages(plan, snap, demand, target, catalog, eligible_offers):
     """Verify the published shortage of each ingredient from its demand, usable lots and chosen packs."""
     net, captured_net, captured_gross = (defaultdict(Decimal) for _ in range(3))
@@ -200,9 +228,14 @@ def dated_shortages(plan, snap, demand, target, catalog, eligible_offers):
         if expiry >= target.isoformat():
             stock[ingredient] += count
     result = plan.result
+    manual_gross = None
+    if getattr(plan, 'manual_basis_id', None):
+        from .engine import manual_gross_requirements
+        manual_gross = manual_gross_requirements(snap['manual_basis_evidence'],
+            {meal:int(value) for meal,value in demand.items()},snap['recipes'],snap['ingredients'])
     required = indexed(bounded(result['requirements']), itemgetter('ingredient_id'))
     expected = set(catalog)
-    if result['data_origin'] == 'REAL':
+    if result['data_origin'] == 'REAL' or getattr(plan, 'manual_basis_id', None):
         counted = {ingredient for ingredient, _ in lots}
         require(net.keys() <= counted)
         expected = net.keys() | counted
@@ -225,7 +258,8 @@ def dated_shortages(plan, snap, demand, target, catalog, eligible_offers):
         entry = catalog[ingredient]
         factor = amount(entry['yield_factor'])
         require(0 < factor <= 1 and row['unit'] == entry['unit'] and entry['unit'] in ('kg', 'L'))
-        gross = (net[ingredient] - captured_net[ingredient]) / factor + captured_gross[ingredient]
+        gross = (manual_gross.get(ingredient,Decimal(0)) if manual_gross is not None else
+                 (net[ingredient] - captured_net[ingredient]) / factor + captured_gross[ingredient])
         short = max(Decimal(0), -(stock[ingredient] + purchased[ingredient] - gross))
         require(
             amount(row['gross_required']) == gross
@@ -330,11 +364,16 @@ def lead_time_report(db, plan):
         return report | {'reason': 'calculation_limit'}
     job = db.scalar(select(Job).where(*scope))
     snap = job.snapshot
+    basis_key = 'manual_basis_evidence' if getattr(plan, 'manual_basis_id', None) else 'forecast_result'
     if not isinstance(snap, dict) or any(
-        k not in snap for k in (*SNAPSHOT_LISTS, 'forecast_result', 'execution_context')
+        k not in snap for k in (*SNAPSHOT_LISTS, basis_key, 'execution_context')
     ):
         return report
     try:
+        if getattr(plan, 'manual_basis_id', None):
+            from .manual_procurement import checked_manual_basis
+            basis = checked_manual_basis(db,plan.organization_id,plan.branch_id,plan.manual_basis_id,fresh=False)
+            require(snap['manual_basis_evidence'] == basis.document)
         for name in SNAPSHOT_LISTS:
             bounded(snap[name])
         digest = sha256(json.dumps(snap, sort_keys=True, separators=(',', ':')).encode()).hexdigest()

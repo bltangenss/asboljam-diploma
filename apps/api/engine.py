@@ -967,7 +967,6 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
     this demo convention. Capacity applies before cooking: usable stock+delivery.
     Offer lead time is authoritative, regardless of supplier default lead time.
     """
-    started = time.perf_counter()
     branch_id = str(branch_id)
     if execution_context is not None:
         validate_calculation_context(execution_context, branch_id, target_date=target_date)
@@ -976,13 +975,6 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
                     and not (execution_context['data_origin'] == 'SYNTHETIC'
                              and forecast_result.get('execution_context') is None))):
             raise ValueError('Forecast execution context does not match procurement')
-        for rows in (ingredients, recipes, offers, suppliers):
-            _validate_context_rows(execution_context, rows)
-        _validate_context_rows(execution_context, inventory, branch_id=branch_id)
-    target = _date(target_date, "target_date")
-    budget_amount = _decimal(budget, "budget")
-    if budget_amount > Decimal("1000000000000"):
-        raise ValueError("budget must not exceed 1000000000000 KZT")
     if str(forecast_result.get("branch_id")) != branch_id or forecast_result.get("target_date") != target_date:
         raise ValueError("Forecast branch and target date must match procurement")
     fields = {"point": "point_forecast", "p50": "p50", "p90_stress": "p90"}
@@ -999,6 +991,67 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
         selected[meal] = _decimal(value, fields[strategy])
     if not selected:
         raise ValueError("Forecast has no meal predictions")
+    return _procurement_for_portions(selected, {"forecast": forecast_result["predictions"]},
+        ingredients, recipes, inventory, offers, suppliers, branch_id, target_date, budget,
+        strategy, execution_context=execution_context)
+
+
+def manual_procurement(basis_id: str, document: dict, ingredients: list, recipes: list,
+                       inventory: list, offers: list, suppliers: list, branch_id: str,
+                       target_date: str, budget: str, *, execution_context: dict) -> dict:
+    """Calculate from positive saved portions on their own dated basis."""
+    from .manual_procurement import validate_manual_context, validate_manual_evidence
+    validate_manual_context(execution_context, branch_id, target_date=target_date)
+    portions = validate_manual_evidence(document, basis_id, branch_id, context=execution_context)
+    gross = manual_gross_requirements(document, portions, recipes, ingredients)
+    result = _procurement_for_portions(
+        {meal: Decimal(amount) for meal, amount in portions.items()},
+        {"manual_basis": document}, ingredients, recipes, inventory, offers, suppliers,
+        branch_id, target_date, budget, "point", execution_context=execution_context,
+        manual_gross=gross)
+    return {**result, "demand_basis": "manual_portions", "manual_basis_id": basis_id,
+            "manual_basis_evidence": deepcopy(document)}
+
+
+def manual_gross_requirements(document, portions, recipes, ingredients):
+    """Reproduce the sealed preview's one upward rounding per ingredient at kg/L precision."""
+    from .stock import recipe_requirements
+    catalog = {row['ingredient_id']: row for row in ingredients}
+    try:
+        saved = document['recipe_evidence']
+        versions = {meal: saved['versions'][meal] for meal in portions}
+        if any(row['recipe_version'] != versions[row['meal_id']] or not row['activation_id']
+               or not row['captured_yield_factor'] for row in recipes):
+            raise ValueError()
+        rows, arithmetic = recipe_requirements(recipes, catalog, portions, versions)
+        named = [dict(row, ingredient_name=catalog[row['ingredient_id']]['ingredient_name']) for row in rows]
+        if named != document['requirements'] or any(value != saved.get(key) for key, value in arithmetic.items()):
+            raise ValueError()
+        return {row['ingredient_id']: Decimal(row['gross_required']) for row in rows}
+    except (KeyError, TypeError, ValueError):
+        raise ValueError('Manual portions and recipe quantities must match the saved review') from None
+
+
+def procurement_input_hash(demand_input, ingredients, recipes, inventory, offers, suppliers,
+                           branch_id, target_date, budget, strategy):
+    return _hash({**demand_input, "ingredients": ingredients, "recipes": recipes,
+                  "inventory": inventory, "offers": offers, "suppliers": suppliers,
+                  "budget": budget, "strategy": strategy, "branch_id": branch_id,
+                  "target_date": target_date})
+
+
+def _procurement_for_portions(selected, demand_input, ingredients, recipes, inventory,
+                              offers, suppliers, branch_id, target_date, budget, strategy,
+                              *, execution_context, manual_gross=None):
+    started = time.perf_counter()
+    if execution_context is not None:
+        for rows in (ingredients, recipes, offers, suppliers):
+            _validate_context_rows(execution_context, rows)
+        _validate_context_rows(execution_context, inventory, branch_id=branch_id)
+    target = _date(target_date, "target_date")
+    budget_amount = _decimal(budget, "budget")
+    if budget_amount > Decimal("1000000000000"):
+        raise ValueError("budget must not exceed 1000000000000 KZT")
     catalog = {}
     for row in ingredients:
         ingredient = str(row["ingredient_id"])
@@ -1036,7 +1089,8 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
             if factor > 1:
                 raise ValueError('Captured yield must be at most one')
             captured_net[ingredient] += needed
-            captured_gross[ingredient] += needed / factor
+            if manual_gross is None:
+                captured_gross[ingredient] += needed / factor
     missing_recipes = sorted(set(selected) - recipe_meals)
     if missing_recipes:
         raise ValueError(f"Missing recipe for meals: {', '.join(missing_recipes)}")
@@ -1044,9 +1098,9 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
                 and row["snapshot_date"] == target_date]
     if not snapshot:
         raise ValueError(f"No inventory snapshot for branch {branch_id} on {target_date}; stale stock is not current stock")
-    real_stock = execution_context is not None and execution_context['data_origin'] == 'REAL'
+    require_count = manual_gross is not None or execution_context is not None and execution_context['data_origin'] == 'REAL'
     supplied = {str(row['ingredient_id']) for row in snapshot}
-    if real_stock:
+    if require_count:
         if set(net) - supplied:
             raise ValueError('Inventory snapshot is incomplete for required ingredients; unknown stock is not zero')
     stock = defaultdict(lambda: ZERO)
@@ -1069,16 +1123,16 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
     for ingredient, details in sorted(catalog.items()):
         # A catalog entry is not evidence of a counted zero balance. Required
         # ingredients were checked above; retain other rows only when counted.
-        if real_stock and ingredient not in net and ingredient not in supplied:
+        if require_count and ingredient not in net and ingredient not in supplied:
             continue
         if stock[ingredient] > details["storage_capacity"] + QUANTITY_TOLERANCE:
             raise ValueError(f"Inventory already exceeds storage capacity for ingredient {ingredient}")
         # Keep legacy arithmetic unchanged. Dated recipe rows freeze their own
         # yield, which may differ between meals sharing the same ingredient.
-        gross = ((net[ingredient] - captured_net[ingredient]) / details["yield_factor"]
-                 + captured_gross[ingredient])
+        gross = (manual_gross.get(ingredient, ZERO) if manual_gross is not None else
+                 (net[ingredient] - captured_net[ingredient]) / details["yield_factor"] + captured_gross[ingredient])
         yield_details = ({'yield_factor': None, 'yield_basis': 'captured_recipe_rows'}
-                         if ingredient in captured_gross and captured_net[ingredient] else {})
+                         if captured_net.get(ingredient) else {})
         requirements.append({**details, **yield_details, "net_required": net[ingredient], "gross_required": gross,
                              "usable_stock": stock[ingredient],
                              "required_purchase": max(ZERO, gross - stock[ingredient])})
@@ -1141,7 +1195,9 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
     shortage_count = sum(Decimal(row["shortage_qty"]) > QUANTITY_TOLERANCE for row in rendered)
     warnings = []
     if shortage_count:
-        warnings.append(f"{shortage_count} ingredients have shortages; the selected forecast cannot be fully served.")
+        demand_warning = ("the saved manual portions cannot be fully prepared" if manual_gross is not None
+                          else "the selected forecast cannot be fully served")
+        warnings.append(f"{shortage_count} ingredients have shortages; {demand_warning}.")
     if budget_amount == 0:
         warnings.append("The budget is zero; only existing stock and zero-cost eligible offers can be used.")
     if status not in ("optimal", "no_purchase_required"):
@@ -1167,10 +1223,8 @@ def procurement(forecast_result: dict, ingredients: list, recipes: list,
         "constraint_errors": errors, "warnings": warnings, "excluded_offers": excluded,
         "expired_lot_ids": expired_lots, "solver": solver,
         "metadata": {
-            "input_hash": _hash({"forecast": forecast_result["predictions"], "ingredients": ingredients,
-                                 "recipes": recipes, "inventory": snapshot, "offers": offers,
-                                 "suppliers": suppliers, "budget": budget, "strategy": strategy,
-                                 "branch_id": branch_id, "target_date": target_date}),
+            "input_hash": procurement_input_hash(demand_input, ingredients, recipes, snapshot,
+                offers, suppliers, branch_id, target_date, budget, strategy),
             "runtime_versions": _versions(), "elapsed_seconds": round(time.perf_counter() - started, 6),
             "mode": "LIVE_COMPUTE", "snapshot_date": target_date,
             "capacity_basis": "Usable beginning inventory plus received purchases, before preparation.",

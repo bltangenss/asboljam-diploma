@@ -33,6 +33,7 @@ CASES = {
     'manual_menu_entry': Case('PREDAS_MENU_ENTRY_FIXTURE'),
     'manual_ingredient_entry': Case('PREDAS_INGREDIENT_ENTRY_FIXTURE'),
     'manual_supplier_entry': Case('PREDAS_SUPPLIER_ENTRY_FIXTURE', ('--supplier-order',)),
+    'manual_procurement': Case('PREDAS_MANUAL_PROCUREMENT_FIXTURE', ('--manual-first-shift',), True),
     'first_branch_entry': Case('PREDAS_FIRST_BRANCH_FIXTURE', empty_organization=True),
     'day_close_menu': Case('PREDAS_DAY_CLOSE_MENU_FIXTURE', ('--day-close-transfer',)),
     'day_close_unserved': Case('PREDAS_DAY_CLOSE_UNSERVED_FIXTURE', ('--day-close-transfer',)),

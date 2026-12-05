@@ -7064,6 +7064,144 @@
         }
       }
     },
+    "/api/v1/procurement/manual-bases/preview": {
+      "post": {
+        "summary": "Preview Manual Basis",
+        "operationId": "preview_manual_basis_api_v1_procurement_manual_bases_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualBasisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasisPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/procurement/manual-bases": {
+      "post": {
+        "summary": "Create Manual Basis",
+        "operationId": "create_manual_basis_api_v1_procurement_manual_bases_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualBasisSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasisReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/procurement/manual-bases/{basis_id}": {
+      "get": {
+        "summary": "Get Manual Basis",
+        "operationId": "get_manual_basis_api_v1_procurement_manual_bases__basis_id__get",
+        "parameters": [
+          {
+            "name": "basis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Basis Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasisView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard": {
       "get": {
         "summary": "Dashboard",
@@ -7661,15 +7799,43 @@
       "post": {
         "summary": "Create Procurement",
         "operationId": "create_procurement_api_v1_procurement_post",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required for manual_basis_id; repeat the same command and key to recover a lost response.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Required for manual_basis_id; repeat the same command and key to recover a lost response."
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProcurementInput"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ProcurementInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ManualProcurementInput"
+                  }
+                ],
+                "title": "Data"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "202": {
@@ -8671,6 +8837,220 @@
         ],
         "title": "BasisCounts"
       },
+      "BasisPreview": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "demand_basis": {
+            "type": "string",
+            "const": "manual_portions",
+            "title": "Demand Basis"
+          },
+          "portions": {
+            "items": {
+              "$ref": "#/components/schemas/ManualMenuRow"
+            },
+            "type": "array",
+            "title": "Portions"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/GrossLine"
+            },
+            "type": "array",
+            "title": "Requirements"
+          },
+          "recipe_evidence": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Recipe Evidence"
+          },
+          "public_context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Public Context"
+          },
+          "preview_fingerprint": {
+            "type": "string",
+            "title": "Preview Fingerprint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "target_date",
+          "name",
+          "reason",
+          "demand_basis",
+          "portions",
+          "requirements",
+          "recipe_evidence",
+          "public_context",
+          "preview_fingerprint"
+        ],
+        "title": "BasisPreview"
+      },
+      "BasisReceipt": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "demand_basis": {
+            "type": "string",
+            "const": "manual_portions",
+            "title": "Demand Basis"
+          },
+          "preview_fingerprint": {
+            "type": "string",
+            "title": "Preview Fingerprint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "branch_id",
+          "target_date",
+          "demand_basis",
+          "preview_fingerprint"
+        ],
+        "title": "BasisReceipt"
+      },
+      "BasisView": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "demand_basis": {
+            "type": "string",
+            "const": "manual_portions",
+            "title": "Demand Basis"
+          },
+          "portions": {
+            "items": {
+              "$ref": "#/components/schemas/ManualMenuRow"
+            },
+            "type": "array",
+            "title": "Portions"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/GrossLine"
+            },
+            "type": "array",
+            "title": "Requirements"
+          },
+          "recipe_evidence": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Recipe Evidence"
+          },
+          "public_context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Public Context"
+          },
+          "preview_fingerprint": {
+            "type": "string",
+            "title": "Preview Fingerprint"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "const": "manual-basis-v1",
+            "title": "Version"
+          },
+          "actor_id": {
+            "type": "string",
+            "title": "Actor Id"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "input_freshness": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "changed",
+              "unknown"
+            ],
+            "title": "Input Freshness"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "target_date",
+          "name",
+          "reason",
+          "demand_basis",
+          "portions",
+          "requirements",
+          "recipe_evidence",
+          "public_context",
+          "preview_fingerprint",
+          "id",
+          "version",
+          "actor_id",
+          "created_at",
+          "input_freshness"
+        ],
+        "title": "BasisView"
+      },
       "CancelInput": {
         "properties": {
           "branch_id": {
@@ -8715,7 +9095,14 @@
             "title": "Branch Id"
           },
           "forecast_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Forecast Id"
           },
           "production_plan_id": {
@@ -8782,6 +9169,7 @@
                 "type": "string",
                 "enum": [
                   "manual_plan_required",
+                  "manual_basis_without_reservations",
                   "evidence_mismatch",
                   "snapshot_unavailable",
                   "calculation_limit"
@@ -11200,6 +11588,38 @@
         ],
         "title": "ForecastInput"
       },
+      "GrossLine": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit"
+          },
+          "gross_required": {
+            "type": "string",
+            "title": "Gross Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "unit",
+          "gross_required"
+        ],
+        "title": "GrossLine"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -11834,7 +12254,14 @@
             "title": "Branch Id"
           },
           "forecast_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Forecast Id"
           },
           "target_date": {
@@ -12098,6 +12525,171 @@
           "password"
         ],
         "title": "Login"
+      },
+      "ManualBasisInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "target_date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Target Date"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "portions": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionPortion"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Portions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "target_date",
+          "name",
+          "reason",
+          "portions"
+        ],
+        "title": "ManualBasisInput"
+      },
+      "ManualBasisSave": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "target_date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Target Date"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "portions": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionPortion"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Portions"
+          },
+          "expected_fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Expected Fingerprint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "target_date",
+          "name",
+          "reason",
+          "portions",
+          "expected_fingerprint"
+        ],
+        "title": "ManualBasisSave"
+      },
+      "ManualMenuRow": {
+        "properties": {
+          "meal_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Meal Id"
+          },
+          "portions": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Portions"
+          },
+          "meal_name": {
+            "type": "string",
+            "title": "Meal Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "meal_id",
+          "portions",
+          "meal_name"
+        ],
+        "title": "ManualMenuRow"
+      },
+      "ManualProcurementInput": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "manual_basis_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Manual Basis Id"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              }
+            ],
+            "title": "Budget"
+          },
+          "strategy": {
+            "type": "string",
+            "const": "point",
+            "title": "Strategy",
+            "default": "point"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_id",
+          "manual_basis_id",
+          "budget"
+        ],
+        "title": "ManualProcurementInput"
       },
       "MealCapacity": {
         "properties": {

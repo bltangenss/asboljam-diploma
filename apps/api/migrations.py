@@ -28,13 +28,14 @@ normal startup never invents organizations for subsequently orphaned records.
 0025 adds explicit kitchen progress events; existing working plans acquire no implicit marks.
 0026 records manual supplier delivery expectations without changing historical orders or receipts.
 0027 adds an empty branch-specific supplier contact directory.
+0028 permits a purchase based on one immutable manager-entered menu instead of a forecast.
 """
-from sqlalchemy import CheckConstraint, Column, Float, ForeignKey, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
+from sqlalchemy import CheckConstraint, Column, Float, ForeignKey, Integer, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
 
 from .db import Base, now
 
 
-VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020', '0021', '0022', '0023', '0024', '0025', '0026', '0027')
+VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020', '0021', '0022', '0023', '0024', '0025', '0026', '0027', '0028')
 LEGACY_TABLE_NAMES = (
     'users', 'auth_sessions', 'refresh_tokens', 'login_attempts',
     'operational_records', 'import_batches', 'jobs', 'forecasts',
@@ -102,9 +103,18 @@ _JOB_V1 = Table('jobs', MetaData(),
     Column('started_at', Float, nullable=True), Column('finished_at', String(64), nullable=True))
 
 
+_PLAN_V1 = Table('plans', MetaData(),
+    Column('id', String(64), primary_key=True),
+    Column('organization_id', String(64), nullable=False, index=True),
+    Column('branch_id', String(64), nullable=False), Column('forecast_id', String(64), nullable=False),
+    Column('version', Integer, nullable=False), Column('status', String(32), nullable=False),
+    Column('result', JSON, nullable=False), Column('created_at', String(64), nullable=False))
+
+
 def _initial_schema(connection):
-    Base.metadata.create_all(connection, tables=[Base.metadata.tables[name] for name in LEGACY_TABLE_NAMES if name != 'jobs'])
+    Base.metadata.create_all(connection, tables=[Base.metadata.tables[name] for name in LEGACY_TABLE_NAMES if name not in ('jobs','plans')])
     _JOB_V1.create(connection)
+    _PLAN_V1.create(connection)
 
 
 def _backfill_organizations(connection):
@@ -294,6 +304,59 @@ def _supplier_contact_schema(connection):
     Base.metadata.tables['supplier_contacts'].create(connection, checkfirst=False)
 
 
+def _manual_procurement_schema(connection):
+    schema = inspect(connection)
+    old_columns = list(_PLAN_V1.c.keys())
+    columns = schema.get_columns('plans')
+    if [c['name'] for c in columns] != old_columns or next(c for c in columns if c['name']=='forecast_id')['nullable']:
+        raise MigrationError('Unrecognized purchase plan schema at 0027')
+    Base.metadata.tables['manual_procurement_bases'].create(connection, checkfirst=False)
+    if connection.dialect.name == 'postgresql':
+        connection.exec_driver_sql('ALTER TABLE plans ALTER COLUMN forecast_id DROP NOT NULL, '
+            'ADD COLUMN manual_basis_id VARCHAR(64), ADD CONSTRAINT fk_plan_manual_basis_scope '
+            'FOREIGN KEY (manual_basis_id,organization_id,branch_id) REFERENCES manual_procurement_bases(id,organization_id,branch_id), '
+            'ADD CONSTRAINT ck_plan_one_demand_basis CHECK ((forecast_id IS NULL) <> (manual_basis_id IS NULL))')
+        return
+    if connection.dialect.name != 'sqlite':
+        raise MigrationError('Unsupported purchase plan migration dialect')
+
+    # Foreign keys remain enabled. These two leaf tables refer to the parent
+    # being rebuilt. Copy and restore their raw rows in this same transaction.
+    children = ('stock_receipt_orders', 'stock_order_expectations')
+    guarded = {'plans', *children}
+    for table in schema.get_table_names():
+        for fk in schema.get_foreign_keys(table):
+            target = fk['referred_table']
+            if target in guarded and not (target == 'plans' and table in children and fk['constrained_columns'] == ['plan_id']):
+                raise MigrationError('Unknown dependent of the purchase plan history')
+    if (schema.get_foreign_keys('plans') or schema.get_unique_constraints('plans') or schema.get_check_constraints('plans')
+            or {(i['name'],tuple(i['column_names']),i['unique']) for i in schema.get_indexes('plans')}
+                != {('ix_plans_organization_id', ('organization_id',), 0)}
+            or connection.exec_driver_sql("SELECT 1 FROM sqlite_master WHERE type='trigger' AND "
+                "tbl_name IN ('plans','stock_receipt_orders','stock_order_expectations') LIMIT 1").first()):
+        raise MigrationError('Unknown purchase schema extensions require an explicit migration')
+    if connection.exec_driver_sql('PRAGMA foreign_key_check').first():
+        raise MigrationError('Existing foreign key errors prevent a verified purchase plan migration')
+    for table in ('plans', *children):
+        connection.exec_driver_sql(f'CREATE TEMP TABLE copy_0028_{table} AS SELECT * FROM {table}')
+    for table in children:
+        connection.exec_driver_sql(f'DELETE FROM {table}')
+    connection.exec_driver_sql('DROP TABLE plans')
+    Base.metadata.tables['plans'].create(connection, checkfirst=False)
+    for table in ('plans', *children):
+        names = old_columns if table == 'plans' else [column['name'] for column in schema.get_columns(table)]
+        fields = ', '.join(connection.dialect.identifier_preparer.quote(name) for name in names)
+        original = f'SELECT {fields} FROM copy_0028_{table}'
+        current = f'SELECT {fields} FROM {table}'
+        connection.exec_driver_sql(f'INSERT INTO {table} ({fields}) {original}')
+        if (connection.exec_driver_sql(f'{original} EXCEPT {current} LIMIT 1').first() or
+                connection.exec_driver_sql(f'{current} EXCEPT {original} LIMIT 1').first()):
+            raise MigrationError('Purchase plan migration did not preserve historical rows')
+        connection.exec_driver_sql(f'DROP TABLE temp.copy_0028_{table}')
+    if connection.exec_driver_sql('PRAGMA foreign_key_check').first():
+        raise MigrationError('Purchase plan migration did not preserve foreign keys')
+
+
 def _order_expectation_schema(connection):
     from .order_expectations import OrderExpectation
     OrderExpectation.__table__.create(connection, checkfirst=False)
@@ -316,7 +379,7 @@ def migrate(engine):
             if applied != VERSIONS[:len(applied)]:
                 raise MigrationError('Unsupported or incomplete migration history; use a compatible application version')
             completed = []
-            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema, _production_workload_schema, _forecast_debrief_schema, _cash_drawer_schema, _supplier_invoice_schema, _forecast_portion_schema, _cooking_queue_schema, _order_expectation_schema, _supplier_contact_schema)):
+            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema, _production_workload_schema, _forecast_debrief_schema, _cash_drawer_schema, _supplier_invoice_schema, _forecast_portion_schema, _cooking_queue_schema, _order_expectation_schema, _supplier_contact_schema, _manual_procurement_schema)):
                 if version not in applied:
                     operation(connection)
                     connection.execute(text('INSERT INTO schema_migrations (version) VALUES (:version)'), {'version': version})

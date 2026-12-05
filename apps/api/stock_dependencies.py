@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from .db import RecipeActivation, StockCountAnchor, StockLedger, StockMovement
 from .stock import day, fingerprint, identifier, reject
+from .stock_recipes import active_on_date
 
 
 def capture_dependencies(db, organization_id, branch_id, target_date, meal_ids):
@@ -47,10 +48,9 @@ def capture_dependencies(db, organization_id, branch_id, target_date, meal_ids):
                 previous_fingerprint=anchor.previous_fingerprint,
                 differences_sha256=fingerprint(anchor.differences))
     recipes = []
+    activations = active_on_date(db, organization_id, branch_id, target_date, meals)
     for meal_id in meals:
-        row = db.scalar(select(RecipeActivation).where(RecipeActivation.organization_id == organization_id,
-            RecipeActivation.branch_id == branch_id, RecipeActivation.meal_id == meal_id,
-            RecipeActivation.effective_date <= target_date).order_by(RecipeActivation.effective_date.desc()).limit(1))
+        row = activations.get(meal_id)
         recipes.append(dict(meal_id=meal_id, activation=None if row is None else dict(id=row.id,
             sequence=row.sequence, effective_date=row.effective_date, recipe_version=row.recipe_version,
             rows_sha256=fingerprint(row.rows), context_sha256=fingerprint(row.data_context))))
@@ -92,13 +92,21 @@ def prepare_procurement_stock(db, user, snapshot):
     Active recipes replace legacy CSV recipes as a complete selection for meals.
     """
     from . import stock_service, stock_recipes
-    branch = snapshot['forecast_result']['branch_id']
-    target = snapshot['forecast_result']['target_date']
-    meals = [row['meal_id'] for row in snapshot['forecast_result']['predictions']]
+    manual = 'manual_basis_evidence' in snapshot
+    if manual:
+        from .manual_procurement import validate_manual_evidence
+        context = snapshot['execution_context']
+        document = snapshot['manual_basis_evidence']
+        branch, target = context['branch_id'], context['target_date']
+        meals = list(validate_manual_evidence(document, document['id'], branch, context=context))
+    else:
+        forecast = snapshot['forecast_result']
+        branch, target = forecast['branch_id'], forecast['target_date']
+        meals = [row['meal_id'] for row in forecast['predictions']]
     dependency = capture_dependencies(db, user.organization_id, branch, target, meals)
     snapshot['stock_dependencies'] = dependency
     active = any(item['activation'] is not None for item in dependency['recipes'])
-    if active:
+    if active or manual:
         selection = stock_recipes.resolve_recipes(db, user.organization_id, branch, target, meals)
         snapshot['recipes'] = selection['recipes']
         evidence = deepcopy(selection['evidence'])
@@ -123,3 +131,29 @@ def prepare_procurement_stock(db, user, snapshot):
     else:
         snapshot['stock_evidence'] = dict(source='counted_snapshot', target_date=target)
     return active
+
+
+def procurement_collections(snapshot, branch_id, target_date, active_recipes):
+    """Scopes used for canonical row capture at enqueue and verification."""
+    return [dict(kind=kind, rows=snapshot[kind], **(
+        dict(branch_id=branch_id, snapshot_date=target_date) if kind == 'inventory_lots' else {}))
+        for kind in ('ingredients', 'recipes', 'inventory_lots', 'supplier_offers', 'suppliers')
+        if kind != 'recipes' or not active_recipes]
+
+
+def manual_snapshot_current(db, actor, snapshot, basis):
+    """Compare the captured inputs and their selectors to the scoped durable sources."""
+    from .lineage import capture_lineage, input_freshness
+    if basis.document != snapshot['manual_basis_evidence'] or basis.document['execution_context'] != snapshot['execution_context']:
+        return False
+    # Preparation resolves dated recipes and independently reconciles an open stock journal.
+    # A claimed job must not publish even when only its in-queue recipe rows were altered.
+    verified = {'manual_basis_evidence': basis.document, 'execution_context': snapshot['execution_context']}
+    active = prepare_procurement_stock(db, actor, verified)
+    if not active or any(verified.get(key) != snapshot.get(key) for key in (
+            'stock_dependencies', 'recipes', 'recipe_evidence', 'stock_evidence', 'stock_reconciliation')):
+        return False
+    lineage = capture_lineage(db, actor.organization_id,
+        procurement_collections(snapshot, basis.branch_id, snapshot['execution_context']['target_date'], active),
+        inherited=basis.input_lineage, stock_dependencies=verified['stock_dependencies'])
+    return lineage == snapshot.get('input_lineage') and input_freshness(db, actor.organization_id, lineage) == 'unchanged'

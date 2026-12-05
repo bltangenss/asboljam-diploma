@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 import hashlib
 import json
+import re
 
 from sqlalchemy import Text, and_, cast, func, select
 
@@ -18,6 +19,7 @@ from .importing import DECIMAL_FIELDS, SCHEMAS, natural_key
 
 
 VERSION = 'canonical-v1'
+SELECTOR_FIELDS = ('kind', 'branch_id', 'date_lte', 'snapshot_date', 'exact_keys')
 
 
 def canonical_row(data):
@@ -72,6 +74,16 @@ def _stored_row_facts(text):
 def _selector_state(db, organization_id, selector):
     from .db import RecordRevision
     clause = [Record.organization_id == organization_id, Record.kind == selector['kind']]
+    if 'exact_keys' in selector:
+        keys = selector['exact_keys']
+        # Only an explicitly chosen meal list may narrow a new manual menu.
+        # Forecast/training, ingredients, receipts and all historical selectors
+        # retain the complete collection semantics used when they were captured.
+        if (selector['kind'] != 'meals' or not isinstance(keys, list) or not 1 <= len(keys) <= 1000 or
+                any(not isinstance(key, str) or not re.fullmatch(r'\["[A-Za-z0-9_-]{1,64}"\]', key) for key in keys)
+                or keys != sorted(set(keys))):
+            raise ValueError('Invalid explicit menu selector')
+        clause.append(Record.natural_key.in_(keys))
     if selector.get('branch_id') is not None:
         clause.append(Record.branch_id == selector['branch_id'])
     if selector.get('date_lte') is not None:
@@ -112,7 +124,7 @@ def _state(db, organization_id, selectors, cache=None):
     """
     result = {}
     for selector in selectors:
-        filters = {key: selector[key] for key in ('kind', 'branch_id', 'date_lte', 'snapshot_date') if key in selector}
+        filters = {key: selector[key] for key in SELECTOR_FIELDS if key in selector}
         cache_key = (organization_id, json.dumps(filters, sort_keys=True))
         part = cache.get(cache_key) if cache is not None else None
         if part is None:
@@ -158,7 +170,7 @@ def capture_lineage(db, organization_id, collections, *, inherited=None, stock_d
                     result[field] = deepcopy(inherited[field])
     for collection in collections:
         kind = collection['kind']
-        selector = {key: collection[key] for key in ('kind', 'branch_id', 'date_lte', 'snapshot_date') if key in collection}
+        selector = {key: collection[key] for key in SELECTOR_FIELDS if key in collection}
         keys = []
         for row in collection['rows']:
             key = natural_key(kind, row)
@@ -168,6 +180,8 @@ def capture_lineage(db, organization_id, collections, *, inherited=None, stock_d
             keys.append(key)
             result['records'].append(deepcopy(current['entry']))
         selector['natural_keys'] = sorted(keys)
+        if 'exact_keys' in selector and selector['exact_keys'] != selector['natural_keys']:
+            raise ValueError('A selected meal was missing from the captured menu')
         result['selectors'].append(selector)
     result['records'].sort(key=lambda entry: (entry['kind'], entry['natural_key']))
     if stock_dependencies is not None:
@@ -270,12 +284,16 @@ def input_freshness(db, organization_id, lineage, *, state_cache=None):
         for selector in selectors:
             if not isinstance(selector['natural_keys'], list):
                 return 'unknown'
+            if 'exact_keys' in selector and selector['exact_keys'] != selector['natural_keys']:
+                return 'unknown'
             covered.update((selector['kind'], key) for key in selector['natural_keys'])
         if covered != set(expected):
             return 'unknown'
         state = _state(db, organization_id, selectors, state_cache)
         for selector in selectors:
-            actual_keys = sorted(key for (kind, key), item in state.items() if _selected(item['row'], selector))
+            chosen = set(selector['exact_keys']) if 'exact_keys' in selector else None
+            actual_keys = sorted(key for (kind, key), item in state.items()
+                                 if (chosen is None or key in chosen) and _selected(item['row'], selector))
             if actual_keys != selector['natural_keys']:
                 return 'changed'
         for key, entry in expected.items():

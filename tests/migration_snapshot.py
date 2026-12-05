@@ -21,6 +21,14 @@ _ADDITIONS = {
 }
 
 
+def historical_table(name, source_version):
+    if name == 'plans' and source_version < 28:
+        return migrations._PLAN_V1
+    if name == 'jobs' and source_version < 5:
+        return migrations._JOB_V1
+    return Base.metadata.tables[name]
+
+
 def snapshot_rows(engine, source_version):
     if not 6 <= source_version <= 12:
         raise ValueError(f'Unsupported historical snapshot version: {source_version}')
@@ -30,7 +38,7 @@ def snapshot_rows(engine, source_version):
     rows = {}
     with engine.connect() as db:
         for name in names:
-            table = Base.metadata.tables[name]
+            table = historical_table(name, source_version)
             result = db.execute(select(table).order_by(*table.primary_key.columns)).mappings()
             rows[name] = [dict(row) for row in result]
     return rows

@@ -29,6 +29,7 @@ def main():
     parser.add_argument('--menu-launch', action='store_true', help='Include a new dish and two comparable recipes with sales history')
     parser.add_argument('--real-test', action='store_true', help='Generated REAL contract with visible TEST purpose; no enterprise records')
     parser.add_argument('--day-close-transfer', action='store_true', help='End generated REAL/TEST history yesterday so today can be closed through the UI')
+    parser.add_argument('--manual-first-shift', action='store_true', help='First REAL/TEST shift with menu, zero counted stock and one same-day offer, without sales')
     parser.add_argument('--count-bridge', action='store_true', help='Add a third physical count and a newly discovered liquid lot')
     parser.add_argument('--portion-history', action='store_true', help='Include a known zero, not-offered day and stockout among the last eight comparable weekdays')
     parser.add_argument('--auto-history', action='store_true', help='Include 112 days repeating a fixed weekly sales pattern')
@@ -37,8 +38,8 @@ def main():
     parser.add_argument('--lead-time-options', action='store_true', help='Include delayed and unavailable supplier offers for a dated shortage')
     parser.add_argument('--expiry-review', action='store_true', help='Include a counted expired lot and an ingredient with no count')
     args = parser.parse_args()
-    if args.day_close_transfer and not args.real_test:
-        parser.error('--day-close-transfer requires --real-test')
+    if (args.day_close_transfer or args.manual_first_shift) and not args.real_test:
+        parser.error('--day-close-transfer and --manual-first-shift require --real-test')
     path = Path(args.database).resolve()
     output = ROOT / '.cache' / 'stock-e2e-login.json'
     if args.credentials_file:
@@ -57,7 +58,7 @@ def main():
     email, password = organization_id + '@fixture.invalid', secrets.token_urlsafe(24)
     branch, meal, ingredient, lot = 'stock-test-branch', 'stock-test-meal', 'stock-test-ingredient', 'stock-test-lot'
     cutoff = date(2026, 9, 1) if args.real_test else date(2025, 12, 31)
-    if args.day_close_transfer:
+    if args.day_close_transfer or args.manual_first_shift:
         cutoff = datetime.now(ZoneInfo('Asia/Qyzylorda')).date() - timedelta(days=1)
     # Two consecutive REAL test origins both need the API's 84-day history.
     history_days = 154 if args.demand_outlook else 112 if args.auto_history else (85 if args.real_test else 84)
@@ -131,6 +132,12 @@ def main():
             data['suppliers'].append(dict(supplier_id=supplier, supplier_name=name, lead_time_days=1))
             data['supplier_offers'].append(dict(supplier_id=supplier, ingredient_id=ingredient, pack_qty='1',
                 unit_cost_kzt='800', min_packs=0, max_packs=maximum, lead_time_days=days))
+    if args.manual_first_shift:
+        data['daily_sales'] = []
+        data['recipes'] = []
+        data['calendar'] = []
+        data['inventory_lots'] = [dict(data['inventory_lots'][-1], on_hand_qty='0')]
+        data['supplier_offers'][0].update(pack_qty='0.5', unit_cost_kzt='100')
     data = {kind:[dict(row, data_origin=data_origin) for row in rows] for kind,rows in data.items()}
     with factory.begin() as db:
         created = bootstrap_tenant(db, organization_id=organization_id, name='ARTIFICIAL ' + ('REAL TEST' if args.real_test else 'SYNTHETIC') + ' stock browser fixture',
@@ -153,7 +160,7 @@ def main():
         branch_id=branch, meal_id=meal, ingredient_id=ingredient, lot_id=lot, data_origin=data_origin,
         usage_mode='TEST' if args.real_test else 'DEMO', source=source, baseline_date=baseline.isoformat(),
         next_count_date=next_count.isoformat(), forecast_origin=cutoff.isoformat(), expiry_date=expiry.isoformat(),
-        **({'business_date': next_count.isoformat(), 'meal_name': data['meals'][0]['meal_name']} if args.day_close_transfer else {}),
+        **({'business_date': next_count.isoformat(), 'meal_name': data['meals'][0]['meal_name']} if args.day_close_transfer or args.manual_first_shift else {}),
         **supplier_fixture), handle, ensure_ascii=False)
     print('New isolated ' + ('REAL/TEST artificial contract' if args.real_test else 'SYNTHETIC') + ' stock fixture prepared. Credentials: ' + str(output.relative_to(ROOT)))
 

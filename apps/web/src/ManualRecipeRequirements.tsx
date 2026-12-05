@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ApiError} from '../../../packages/api-client';
 import {api,date,name,type Context,type Row} from './shared';
 import {useSalesMealCatalog} from './SalesMealFilter';
+import ManualPortionEditor,{portionCount,type PortionEntry} from './ManualPortionEditor';
 import {catalogId} from './manualImport';
 import {stockDay} from './stockCountCorrectionBasis';
 import {matchesWorkspaceSource} from './workspaceSource';
@@ -9,11 +10,9 @@ import {stockText} from './stockCopy';
 import {supplierOfferBillionths} from './compareSupplierOffers';
 import './manual-recipe-requirements.css';
 
-type Entry={id:string;portions:string};
 type Calculation={meals:{id:string;version:string;since:string;count:number}[];
  ingredients:{id:string;label:string;unit:'kg'|'L';quantity:string}[]};
 
-const portion=(value:string)=>/^\d{1,10}$/.test(value)&&Number(value)>0&&Number(value)<=1_000_000_000?Number(value):null;
 const object=(value:unknown):value is Row=>typeof value==='object'&&value!==null&&!Array.isArray(value);
 const id=(value:unknown):value is string=>typeof value==='string'&&catalogId.test(value);
 const unit=(value:unknown):value is 'kg'|'L'=>value==='kg'||value==='L';
@@ -61,17 +60,14 @@ function verifiedCalculation(response:Row,c:Context,day:string,requested:Record<
 function Form({c,day}:{c:Context;day:string}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const catalog=useSalesMealCatalog(c);
- const [search,setSearch]=useState(''),[pick,setPick]=useState(''),[entries,setEntries]=useState<Entry[]>([]);
+ const [entries,setEntries]=useState<PortionEntry[]>([]);
  const [result,setResult]=useState<Calculation|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>{pending.current?.abort();pending.current=null},[]);
  const cancel=()=>{pending.current?.abort();pending.current=null;setBusy(false);setResult(null);setError('')};
- const edit=(list:Entry[])=>{cancel();setEntries(list)};
- const selected=new Set(entries.map(row=>row.id)),available=catalog.meals.filter(row=>!selected.has(row.meal_id));
- const needle=search.trim().toLocaleLowerCase(c.lang);
- const matches=needle?available.filter(row=>[row.meal_id,row.meal_name,name(row.meal_name)].some(x=>x.toLocaleLowerCase(c.lang).includes(needle))):available;
- const options=matches.slice(0,100),known=new Map(catalog.meals.map(row=>[row.meal_id,row.meal_name]));
- const canCalculate=catalog.status==='ready'&&entries.length>0&&entries.every(row=>known.has(row.id)&&portion(row.portions)!==null);
+ const edit=(list:PortionEntry[])=>{cancel();setEntries(list)};
+ const known=new Map(catalog.meals.map(row=>[row.meal_id,row.meal_name]));
+ const canCalculate=catalog.status==='ready'&&entries.length>0&&entries.every(row=>known.has(row.id)&&portionCount(row.portions)!==null);
  async function calculate(){
   if(!canCalculate||busy)return;
   cancel();
@@ -86,7 +82,7 @@ function Form({c,day}:{c:Context;day:string}){
    if(settings?.organization?.id!==c.user.organization_id||!current||current.branch_id!==c.branch||current.business_date!==day||
     current.operations_enabled!==true||current.timezone!==c.dataContext?.timezone||current.currency!==c.dataContext?.currency||
     !matchesWorkspaceSource(current,c)){setError('scope');return}
-   const portions=Object.fromEntries(entries.map(row=>[row.id,portion(row.portions)!]));
+   const portions=Object.fromEntries(entries.map(row=>[row.id,portionCount(row.portions)!]));
    const response=await api.request<Row>('/stock/recipe-requirements',{method:'POST',signal:controller.signal,
     body:JSON.stringify({branch_id:c.branch,business_date:day,portions})});
    if(!active())return;
@@ -100,36 +96,11 @@ function Form({c,day}:{c:Context;day:string}){
   invalid:w('Жауап таңдалған тағамдарға, филиалға немесе рецептураға сәйкес келмеді. Қайта есептеңіз.','Ответ не соответствует блюдам, филиалу или рецептам. Повторите расчёт.'),
   timeout:w('Есептеу уақыты аяқталды. Қайта көріңіз.','Время расчёта истекло. Попробуйте ещё раз.'),
  };
- const catalogMessage=catalog.status==='loading'?w('Мәзір жүктелуде…','Загружаем меню…'):catalog.status==='limit'?
-  w('Мәзірде 10 000-нан астам тағам бар. Толық мәзір қолжетімсіз.','В меню больше 10 000 блюд. Полное меню недоступно.'):
-  w('Филиалдың толық мәзірі расталмады.','Полное меню филиала не подтверждено.');
  const errorText=labels[error]||(stockText(c.lang)(error)!==error?stockText(c.lang)(error):
   w('Есептеу орындалмады. Қосылымды тексеріп, қайта көріңіз.','Расчёт не выполнен. Проверьте соединение и попробуйте ещё раз.'));
  return <div className="manual-recipe-form">
   <p>{w('Өз порцияларыңызды енгізіңіз. Жүйе осы күнге бекітілген рецепттердегі ингредиент мөлшерін есептейді.','Введите свои порции. Система посчитает сырьё по рецептам, действующим на эту дату.')} <strong>{date(day)} · {c.branchName||c.branch}</strong></p>
-  {catalog.status!=='ready'?<p role="status">{catalogMessage} {['failed','timeout','invalid'].includes(catalog.status)&&
-   <button type="button" className="text-button" onClick={catalog.retry}>{w('Мәзірді қайта жүктеу','Загрузить меню заново')}</button>}</p>:
-   catalog.meals.length===0?<p role="status">{w('Мәзір бос. Алдымен тағамдарды енгізіңіз.','Меню пусто. Сначала внесите блюда.')}</p>:
-   <div className="manual-recipe-controls">
-    <label>{w('Тағам атауы немесе коды','Название или код блюда')}<input type="search" value={search} maxLength={160}
-      onChange={e=>{setSearch(e.target.value);setPick('')}}/></label>
-    <label>{w('Мәзірден тағам','Блюдо из меню')}<select aria-label={w('Мәзірден тағам','Блюдо из меню')} value={pick} onChange={e=>setPick(e.target.value)}>
-     <option value="">{w('Тағамды таңдаңыз','Выберите блюдо')}</option>
-     {options.map(row=><option key={row.meal_id} value={row.meal_id}>{name(row.meal_name)} · {row.meal_id}</option>)}</select></label>
-    <button type="button" className="button secondary" disabled={!pick||entries.length>=200||!available.some(row=>row.meal_id===pick)}
-      onClick={()=>{edit([...entries,{id:pick,portions:''}]);setPick('');setSearch('')}}>{w('Тағам қосу','Добавить блюдо')}</button>
-    {matches.length>options.length&&<small>{w('Көрсетілгені 100. Іздеуді нақтылаңыз.','Показаны первые 100 блюд. Уточните поиск.')}</small>}
-    {entries.length>=200&&<small>{w('Бір есепте 200 тағамға дейін.','В одном расчёте до 200 блюд.')}</small>}
-   </div>}
-  {entries.length>0&&<ul className="manual-recipe-entries">{entries.map(row=>{
-   const title=known.has(row.id)?name(known.get(row.id)!):row.id;
-   return <li key={row.id}><label><span>{title} · {row.id}</span>{w('Порция саны','Порции')}
-    <input inputMode="numeric" autoComplete="off" maxLength={10} value={row.portions} aria-invalid={!!row.portions&&portion(row.portions)===null}
-     aria-label={w('Порция саны','Порции')+' · '+title+' · '+row.id}
-     onChange={e=>edit(entries.map(r=>r.id===row.id?{...r,portions:e.target.value}:r))}/></label>
-    <button type="button" className="text-button" aria-label={w('Алып тастау','Убрать')+' · '+title+' · '+row.id}
-      onClick={()=>edit(entries.filter(r=>r.id!==row.id))}>{w('Алып тастау','Убрать')}</button></li>})}</ul>}
-  {entries.some(row=>row.portions&&portion(row.portions)===null)&&<small role="status">{w('Әр тағам үшін 1-ден 1 000 000 000-ға дейін бүтін порция санын енгізіңіз.','Для каждого блюда введите целое число порций от 1 до 1 000 000 000.')}</small>}
+  <ManualPortionEditor c={c} catalog={catalog} entries={entries} edit={edit}/>
   {entries.length>0&&<button className="button" type="button" disabled={!canCalculate||busy} onClick={calculate}>
    {busy?w('Есептелуде…','Считаем…'):w('Ингредиенттерді есептеу','Рассчитать ингредиенты')}</button>}
   {error&&<p role="alert">{errorText} {error==='scope'&&<button className="text-button" onClick={()=>void c.refreshWorkspace()}>{w('Деректерді жаңарту','Обновить данные')}</button>}

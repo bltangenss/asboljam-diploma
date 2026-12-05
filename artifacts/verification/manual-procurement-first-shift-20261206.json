@@ -1,0 +1,93 @@
+{
+  "suite": "pilot",
+  "channel": "chrome",
+  "web_mode": "production",
+  "status": "completed",
+  "cases": [
+    {
+      "case": "manual_procurement",
+      "expected_tests": 1,
+      "status": "passed",
+      "passed_tests": 1,
+      "skipped_tests": 0,
+      "elapsed_seconds": 108.05
+    }
+  ],
+  "pending_cases": [],
+  "command": "python -X utf8 scripts/verify_pilot_browser.py --suite pilot --case manual_procurement --channel chrome --production-web --report .cache/manual-procurement-live-dec06-v2.json",
+  "scope": "Local Windows, isolated REAL/TEST artificial data, SQLite; not enterprise or cloud",
+  "outcome": {
+    "sales_rows": 0,
+    "forecast_rows": 0,
+    "stock_ledgers_before": 0,
+    "manual_portions": 4,
+    "gross_required_kg": "1",
+    "pack_qty_kg": "0.5",
+    "packs": 2,
+    "total_cost_kzt": "100",
+    "shortage_count": 0,
+    "human_approved_version": 2,
+    "csv_downloaded": true,
+    "reopened": true
+  },
+  "http_regression": {
+    "command": "PYTHONPATH=tests python -X utf8 -m unittest -v test_manual_procurement_http",
+    "passed": 10,
+    "elapsed_seconds": 20.633,
+    "includes": [
+      "partial receipt",
+      "queue concurrency",
+      "source and roles",
+      "midnight and idempotent recovery",
+      "sealed evidence corruption"
+    ],
+    "log": ".cache/manual-procurement-http-dec06-final-scope.log",
+    "note": "Final common binding check covers wrong branch, missing/mixed evidence and approval/export consistency."
+  },
+  "legacy_solver_comparison": {
+    "old_commit": "fd1ced9bc09278f86f193cef0779f2de1511f45d",
+    "cases": [
+      {
+        "case": "synthetic point",
+        "semantic_input_hash": "576bc13edb790d79054d3b1cc941d9eb91e2aa1f2cefd985c367996b2ca71bd8"
+      },
+      {
+        "case": "synthetic p50",
+        "semantic_input_hash": "6031033bb8c709be6908adc0c7b3eb61a87fcb13a5c75a9a4c7600e1c9715882"
+      },
+      {
+        "case": "synthetic p90_stress",
+        "semantic_input_hash": "40042bfe8a7a3227f2124d0f789f98c662e842f6c6abd5440b39129900c8d7d8"
+      },
+      {
+        "case": "real fixture",
+        "semantic_input_hash": "67de9ab037fb7037f158bd980af91caf2456d3c1f63b17b9f83068a685646b88"
+      },
+      {
+        "case": "dated recipe",
+        "semantic_input_hash": "29be8f172d63ef492855381f9e9875d4976ea262e2ff7fa4d7d6615f822a090f"
+      }
+    ]
+  },
+  "limits": [
+    "PostgreSQL migration not executed against PostgreSQL",
+    "No cloud deploy, physical device or enterprise data",
+    "No WorkingPlanSelection/cooking queue created from independent manual basis",
+    "General backend regression was running at feature commit"
+  ],
+  "frontend_build": {
+    "command": "npm.cmd run build",
+    "exit_code": 0,
+    "vite_seconds": 10.26,
+    "warning": "Main JS chunk551.24kB exceeds advisory500kB; gzip164.13kB"
+  },
+  "final_browser_mocks": {
+    "specs": [
+      "manual_procurement.spec.ts",
+      "budget_recovery.spec.ts"
+    ],
+    "passed": 12,
+    "elapsed_seconds": 58.9,
+    "note": "Includes a later manual budget-recovery CTA after the production-web live run."
+  }
+}

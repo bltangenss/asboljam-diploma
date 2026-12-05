@@ -49,6 +49,52 @@ def load_timeout(environ=None):
     return timeout
 
 
+def snapshot_sha256(snapshot):
+    return hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def _calculate_procurement(payload, snapshot, procurement_fn, context_argument):
+    branch_id = payload['branch_id']
+    inputs = tuple(snapshot[kind] for kind in ('ingredients', 'recipes', 'inventory_lots', 'supplier_offers', 'suppliers'))
+    if payload.get('manual_basis_id') is not None:
+        from apps.api.engine import manual_procurement
+        from apps.worker.manual_checks import manual_binding
+        manual_binding(payload, snapshot, branch_id)
+        return manual_procurement(payload['manual_basis_id'], snapshot['manual_basis_evidence'],
+            *inputs, branch_id, snapshot['execution_context']['target_date'], payload['budget'], **context_argument)
+    if 'manual_basis_evidence' in snapshot:
+        raise ValueError('Unexpected manual procurement evidence')
+    demand = snapshot['forecast_result']
+    production = snapshot.get('production_plan_evidence')
+    if production is not None:
+        # Only this local calculation input uses the explicitly saved integer portions.
+        from apps.api.production import validate_portions
+        try:
+            validate_portions(production.get('portions'), demand.get('predictions'))
+        except Exception:
+            raise ValueError('Invalid production portions') from None
+        if (payload.get('strategy') != 'point' or production.get('basis') != 'manual_portions'
+                or production.get('id') != payload.get('production_plan_id')
+                or production.get('forecast_id') != payload.get('forecast_id')
+                or production.get('branch_id') != branch_id
+                or production.get('target_date') != demand.get('target_date')):
+            raise ValueError('Invalid production binding')
+        portions = {r['meal_id']: r['portions'] for r in production['portions']}
+        demand = deepcopy(demand)
+        demand['predictions'] = [dict(r, point_forecast=portions[r['meal_id']], p10=None, p50=None, p90=None)
+                                 for r in demand['predictions']]
+    elif payload.get('production_plan_id') is not None:
+        raise ValueError('Missing production evidence')
+    result = procurement_fn(demand, *inputs, branch_id, demand['target_date'],
+                            payload['budget'], payload['strategy'], **context_argument)
+    if production is not None:
+        result.update(production_plan_id=production['id'], demand_basis='production_plan',
+                      production_plan_evidence=deepcopy(production))
+        result['warnings'] = [message.replace('the selected forecast cannot be fully served',
+            'the saved cooking portions cannot be fully prepared') for message in result.get('warnings', [])]
+    return result
+
+
 def calculate_snapshot(payload, snapshot, kind, *, forecast_fn=None, procurement_fn=None):
     # Imported in the calculation child, never a database connection or API app.
     if forecast_fn is None or procurement_fn is None:
@@ -85,37 +131,7 @@ def calculate_snapshot(payload, snapshot, kind, *, forecast_fn=None, procurement
         for item in result['predictions']:
             item['meal_name'] = names.get(str(item['meal_id']), str(item['meal_id']))
     else:
-        demand = snapshot['forecast_result']
-        production = snapshot.get('production_plan_evidence')
-        if production is not None:
-            # Preserve the actual model output in the snapshot. Only this local
-            # calculation input uses the explicitly saved integer portions.
-            from apps.api.production import validate_portions
-            try:
-                validate_portions(production.get('portions'), demand.get('predictions'))
-            except Exception:
-                raise ValueError('Invalid production portions') from None
-            if (payload.get('strategy') != 'point' or production.get('basis') != 'manual_portions'
-                    or production.get('id') != payload.get('production_plan_id')
-                    or production.get('forecast_id') != payload.get('forecast_id')
-                    or production.get('branch_id') != payload.get('branch_id')
-                    or production.get('target_date') != demand.get('target_date')):
-                raise ValueError('Invalid production binding')
-            portions = {r['meal_id']: r['portions'] for r in production['portions']}
-            demand = deepcopy(demand)
-            demand['predictions'] = [dict(r, point_forecast=portions[r['meal_id']], p10=None, p50=None, p90=None)
-                                     for r in demand['predictions']]
-        elif payload.get('production_plan_id') is not None:
-            raise ValueError('Missing production evidence')
-        result = procurement_fn(demand, snapshot['ingredients'], snapshot['recipes'],
-            snapshot['inventory_lots'], snapshot['supplier_offers'], snapshot['suppliers'],
-            payload['branch_id'], snapshot['forecast_result']['target_date'],
-            payload['budget'], payload['strategy'], **context_argument)
-        if production is not None:
-            result.update(production_plan_id=production['id'], demand_basis='production_plan',
-                          production_plan_evidence=deepcopy(production))
-            result['warnings'] = [message.replace('the selected forecast cannot be fully served',
-                'the saved cooking portions cannot be fully prepared') for message in result.get('warnings', [])]
+        result = _calculate_procurement(payload, snapshot, procurement_fn, context_argument)
         result['recipe_versions'] = sorted({r['recipe_version'] for r in snapshot['recipes']})
         for name in ('stock_evidence', 'recipe_evidence'):
             if name in snapshot:
@@ -126,8 +142,7 @@ def calculate_snapshot(payload, snapshot, kind, *, forecast_fn=None, procurement
             item['ingredient_name'] = ingredients.get(str(item['ingredient_id']), str(item['ingredient_id']))
             if 'supplier_id' in item:
                 item['supplier_name'] = suppliers.get(str(item['supplier_id']), str(item['supplier_id']))
-    result['input_snapshot_sha256'] = hashlib.sha256(
-        json.dumps(snapshot, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    result['input_snapshot_sha256'] = snapshot_sha256(snapshot)
     expected_origin = context['data_origin'] if context is not None else 'SYNTHETIC'
     if result.get('data_origin', expected_origin) != expected_origin:
         raise ValueError('Conflicting calculation origin')

@@ -69,6 +69,9 @@ from .stock_dependencies import prepare_procurement_stock
 from .supplier_order import SupplierOrderError, supplier_order_csv, supplier_order_text
 from .supplier_offer_history import register_offer_price_history
 from .supplier_contacts import register_supplier_contacts
+from .manual_procurement import (register_manual_procurement, checked_manual_basis,
+    public_manual_document, require_same_current_source, manual_basis_freshness, sealed_manual_basis)
+from .manual_procurement_queue import ManualProcurementInput, queue_manual_procurement
 from .production import public_document, register_production_routes, require_fresh, validate_production_binding
 from .tenants import organization_active, organization_json
 from .data_policy import (DataPolicyError, ensure_rows, execution_context, metadata,
@@ -200,13 +203,48 @@ def result_metadata(result):
     context = result.get('execution_context') or {}
     return {'data_origin': origin, 'usage_mode': context.get('usage_mode', 'DEMO' if origin == 'SYNTHETIC' else None),
             'scenario_date': SCENARIO if origin == 'SYNTHETIC' else None}
+def manual_plan_matches(plan,basis):
+    result=plan.result
+    return (isinstance(result,dict) and plan.forecast_id is None and result.get('forecast_id') is None and
+        result.get('manual_basis_id')==basis.id and result.get('demand_basis')=='manual_portions' and
+        result.get('target_date')==basis.target_date and result.get('branch_id')==plan.branch_id and
+        result.get('strategy')=='point' and result.get('execution_context')==basis.document['execution_context'] and
+        result.get('data_origin')==basis.document['execution_context']['data_origin'] and
+        result.get('production_plan_id') is None and result.get('production_plan_evidence') is None and
+        result.get('manual_basis_evidence')==basis.document)
+
+def plan_manual_evidence(plan):
+    """A historical menu can be shown only against its own sealed scoped record."""
+    try:
+        basis=sealed_manual_basis(object_session(plan),plan.organization_id,plan.branch_id,plan.manual_basis_id)
+        if not manual_plan_matches(plan,basis):
+            return None
+        return public_manual_document(basis.document)
+    except (HTTPException,DataPolicyError,KeyError,TypeError,ValueError):
+        return None
+
 def plan_json(plan, freshness_cache=None):
     lineage=plan.result.get('input_lineage')
+    session=object_session(plan)
+    freshness=input_freshness(session,plan.organization_id,lineage,state_cache=freshness_cache)
+    if getattr(plan,'manual_basis_id',None) and freshness=='unchanged':
+        cache_key=('manual-basis-freshness',plan.organization_id,plan.branch_id,plan.manual_basis_id)
+        if freshness_cache is not None and cache_key in freshness_cache:
+            freshness=freshness_cache[cache_key]
+        else:
+            freshness=manual_basis_freshness(session,plan.organization_id,plan.branch_id,plan.manual_basis_id)
+            if freshness_cache is not None: freshness_cache[cache_key]=freshness
     result=public_document({key:value for key,value in plan.result.items() if key!='input_lineage'})
     if result.get('production_plan_evidence') is not None:
         result['production_plan_evidence']=public_document(result['production_plan_evidence'])
+    if getattr(plan,'manual_basis_id',None) or result.get('manual_basis_evidence') is not None:
+        result['manual_basis_evidence']=plan_manual_evidence(plan)
+        if result['manual_basis_evidence'] is None: freshness='unknown'
+        if getattr(plan,'manual_basis_id',None):
+            result.update(demand_basis='manual_portions',production_plan_id=None,production_plan_evidence=None)
     return {**result, **result_metadata(result), 'id':plan.id,'run_id':plan.id,'branch_id':plan.branch_id,'forecast_id':plan.forecast_id,'version':plan.version,'status':plan.status,'created_at':plan.created_at,
-            'input_freshness':input_freshness(object_session(plan),plan.organization_id,lineage,state_cache=freshness_cache),
+            **({'manual_basis_id':plan.manual_basis_id} if getattr(plan,'manual_basis_id',None) else {}),
+            'input_freshness':freshness,
             'input_provenance':input_provenance(plan.organization_id,lineage)}
 def forecast_json(forecast, freshness_cache=None):
     lineage=forecast.result.get('input_lineage')
@@ -547,6 +585,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     dashboard_snapshot = kitchen_report_snapshot(get_db)
     register_offer_price_history(app, current=current, snapshot=dashboard_snapshot, roles=roles, branch_access=branch_access)
     register_supplier_contacts(app, current=current, get_db=get_db, snapshot=dashboard_snapshot, roles=roles, branch_access=branch_access)
+    register_manual_procurement(app, current=current, get_db=get_db, snapshot=dashboard_snapshot, roles=roles, branch_access=branch_access)
 
     @app.get('/api/v1/dashboard')
     def dashboard(branch_id:str,inventory_date:date|None=None,planning_target_date:date|None=None,
@@ -727,8 +766,16 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         freshness_cache={}
         return {'items':[forecast_json(r,freshness_cache) for r in rows],'total':total,'next_cursor':str(cursor+limit) if cursor+limit<total else None,**metadata(db,user.organization_id)}
     @app.post('/api/v1/procurement',status_code=202,response_model=QueuedResponse)
-    def create_procurement(data:ProcurementInput,request:Request,user=Depends(current),db=Depends(get_db)):
+    def create_procurement(data:ProcurementInput | ManualProcurementInput,request:Request,
+            idempotency_key:str|None=Header(None,description='Required for manual_basis_id; repeat the same command and key to recover a lost response.'),
+            user=Depends(current),db=Depends(get_db)):
         roles(user,'admin','manager');branch_access(db,user,data.branch_id)
+        if isinstance(data,ManualProcurementInput):
+            if request.state.auth.kind!='web':
+                fail('ROLE_FORBIDDEN','Веб-нұсқаны пайдаланыңыз.',403)
+            response,created=queue_manual_procurement(db,user,data,idempotency_key,branch_access=branch_access)
+            if created: emit_event('job.queued',request_id=request.state.request_id,job_id=response['run_id'],kind='procurement')
+            return response
         forecast=scoped(db,Forecast,user,data.forecast_id)
         if forecast.branch_id!=data.branch_id: fail('BRANCH_MISMATCH','Болжам бөлімшесі сәйкес емес.',422)
         context=forecast.result.get('execution_context')
@@ -803,10 +850,25 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     def plan_detail(plan_id:str,user=Depends(current),db=Depends(get_db)):
         roles(user,'admin','manager','analyst')
         return plan_json(scoped(db,Plan,user,plan_id))
+    def validate_manual_plan(plan,db,*,current_day=False):
+        basis=checked_manual_basis(db,plan.organization_id,plan.branch_id,plan.manual_basis_id,fresh=current_day)
+        result=plan.result
+        context=result.get('execution_context')
+        require_same_current_source(db,plan.organization_id,plan.branch_id,context,current_day=current_day)
+        if not manual_plan_matches(plan,basis):
+            fail('MANUAL_PROCUREMENT_BASIS_INVALID','Сақталған порциялар осы сатып алуға сәйкес емес.',409)
+
     def decision(plan_id,data,key,user,db,action):
         roles(user,'admin','manager')
         if not key or len(key)>128: fail('IDEMPOTENCY_REQUIRED','Idempotency-Key тақырыбы қажет.',422)
         plan=scoped(db,Plan,user,plan_id)
+        if getattr(plan,'manual_basis_id',None):
+            actor=lock_user(db,user.id,user.organization_id)
+            if not actor or not actor.active or not organization_active(db,actor.organization_id):
+                fail('AUTH_REQUIRED','Сессияны жаңартыңыз.',401)
+            roles(actor,'admin','manager');branch_access(db,actor,plan.branch_id)
+            db.refresh(plan)
+            validate_manual_plan(plan,db)
         digest=hashlib.sha256(json.dumps({'plan_id':plan_id,'action':action,**data.model_dump()},sort_keys=True).encode()).hexdigest()
         old=db.scalar(select(Idempotency).where(Idempotency.organization_id==user.organization_id,Idempotency.actor_id==user.id,Idempotency.key==key))
         if old:
@@ -815,7 +877,9 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         if plan.version!=data.expected_version or plan.status!='ready': fail('STALE_VERSION','Жоспар өзгерген немесе шешім қабылданған.',409)
         if action=='approved':
             context=plan.result.get('execution_context')
-            if context is not None:
+            if getattr(plan,'manual_basis_id',None):
+                validate_manual_plan(plan,db,current_day=True)
+            elif context is not None:
                 validate_execution_context(db,user.organization_id,context)
                 from .engine import validate_calculation_context
                 try: validate_calculation_context(context,plan.branch_id,target_date=plan.result.get('target_date'))
@@ -872,6 +936,11 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     @app.get('/api/v1/plans/{plan_id}/export')
     def export_plan(plan_id:str,user=Depends(current),db=Depends(get_db)):
         roles(user,'admin','manager','analyst');plan=scoped(db,Plan,user,plan_id)
+        manual=None
+        if getattr(plan,'manual_basis_id',None) or plan.result.get('manual_basis_evidence') is not None:
+            manual=plan_manual_evidence(plan)
+            if manual is None:
+                fail('MANUAL_PROCUREMENT_BASIS_INVALID','Сақталған порциялар осы сатып алуға сәйкес емес.',409)
         common={'plan_id':plan.id,'status':plan.status,'version':plan.version,'target_date':plan.result.get('target_date'),**result_metadata(plan.result)}
         stock=plan.result.get('stock_evidence') or {}; recipe=plan.result.get('recipe_evidence') or {}
         common.update(stock_basis=stock.get('source'),stock_ledger_id=stock.get('ledger_id'),
@@ -888,9 +957,14 @@ def create_app(database_url=None, *, migrate_on_startup=False):
             common.update(demand_basis='production_plan',production_plan_id=production['id'],
                 production_plan_name=production['name'],production_plan_reason=production['reason'],
                 production_plan_created_at=production['created_at'])
+        if manual is not None:
+            common.update(demand_basis='manual_portions',manual_basis_id=manual['id'],
+                manual_basis_name=manual['name'],manual_basis_created_at=manual['created_at'])
         rows=[{**common,'row_type':'summary','total_cost':plan.result.get('total_cost'),'budget':plan.result.get('budget'),'shortage_count':plan.result.get('shortage_count'),'constraints_valid':plan.result.get('constraints_valid')}]
         if production is not None:
             rows += [{**common,'row_type':'production_portion',**r} for r in production['portions']]
+        if manual is not None:
+            rows += [{**common,'row_type':'manual_portion',**r} for r in manual['portions']]
         rows += [{**common,'row_type':'requirement',**r} for r in plan.result.get('requirements',[])]
         rows += [{**common,'row_type':'purchase',**r} for r in plan.result.get('lines',[])]
         return Response(safe_csv(rows),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':f'attachment; filename="plan-{plan.id}.csv"'})

@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from apps.api.db import Base, Organization, make_engine, migrate
 from apps.api.migrations import LEGACY_TABLE_NAMES, VERSIONS, MigrationError, _initial_schema
 from database_fixture import isolated_database_url
+from migration_snapshot import historical_table
 from scripts.backup_db import copy_database
 
 
@@ -39,8 +40,7 @@ class TenantMigrationTests(unittest.TestCase):
     def legacy_snapshot(self):
         with self.engine.connect() as connection:
             return {name: [dict(row._mapping) for row in connection.execute(
-                select(*[c for c in Base.metadata.tables[name].columns
-                        if not (name == "jobs" and c.name == "heartbeat_at")]).order_by(*Base.metadata.tables[name].primary_key.columns))]
+                select(historical_table(name, 1)).order_by(*historical_table(name, 1).primary_key.columns))]
                 for name in LEGACY_TABLE_NAMES}
 
     def legacy_schema(self, populated=True):

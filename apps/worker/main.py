@@ -15,6 +15,7 @@ from apps.api.engine import forecast_for_job as forecast, procurement, validate_
 from apps.api.observability import emit_event
 from apps.worker.calculation_process import (CalculationCancelled, CalculationFailed,
     CalculationTimeout, calculate_snapshot, load_timeout, run_calculation)
+from apps.worker.manual_checks import manual_binding, result_matches as manual_result_matches
 
 LEASE_SECONDS = 1800
 HEARTBEAT_SECONDS = 30
@@ -124,6 +125,9 @@ def access_error(db, job, actor):
         return 'JOB_ACCESS_REVOKED'
     if not isinstance(job.payload, dict) or not isinstance(job.snapshot, dict):
         return 'JOB_INPUT_INVALID'
+    manual = job.kind == 'procurement' and job.payload.get('manual_basis_id') is not None
+    if not manual and (job.payload.get('manual_basis_id') is not None or 'manual_basis_evidence' in job.snapshot):
+        return 'JOB_INPUT_INVALID'
     context = job.snapshot.get('execution_context')
     if context is None:
         if organization.data_policy != 'synthetic_only':
@@ -141,14 +145,19 @@ def access_error(db, job, actor):
                 return 'JOB_INPUT_INVALID'
         except (KeyError, TypeError, ValueError, AttributeError):
             return 'JOB_INPUT_INVALID'
-        from apps.api.data_policy import DataPolicyError, validate_execution_context
+        from fastapi import HTTPException
+        from apps.api.data_policy import validate_execution_context
         try:
-            validate_execution_context(db, job.organization_id, context)
-        except DataPolicyError:
+            if manual:
+                from apps.api.manual_procurement import require_same_current_source
+                require_same_current_source(db, job.organization_id, job.branch_id, context, current_day=True)
+            else:
+                validate_execution_context(db, job.organization_id, context)
+        except (HTTPException, ValueError):
             return 'JOB_ACCESS_REVOKED'
         expected_origin = context.get('data_origin')
         lineage = job.snapshot.get('input_lineage')
-        if expected_origin == 'REAL' and (lineage is not None or context.get('version') == 'execution-v2'):
+        if not manual and expected_origin == 'REAL' and (lineage is not None or context.get('version') == 'execution-v2'):
             from apps.api.lineage import service_day_freshness
             if service_day_freshness(db, job.organization_id, lineage) != 'unchanged':
                 return 'JOB_ACCESS_REVOKED'
@@ -170,6 +179,19 @@ def access_error(db, job, actor):
             or branch.data.get('data_origin') != expected_origin):
         return 'JOB_SCOPE_INVALID'
     if job.kind == 'procurement':
+        if manual:
+            from fastapi import HTTPException
+            from apps.api.manual_procurement import checked_manual_basis
+            from apps.api.stock_dependencies import manual_snapshot_current
+            try:
+                manual_binding(job.payload, job.snapshot, job.branch_id)
+                basis = checked_manual_basis(db, job.organization_id, job.branch_id,
+                                             job.payload['manual_basis_id'], current_day=True)
+                if not manual_snapshot_current(db, actor, job.snapshot, basis):
+                    return 'JOB_INPUT_INVALID'
+            except (HTTPException, KeyError, TypeError, ValueError):
+                return 'JOB_INPUT_INVALID'
+            return None
         forecast_id = job.payload.get('forecast_id')
         if not isinstance(forecast_id, str) or not forecast_id:
             return 'JOB_INPUT_INVALID'
@@ -203,10 +225,15 @@ def access_error(db, job, actor):
 def snapshot_error(job):
     """The API builds immutable scoped snapshots; reject mismatched branch/origin."""
     context = job.snapshot.get('execution_context')
+    manual = job.kind == 'procurement' and job.payload.get('manual_basis_id') is not None
     if context is not None:
         try:
-            validate_calculation_context(context, job.branch_id,
-                origin=job.payload.get('origin') if job.kind == 'forecast' else None)
+            if manual:
+                from apps.api.manual_procurement import validate_manual_context
+                validate_manual_context(context, job.branch_id)
+            else:
+                validate_calculation_context(context, job.branch_id,
+                    origin=job.payload.get('origin') if job.kind == 'forecast' else None)
         except ValueError:
             return 'JOB_INPUT_INVALID'
     expected_origin = context['data_origin'] if context is not None else 'SYNTHETIC'
@@ -263,6 +290,12 @@ def snapshot_error(job):
                 if kind == 'inventory_lots' and row.get('snapshot_date') != context['inventory_snapshot_date']:
                     return 'JOB_INPUT_INVALID'
     if job.kind == 'procurement':
+        if manual:
+            try:
+                manual_binding(job.payload, job.snapshot, job.branch_id)
+            except (KeyError, TypeError, ValueError):
+                return 'JOB_INPUT_INVALID'
+            return None
         source = job.snapshot.get('forecast_result', {})
         if not isinstance(source, dict):
             return 'JOB_INPUT_INVALID'
@@ -308,6 +341,10 @@ def result_error(job, result):
     elif result.get('execution_context') is not None:
         return 'JOB_SCOPE_INVALID'
     if job.kind == 'procurement':
+        if job.payload.get('manual_basis_id') is not None:
+            return None if manual_result_matches(job, result) else 'JOB_INPUT_INVALID'
+        if any(key in result for key in ('manual_basis_id', 'manual_basis_evidence')):
+            return 'JOB_INPUT_INVALID'
         production = job.snapshot.get('production_plan_evidence')
         if production is not None:
             if (result.get('production_plan_evidence') != production
@@ -365,7 +402,8 @@ def _finish(factory, job_id, claim_time, result=None, error=None):
                     db.add(ForecastPortionEvidence(forecast_id=job_id, document=portion_evidence))
             else:
                 db.add(Plan(id=job_id, organization_id=job.organization_id,
-                            branch_id=job.branch_id, forecast_id=job.payload['forecast_id'],
+                            branch_id=job.branch_id, forecast_id=job.payload.get('forecast_id'),
+                            manual_basis_id=job.payload.get('manual_basis_id'),
                             version=1, status='ready', result=result))
         db.add(Audit(id=uuid.uuid4().hex, organization_id=job.organization_id,
                      branch_id=job.branch_id, actor_id=job.actor_id,
@@ -455,10 +493,15 @@ def claim_is_active(factory, job_id, claim_time, execution_context=None):
             return False
         if execution_context is None:
             return organization.data_policy == 'synthetic_only'
-        from apps.api.data_policy import DataPolicyError, validate_execution_context
+        from fastapi import HTTPException
+        from apps.api.data_policy import validate_execution_context
         try:
-            validate_execution_context(db, row.organization_id, execution_context)
-        except DataPolicyError:
+            if isinstance(execution_context, dict) and execution_context.get('version') == 'manual-procurement-v1':
+                from apps.api.manual_procurement import require_same_current_source
+                require_same_current_source(db, row.organization_id, row.branch_id, execution_context, current_day=True)
+            else:
+                validate_execution_context(db, row.organization_id, execution_context)
+        except (HTTPException, ValueError):
             return False
         return execution_context.get('branch_id') == row.branch_id
 
