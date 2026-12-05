@@ -13,11 +13,12 @@ from sqlalchemy import func, select
 
 from .db import Audit, ImportBatch, ImportEvidence, ImportReceipt, Organization, Record, RecordRevision, now
 from .importing import OPERATIONAL_KINDS, SCHEMAS, natural_key, parse_csv, validate_rows
-from .lineage import row_digest
+from .lineage import canonical_row, row_digest
 from .data_policy import DataPolicyError, business_clock, ensure_rows, metadata as origin_metadata, policy_context
 
 
 OPERATIONAL = OPERATIONAL_KINDS
+CORRECTION_KINDS = OPERATIONAL | {'supplier_offers'}
 
 
 class ImportProblem(ValueError):
@@ -72,6 +73,22 @@ def _check_stored_origins(db, organization_id, context, existing):
         ensure_rows(context, [record.data for record in _existing(db, organization_id, kind).values()])
 
 
+def _changed_offer_term(before, after):
+    old, new = canonical_row(before), canonical_row(after)
+    return next((field for field in sorted(old.keys() | new.keys())
+                 if field != 'unit_cost_kzt' and old.get(field) != new.get(field)), None)
+
+
+def _validate_correction(kind, reason):
+    if kind not in CORRECTION_KINDS or not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 1000:
+        raise ImportProblem('CORRECTION_REASON_REQUIRED', 'Түзетуге 3–1000 таңбалық себеп қажет.')
+
+
+def _canonical_rows_sha256(kind, rows):
+    canonical = sorted((natural_key(kind, row), row_digest(row)) for row in rows)
+    return hashlib.sha256(json.dumps(canonical, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
 def _classify(rows, kind, mode, existing, versions):
     counts = dict(new=0, unchanged=0, updated=0, conflicting=0)
     changes, expected, errors = [], {}, []
@@ -80,12 +97,21 @@ def _classify(rows, kind, mode, existing, versions):
         old = existing.get(key)
         old_hash = row_digest(old.data) if old else None
         expected[key] = {'sha256': old_hash, 'revision': versions.get(key, 0)}
+        after = row
         if old is None and mode == 'append':
             operation = 'insert'; counts['new'] += 1
         elif old is not None and old_hash == row_digest(row):
             operation = 'unchanged'; counts['unchanged'] += 1
         elif old is not None and mode == 'correction':
-            operation = 'update'; counts['updated'] += 1
+            changed_term = _changed_offer_term(old.data, row) if kind == 'supplier_offers' else None
+            if changed_term is not None:
+                operation = 'conflict'; counts['conflicting'] += 1
+                errors.append({'row_number': index, 'field': changed_term, 'code': 'SUPPLIER_OFFER_PRICE_ONLY',
+                               'message': 'Ұсыныстың бірлік бағасын ғана түзетуге болады. Сақталған қаптама мен жеткізу шарттарын қолданыңыз.'})
+            else:
+                operation = 'update'; counts['updated'] += 1
+                if kind == 'supplier_offers':
+                    after = dict(old.data, unit_cost_kzt=row['unit_cost_kzt'])
         else:
             operation = 'conflict'; counts['conflicting'] += 1
             message = 'Түзету үшін бұрынғы кілт қажет.' if old is None else 'Кілт бар, мәндер басқа.'
@@ -97,7 +123,7 @@ def _classify(rows, kind, mode, existing, versions):
                 'message': message})
         if len(changes) < 10:
             changes.append({'key': key, 'operation': operation,
-                            'before': deepcopy(old.data) if old else None, 'after': row})
+                            'before': deepcopy(old.data) if old else None, 'after': after})
     return counts, changes, expected, errors
 
 
@@ -107,8 +133,8 @@ def preview_import(db, user, *, kind, csv_text, mode='append', reason=None,
         raise ImportProblem('FORBIDDEN', 'Бұл импортқа рұқсат жоқ.', 403)
     if mode not in {'append', 'correction'}:
         raise ImportProblem('IMPORT_MODE_INVALID', 'Импорт режимі белгісіз.')
-    if mode == 'correction' and (kind not in OPERATIONAL or not reason or not 3 <= len(reason.strip()) <= 1000):
-        raise ImportProblem('CORRECTION_REASON_REQUIRED', 'Операциялық түзетуге 3–1000 таңбалық себеп қажет.')
+    if mode == 'correction':
+        _validate_correction(kind, reason)
     if mode != 'correction' and (reason or corrects_batch_id):
         raise ImportProblem('CORRECTION_MODE_REQUIRED', 'Түзету режимін таңдаңыз.')
     prior_keys = None
@@ -199,11 +225,10 @@ def preview_import(db, user, *, kind, csv_text, mode='append', reason=None,
         'changes': changes}
     batch = ImportBatch(id=uuid.uuid4().hex, organization_id=user.organization_id,
         actor_id=user.id, kind=kind, rows=rows, errors=errors[:500], status='preview')
-    canonical = sorted((natural_key(kind, row), row_digest(row)) for row in rows)
     evidence = ImportEvidence(batch_id=batch.id, organization_id=user.organization_id,
         actor_id=user.id, kind=kind, source=metadata, summary=summary, expected_state=expected,
         received_text_sha256=hashlib.sha256(csv_text.encode('utf-8')).hexdigest(),
-        canonical_rows_sha256=hashlib.sha256(json.dumps(canonical, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest(),
+        canonical_rows_sha256=_canonical_rows_sha256(kind, rows),
         mode=mode, reason=reason.strip() if reason else None, corrects_batch_id=corrects_batch_id)
     db.add_all([batch, evidence]); db.flush()
     return batch_view(db, user, batch, evidence)
@@ -292,6 +317,8 @@ def commit_import(db, user, batch_id, idempotency_key=None, *, _day_close_permit
     else:
         if batch.status != 'preview' or batch.errors:
             raise ImportProblem('IMPORT_INVALID', 'Қателері бар импорт қабылданбайды.')
+        if evidence.mode == 'correction':
+            _validate_correction(batch.kind, evidence.reason)
         internal = evidence.source.get('day_finalization_permit')
         if internal is not None or _day_close_permit is not None:
             from .day_finalization import FinalizationError, validate_day_close_import_permit
@@ -320,12 +347,19 @@ def commit_import(db, user, batch_id, idempotency_key=None, *, _day_close_permit
         if evidence.mode == 'correction' and expected_now != evidence.expected_state:
             raise ImportProblem('STALE_IMPORT', 'Деректер өзгерді. Түзетуді қайта тексеріңіз.', 409)
         if conflicts:
+            if conflicts[0]['code'] == 'SUPPLIER_OFFER_PRICE_ONLY':
+                raise ImportProblem(conflicts[0]['code'], conflicts[0]['message'], 409)
             raise ImportProblem('DUPLICATE_CONFLICT', 'Сақталған мәндер басқа. Импортты қайта тексеріңіз.', 409)
+        offer_correction = batch.kind == 'supplier_offers' and evidence.mode == 'correction'
+        if offer_correction and _canonical_rows_sha256(batch.kind, batch.rows) != evidence.canonical_rows_sha256:
+            raise ImportProblem('IMPORT_PREVIEW_REQUIRED', 'Түзетілетін баға өзгерген. Алдын ала тексеруді қайталаңыз.', 409)
         changed_sales_days = set()
         for row in batch.rows:
             natural = natural_key(batch.kind, row)
             record = existing.get(natural)
             before = deepcopy(record.data) if record else None
+            if offer_correction:
+                row = dict(before, unit_cost_kzt=row['unit_cost_kzt'])
             digest = row_digest(row)
             if record and row_digest(record.data) == digest:
                 continue

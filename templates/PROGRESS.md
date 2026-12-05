@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## Изменение цены предложения с историей и защитой от конфликтов
+
+**DONE.** Admin может исправить только unit_cost_kzt существующего supplier_offers через прежний correction preview/commit. Причина 3–1000 символов обязательна; pack/min/max/lead/IDs/source сохраняются в прежнем виде. Полномочия OPERATIONAL_KINDS не расширены. Ограничение проверяется на preview и commit, цена привязана к просмотренному содержимому, expected hash+revision защищают от одновременной правки и ABA. История RecordRevision, аудит и идемпотентный receipt сохраняются. Утверждённые заказы/экспорт не переписываются, непринятый расчёт становится stale. Контракт и решение обновлены.
+
+**TESTED.** PYTHONPATH=tests; `python -X utf8 -m unittest -v test_supplier_offer_price_correction test_supplier_catalog_entry test_import_transactions test_import_public_source` — 34/34, 26,642 с (.cache/supplier-price-correction-api-dec06.log). `python -X utf8 -m unittest -v test_import_lineage test_import_parser test_import_migration` — 27/27, 8,484 с (.cache/supplier-price-correction-lineage-dec06.log). Всего61: настоящий worker/solver, frozen approval/exports, двое admin, роли/tenant, REAL source, точные цены/ноль, атомарный отказ смешанного пакета, изменение условий/черновика, replay/ABA. Первый targeted запуск выявил некорректный REAL fixture с двумя точками при одном источнике; fixture исправлен перед итоговым проходом. `python scripts/generate_contracts.py` — PASS.
+
+**IN PROGRESS.** Форма цены и настоящий сквозной путь; полная Python-регрессия новых общих reader/import изменений. **NOT TESTED.** PostgreSQL и облако. **BLOCKED.** Нет.
+
 ## Бумажный лист отбора с партиями и видимым дефицитом
 
 **DONE.** Проверенный ready/shortage лист печатается целиком: потребность/остаток/отбор/дефицит с точными десятичными строками, kg/L отдельно, FEFO партии и сроки, план и рецепты, источник, время и версия журнала. Фильтр и экранные галочки не скрывают строки: бумажные квадраты пусты. Снимок копируется до печати, не выполняет API mutation и не проводит склад. Общий printSlot не позволяет накладывать лист отбора, план приготовления и отчёт потерь; освобождается после диалога, явного закрытия, ошибки и ухода со страницы. CSS и design token provenance обновлены.

@@ -49,8 +49,17 @@
       "daily_sales",
       "calendar",
       "inventory_lots",
-      "day_factors"
+      "day_factors",
+      "supplier_offers"
     ],
+    "correction_field_restrictions": {
+      "supplier_offers": {
+        "role": "admin",
+        "fields": [
+          "unit_cost_kzt"
+        ]
+      }
+    },
     "correction_requires": [
       "reason",
       "existing_keys",

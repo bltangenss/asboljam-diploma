@@ -164,7 +164,8 @@ def data_manifest() -> dict:
                    "real_inventory_policy": "Exact target-date snapshot; every required recipe ingredient needs an explicit quantity, including factual zero. Same-date expiry is usable; eligible offer lead time is zero.",
                    "same_file_duplicate_keys": "rejected", "existing_identical_rows": "unchanged_no_duplicate_insert",
                    "existing_changed_rows": "explicit_correction_required",
-                   "correction_kinds": ["daily_sales", "calendar", "inventory_lots", "day_factors"],
+                   "correction_kinds": ["daily_sales", "calendar", "inventory_lots", "day_factors", "supplier_offers"],
+                   "correction_field_restrictions": {"supplier_offers": {"role": "admin", "fields": ["unit_cost_kzt"]}},
                    "correction_requires": ["reason", "existing_keys", "unchanged_preview_hash_and_revision"],
                    "hash_scope": "received UTF-8 CSV text; claimed original hash remains unverified",
                    "pos_file_transport": {
