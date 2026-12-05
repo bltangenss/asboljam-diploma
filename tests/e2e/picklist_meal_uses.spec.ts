@@ -49,3 +49,17 @@ test('повреждение версии, покрытия, единицы ил
   await expect(area.getByRole('cell',{name:'0,166666667 кг',exact:true})).toBeVisible();
  }
 });
+
+test('поиск блюда опирается на проверенный рецепт и сохраняет общий дефицит',async({page})=>{
+ const {area,state,control}=await open(page,true);
+ const search=area.getByRole('searchbox',{name:'Өнім, тағам немесе партия іздеу'});
+ await search.fill('ПЛОВ 01');await expect(area.getByRole('table').locator('tbody tr')).toHaveCount(1);
+ await expect(area).toContainText('0,166666667 кг');
+ await search.fill('несуществующее');await expect(area.getByRole('table')).toHaveCount(0);
+ await expect(area).toContainText('Іздеуден тыс тапшылық бар · 1');
+ control.rows=[];await area.getByRole('button',{name:'Қалдықты жаңарту'}).click();
+ const noProof=area.getByRole('searchbox',{name:'Өнім немесе партия іздеу'});await expect(noProof).toHaveValue('');
+ await noProof.fill('Плов');await expect(area.getByRole('table')).toHaveCount(0);
+ await noProof.fill('rice');await expect(area.getByRole('table').locator('tbody tr')).toHaveCount(1);
+ expect(state.requests.every(r=>r.method==='GET')).toBe(true);
+});

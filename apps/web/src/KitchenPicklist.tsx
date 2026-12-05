@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState,type Dispatch,type SetStateAction} from 'react';
-import {type Context,type Row,date,name} from './shared';
+import {type Context,type Row,date,name,TableScroll} from './shared';
 import {useWorkdayData} from './workdayData';
 import './kitchen-picklist.css';
 import KitchenScreenAwake from './KitchenScreenAwake';
@@ -132,13 +132,15 @@ function remainingQuantity(nanos:bigint){
 
 function PicklistTable({c,rows,meals,proof,scope,checklist}:{c:Context;rows:Row[];meals:Row[];proof?:Row;scope:string;checklist:Checklist}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
- const [onlyRemaining,setOnlyRemaining]=useState(false);
+ const [onlyRemaining,setOnlyRemaining]=useState(false),[query,setQuery]=useState('');
+ const search=useRef<HTMLInputElement>(null);
  const filter=useRef<HTMLInputElement>(null);
  const uses=useMemo(()=>picklistUses(rows,meals,proof),[rows,meals,proof]);
  const checked=checklist.round?.scope===scope?checklist.round.lots:new Set<string>();
  const editable=c.user.role!=='analyst';
  let total=0;
  const remaining:Record<string,bigint>={kg:0n,L:0n};
+ const words=query.normalize('NFKC').trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
  const visible=rows.map(row=>{
   const pending=row.lots.filter((lot:Row)=>{
    total++;
@@ -147,7 +149,15 @@ function PicklistTable({c,rows,meals,proof,scope,checklist}:{c:Context;rows:Row[
    return true;
   });
   return {row,lots:onlyRemaining?pending:row.lots};
- }).filter(({row,lots})=>lots.length||quantity(row.short_qty)!==0n);
+ }).filter(({row,lots})=>{
+  if(!lots.length&&quantity(row.short_qty)===0n)return false;
+  const text=[row.ingredient_id,name(row.ingredient_name),...row.lots.map((lot:Row)=>lot.lot_id),
+   ...(uses?.get(row.ingredient_id)?.items.flatMap(({meal})=>[meal.meal_id,name(meal.meal_name)])??[])]
+   .join(' ').normalize('NFKC').toLocaleLowerCase();
+  return words.every(word=>text.includes(word));
+ });
+ const shownIds=new Set(visible.map(({row})=>row.ingredient_id));
+ const hiddenShortages=rows.filter(row=>quantity(row.short_qty)!==0n&&!shownIds.has(row.ingredient_id)).length;
  const amounts=Object.entries(remaining).filter(([,value])=>value>0n)
   .map(([unit,value])=>remainingQuantity(value)+' '+(unit==='kg'?'кг':'л'));
  function mark(key:string,input:HTMLInputElement){
@@ -164,14 +174,21 @@ function PicklistTable({c,rows,meals,proof,scope,checklist}:{c:Context;rows:Row[
   });
  }
  return <>
+  <div className="picklist-search">
+   <label>{uses?w('Өнім, тағам немесе партия іздеу','Найти ингредиент, блюдо или партию'):w('Өнім немесе партия іздеу','Найти ингредиент или партию')}
+    <input ref={search} type="search" maxLength={120} value={query} autoComplete="off" onChange={event=>setQuery(event.target.value)}/></label>
+   {query&&<button type="button" className="text-button" onClick={()=>{setQuery('');search.current?.focus()}}>{w('Іздеуді тазарту','Сбросить поиск')}</button>}
+  </div>
+  {(words.length>0||onlyRemaining)&&<p role="status">{w('Көрсетілген өнімдер','Показано ингредиентов')} · {visible.length} / {rows.length}.{' '}
+   {hiddenShortages>0&&<strong>{w('Іздеуден тыс тапшылық бар','За фильтром есть дефицит')} · {hiddenShortages}.</strong>}</p>}
   {editable&&total>0&&<>
    <p role="status">{w('Жиналған партиялар','Отмечено партий')} · {checked.size} / {total}
     {amounts.length>0&&<> · {w('Әлі жинау керек','Осталось взять')} {amounts.join(' · ')}</>}</p>
    <label><input ref={filter} type="checkbox" checked={onlyRemaining} onChange={e=>setOnlyRemaining(e.target.checked)}/> {w('Тек жиналмаған партиялар мен жетіспейтін шикізатты көрсету','Только оставшиеся партии и дефицит')}</label>
    <p className="production-help">{w('Белгі осы ашық бетте сақталады. Қойма деректері немесе жоспар өзгерсе, партияларды қайта тексеріңіз.','Отметки действуют на этой открытой странице. При изменении плана или остатков партии нужно проверить заново.')}</p>
   </>}
-  {visible.length===0?<p>{w('Барлық қолжетімді партия жиналды.','Все доступные партии отмечены.')}</p>:
-  <div className="picklist-table"><table><thead><tr>{[w('Шикізат','Ингредиент'),w('Қажет','Нужно'),w('Жарамды қор','Пригодный остаток'),w('Таңдалды','К отбору'),w('Жетіспейді','Не хватает'),w('Партия және жарамдылық мерзімі','Партия и срок годности')].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>
+  {visible.length===0?<p>{words.length?w('Іздеу бойынша өнім табылмады. Іздеуді өзгертіңіз немесе тазалаңыз.','По запросу ингредиенты не найдены. Измените или сбросьте поиск.'):w('Барлық қолжетімді партия жиналды.','Все доступные партии отмечены.')}</p>:
+  <div className="picklist-table"><TableScroll t={c.t} ariaLabel={w('Шикізатты іріктеу','Отбор сырья')}><table><thead><tr>{[w('Шикізат','Ингредиент'),w('Қажет','Нужно'),w('Жарамды қор','Пригодный остаток'),w('Таңдалды','К отбору'),w('Жетіспейді','Не хватает'),w('Партия және жарамдылық мерзімі','Партия и срок годности')].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>
   {visible.map(({row,lots})=><tr key={row.ingredient_id}><th scope="row" aria-label={name(row.ingredient_name||row.ingredient_id)}>{name(row.ingredient_name||row.ingredient_id)}
    {proof!==undefined&&<PicklistMealUses row={row} items={uses?.get(row.ingredient_id)?.items} lang={c.lang}/>}</th>
    {[row.gross_required,row.available_qty,row.pick_qty,row.short_qty].map((n:string,i:number)=><td key={i}>{qty(n)} {row.unit==='kg'?'кг':'л'}</td>)}
@@ -181,7 +198,7 @@ function PicklistTable({c,rows,meals,proof,scope,checklist}:{c:Context;rows:Row[
      aria-label={w('Партия жиналды','Партия собрана')+' · '+name(row.ingredient_name||row.ingredient_id)+' · '+lot.lot_id}/> <strong>{lot.lot_id}</strong></label>:<strong>{lot.lot_id}</strong>} · {date(lot.expiry_date)}<br/>
      {w('Таңдау','Взять')} {qty(lot.pick_qty)} {row.unit==='kg'?'кг':'л'} · {w('қалдық','остаток')} {qty(lot.on_hand_qty)} {row.unit==='kg'?'кг':'л'}</li>;
    })}</ul>:row.lots.length?w('Барлық қолжетімді партия жиналды.','Все доступные партии отмечены.'):w('Жарамды партия жоқ','Пригодных партий нет')}</td>
-  </tr>)}</tbody></table></div>}
+  </tr>)}</tbody></table></TableScroll></div>}
  </>;
 }
 

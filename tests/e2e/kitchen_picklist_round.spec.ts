@@ -57,6 +57,33 @@ test('аналитик видит партии и дефицит без отме
  await expect(area.getByRole('row',{name:/Масло/})).toContainText('1,75 л');
 });
 
+test('поиск по ингредиенту и партии не скрывает предупреждение о другом дефиците и не теряет отметки',async({page})=>{
+ const {area,state}=await start(page),search=area.getByRole('searchbox',{name:'Найти ингредиент или партию'});
+ await search.fill('  LOT  ');await expect(area.getByRole('table').locator('tbody tr')).toHaveCount(2);
+ await expect(area).toContainText('За фильтром есть дефицит · 1');
+ await search.fill('МУКА');await expect(area.getByRole('table').locator('tbody tr')).toHaveCount(1);
+ const flour=area.getByRole('checkbox',{name:'Партия собрана · Мука · LOT'});await flour.check();
+ await expect(area).toContainText('За фильтром есть дефицит · 2');
+ await area.getByRole('checkbox',{name:'Только оставшиеся партии и дефицит'}).check();
+ await expect(area).toContainText('По запросу ингредиенты не найдены');await expect(area.getByRole('table')).toHaveCount(0);
+ await expect(area).toContainText('За фильтром есть дефицит · 2');
+ await area.getByRole('button',{name:'Сбросить поиск'}).click();await expect(search).toBeFocused();
+ await expect(area.getByRole('table').locator('tbody tr')).toHaveCount(2);
+ await area.getByRole('checkbox',{name:'Только оставшиеся партии и дефицит'}).uncheck();await expect(flour).toBeChecked();
+ expect(state.requests.filter(r=>r.method!=='GET')).toHaveLength(0);
+});
+
+test('телефонный лист позволяет клавиатурой дойти до последней колонки партий',async({page})=>{
+ const {area}=await start(page),scroll=area.getByRole('region',{name:'Отбор сырья',exact:true});
+ const before=await scroll.evaluate(element=>({width:element.clientWidth,full:element.scrollWidth,left:element.getBoundingClientRect().left,right:element.getBoundingClientRect().right}));
+ await page.screenshot({path:'.cache/dec06-picklist-mobile-before.png',fullPage:true});
+ expect(before.width).toBeGreaterThan(150);expect(before.full).toBeGreaterThan(before.width);expect(before.left).toBeGreaterThanOrEqual(0);expect(before.right).toBeLessThanOrEqual(391);
+ await scroll.focus();await page.keyboard.press('ArrowRight');await expect.poll(()=>scroll.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+ await scroll.evaluate(el=>el.scrollLeft=el.scrollWidth);await expect(area.getByRole('columnheader',{name:'Партия и срок годности'})).toBeInViewport();
+ const input=await area.getByRole('searchbox').boundingBox();expect(input!.x+input!.width).toBeLessThanOrEqual(391);
+ await page.screenshot({path:'.cache/dec06-picklist-mobile-search.png',fullPage:true});
+});
+
 async function deviceWakeLock(page:Page){
  await page.addInitScript(()=>{
   const state={requests:0,releases:0,deny:false,hold:false,resolve:()=>{}};

@@ -60,6 +60,8 @@ test('paper picklist keeps every FEFO lot and exact kg/L deficits despite comple
  await tool.getByRole('checkbox',{name:'Партия собрана · Rice · early',exact:true}).check();
  await tool.getByRole('checkbox',{name:'Только оставшиеся партии и дефицит',exact:true}).check();
  await expect(tool.getByRole('checkbox',{name:'Партия собрана · Rice · early',exact:true})).toHaveCount(0);
+ await tool.getByRole('searchbox',{name:'Найти ингредиент или партию'}).fill('Rice');
+ await expect(tool).toContainText('За фильтром есть дефицит · 1');
  await page.emulateMedia({media:'print'});
  await tool.getByRole('button',{name:'Распечатать лист отбора',exact:true}).click();
  await expect.poll(async()=>(await printCaptures(page)).length).toBe(1);
