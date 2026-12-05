@@ -243,5 +243,13 @@ export function TableScroll({children,t,ariaLabel}:{children:ReactNode;t:(key:st
  useEffect(()=>{const el=ref.current;if(!el)return;const check=()=>setOverflow(el.clientWidth>0&&el.scrollWidth>el.clientWidth+1);const observer=new ResizeObserver(check);observer.observe(el);if(el.firstElementChild)observer.observe(el.firstElementChild);check();return()=>observer.disconnect()},[]);
  return <div className="table-frame">{overflow&&<p className="table-scroll-hint" id={id}>{t('tableScrollHint')} ↔</p>}<div className="table-scroll" ref={ref} role="region" aria-label={ariaLabel??t('dataTable')} aria-describedby={overflow?id:undefined} tabIndex={0}>{children}</div></div>;
 }
-export function Table({rows,columns,t,rowClick}: {rows:Row[];columns:{key:string;label:string;render?:(r:Row)=>ReactNode;numeric?:boolean}[];t:(key:string)=>string;rowClick?:(r:Row)=>void}){return rows.length?<TableScroll t={t}><table><thead><tr>{columns.map(c=><th className={c.numeric?'numeric':''} key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id||r.lot_id||i}>{columns.map((c,j)=><td className={c.numeric?'numeric':''} key={c.key}>{rowClick&&j===0?<button className="row-link" onClick={()=>rowClick(r)}>{c.render?c.render(r):r[c.key]}</button>:c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>)}</tbody></table></TableScroll>:<Empty t={t}/>}
+function tableRowKey(row:Row,index:number){
+ if(row.id!==undefined&&row.id!==null&&row.id!=='')return row.id;
+ const {branch_id,ingredient_id,lot_id,snapshot_date}=row;
+ if(typeof lot_id==='string'&&typeof ingredient_id==='string'&&typeof branch_id==='string'&&typeof snapshot_date==='string'){
+  return JSON.stringify([branch_id,ingredient_id,lot_id,snapshot_date]);
+ }
+ return lot_id||index;
+}
+export function Table({rows,columns,t,rowClick}: {rows:Row[];columns:{key:string;label:string;render?:(r:Row)=>ReactNode;numeric?:boolean}[];t:(key:string)=>string;rowClick?:(r:Row)=>void}){return rows.length?<TableScroll t={t}><table><thead><tr>{columns.map(c=><th className={c.numeric?'numeric':''} key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={tableRowKey(r,i)}>{columns.map((c,j)=><td className={c.numeric?'numeric':''} key={c.key}>{rowClick&&j===0?<button className="row-link" onClick={()=>rowClick(r)}>{c.render?c.render(r):r[c.key]}</button>:c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>)}</tbody></table></TableScroll>:<Empty t={t}/>}
 export function Pagination({data,cursor,setCursor}:any){return <div className="pagination"><span>{fmt(data?.total)} · {data?.items?.length||0}</span><div><button className="icon-button" aria-label="First page" disabled={!cursor} onClick={()=>setCursor('')}>←</button><button className="icon-button" aria-label="Next page" disabled={!data?.next_cursor} onClick={()=>setCursor(data.next_cursor)}>→</button></div></div>}
