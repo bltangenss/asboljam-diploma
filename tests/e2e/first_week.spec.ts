@@ -2,6 +2,99 @@ import {test,expect,type Page} from '@playwright/test';
 import {mkdir} from 'node:fs/promises';
 import {planningFixture} from './todayPlanningFixture';
 
+function calculatedIngredients(portions:Record<string,number>){
+ const context={data_origin:'REAL',usage_mode:'TEST',timezone:'Asia/Qyzylorda',currency:'KZT',
+  source:{source_id:'generated-first-shift',mapping_version:'fixture-v1',branch_id:'first',purpose:'test_fixture',version:1}};
+ const rice={ingredient_id:'0007',unit:'kg',ingredient_catalog:{ingredient_id:'0007',ingredient_name:'Рис',unit:'kg',data_origin:'REAL'}},
+       water={ingredient_id:'009',unit:'L',ingredient_catalog:{ingredient_id:'009',ingredient_name:'Вода',unit:'L',data_origin:'REAL'}};
+ return {branch_id:'first',business_date:'2026-11-11',public_context:context,portions,
+  versions:Object.fromEntries(Object.keys(portions).map(id=>[id,'v-'+id])),
+  requirements:[{ingredient_id:'0007',unit:'kg',gross_required:'2.800000001'},...(portions['002']?[{ingredient_id:'009',unit:'L',gross_required:'0.25'}]:[])],
+  recipe_evidence:{version:'recipe-stock-v1',rounding:'ceil_9_decimal_places_after_ingredient_aggregation',
+   dated_recipes:{version:'dated-recipes-v1',organization_id:'first-week-fixture',branch_id:'first',effective_date:'2026-11-11',data_context:context,
+    activations:Object.keys(portions).map(id=>({meal_id:id,recipe_version:'v-'+id,effective_date:'2026-11-10',rows:id==='002'?[rice,water]:[rice]}))}}};
+}
+
+async function addRecipeMeal(panel:ReturnType<Page['getByTestId']>,meal:string,portions:string){
+ await panel.getByRole('combobox',{name:'Блюдо из меню'}).selectOption(meal);
+ await panel.getByRole('button',{name:'Добавить блюдо'}).click();
+ await panel.getByRole('textbox',{name:new RegExp('Порции .+ '+meal+'$')}).fill(portions);
+}
+
+test('manual portions on a REAL first shift return exact gross kilos and litres without posting stock or creating a forecast',async({page})=>{
+ const requests=await install(page,{days:0});
+ const panel=page.getByTestId('manual-recipe-requirements'),calculations:unknown[]=[];
+ expect(requests.some(r=>r.path==='/meals')).toBe(false);
+ await page.route('**/api/v1/stock/recipe-requirements',route=>{
+  const body=route.request().postDataJSON();calculations.push(body);
+  return route.fulfill({json:calculatedIngredients(body.portions)});
+ });
+ await panel.getByRole('button',{name:'Посчитать сырьё по своим порциям'}).click();
+ await expect(panel).toContainText('11.11.2026');await expect(panel).toContainText('Первое кафе');
+ await addRecipeMeal(panel,'001','4');await addRecipeMeal(panel,'002','2');
+ await panel.getByRole('button',{name:'Рассчитать ингредиенты'}).click();
+ await expect(panel.getByRole('table')).toContainText('2.800000001 kg');
+ await expect(panel.getByRole('table')).toContainText('0.25 L');
+ await panel.getByText('Порции и версии рецептов',{exact:true}).click();
+ await expect(panel).toContainText('4 порц. · v-001 (с 10.11.2026)');
+ expect(calculations).toEqual([{branch_id:'first',business_date:'2026-11-11',portions:{'001':4,'002':2}}]);
+ await panel.getByRole('textbox',{name:/Порции .+ 001$/}).fill('0');
+ await expect(panel.getByRole('table')).toHaveCount(0);await expect(panel.getByRole('button',{name:'Рассчитать ингредиенты'})).toBeDisabled();
+ expect(requests.filter(row=>row.method!=='GET')).toEqual([]);
+});
+
+test('manual recipe lookup refuses missing dates, unverified recipe evidence and changed source at submit',async({page})=>{
+ await install(page,{days:84,ready:true,role:'admin'});
+ const panel=page.getByTestId('manual-recipe-requirements');await panel.getByRole('button').click();
+ await addRecipeMeal(panel,'001','3');
+ let calls=0;
+ await page.route('**/api/v1/stock/recipe-requirements',route=>{
+  ++calls;
+  if(calls===1)return route.fulfill({status:409,json:{detail:{code:'STOCK_RECIPE_NOT_ACTIVE'}}});
+  const json=calculatedIngredients(route.request().postDataJSON().portions);
+  json.recipe_evidence.dated_recipes.organization_id='other';return route.fulfill({json});
+ });
+ const run=panel.getByRole('button',{name:'Рассчитать ингредиенты'});
+ await run.click();await expect(panel.getByRole('alert')).toContainText('нужен полный активный');
+ await expect(panel.getByRole('button',{name:'Проверить рецепты'})).toBeVisible();
+ await run.click();await expect(panel.getByRole('alert')).toContainText('Ответ не соответствует');
+ await page.route('**/api/v1/settings?branch_id=first',route=>route.fulfill({json:{organization:{id:'first-week-fixture'},
+  data_context:{branch_id:'first',business_date:'2026-11-12',operations_enabled:true}}}));
+ await run.click();await expect(panel.getByRole('alert')).toContainText('Дата смены или источник изменились');
+ await expect(panel.getByRole('table')).toHaveCount(0);expect(calls).toBe(2);
+});
+
+test('manual portions clear late answers on edit and on branch switch',async({page})=>{
+ await install(page,{branches:true});
+ const panel=page.getByTestId('manual-recipe-requirements');await panel.getByRole('button').click();
+ await addRecipeMeal(panel,'001','3');
+ let received=false,release!:()=>void;
+ const waitForEdit=new Promise<void>(resolve=>{release=resolve});
+ await page.route('**/api/v1/stock/recipe-requirements',async route=>{
+  received=true;const body=route.request().postDataJSON();await waitForEdit;
+  await route.fulfill({json:calculatedIngredients(body.portions)}).catch(()=>{});
+ });
+ await panel.getByRole('button',{name:'Рассчитать ингредиенты'}).click();
+ await expect.poll(()=>received).toBe(true);
+ await panel.getByRole('textbox',{name:/Порции .+ 001$/}).fill('4');release();
+ await expect(panel.getByRole('button',{name:'Рассчитать ингредиенты'})).toBeEnabled();
+ await page.locator('.cabinet-switch select').selectOption('second');
+ await expect(page.locator('.day-context')).toContainText('Второе кафе');await expect(panel.getByRole('table')).toHaveCount(0);
+ await expect(panel.getByRole('textbox',{name:/Порции .+ 001$/})).toHaveCount(0);
+});
+
+test('manual amounts fit a Kazakh mobile shift and stay outside analyst, warehouse and unknown-source views',async({page})=>{
+ await page.setViewportSize({width:375,height:800});await install(page,{days:0,lang:'kk'});
+ const panel=page.getByTestId('manual-recipe-requirements');
+ await panel.getByRole('button',{name:'Өз порцияларыңыз бойынша шикізатты есептеу'}).click();
+ await panel.getByRole('combobox',{name:'Мәзірден тағам'}).selectOption('001');await panel.getByRole('button',{name:'Тағам қосу'}).click();
+ await expect(panel.getByRole('textbox',{name:/Порция саны/})).toBeVisible();
+ expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+ for(const variant of [{role:'analyst'},{role:'warehouse'},{unknownSource:true}]){
+  await page.unrouteAll({behavior:'wait'});await install(page,variant);await expect(panel).toHaveCount(0);
+ }
+});
+
 // Generated REAL/TEST responses only. Never an enterprise history or measured benefit.
 const today='2026-11-11',yesterday='2026-11-10';
 type Options={days?:number;ready?:boolean;stock?:boolean;role?:string;lang?:string;taskFailure?:boolean;wrongDay?:boolean;synthetic?:boolean;branches?:boolean;forecast?:boolean;unknownSource?:boolean};
@@ -22,6 +115,7 @@ async function install(page:Page,options:Options={}){
   if(path==='/session/me')json={user:{id:'manager-fixture',organization_id:'first-week-fixture',email:'fixture@example.invalid',role:options.role||'manager',branch_ids:options.branches?['first','second']:['first']},csrf_token:'fixture-only'};
   if(path==='/settings')json={organization:{id:'first-week-fixture',name:'Generated café fixture',status:'active',timezone:metadata.timezone,currency:'KZT',data_policy:synthetic?'synthetic_only':'real_only'},onboarding:{branch_count:options.branches?2:1,data_policy:synthetic?'synthetic_only':'real_only'},data_context:{...context,branch_id:url.searchParams.get('branch_id')}};
   if(path==='/branches')json={items:[{branch_id:'first',branch_name:'Первое кафе'},...(options.branches?[{branch_id:'second',branch_name:'Второе кафе'}]:[])],total:options.branches?2:1};
+  if(path==='/meals')json={items:[{meal_id:'001',meal_name:'Суп',data_origin:metadata.data_origin},{meal_id:'002',meal_name:'Каша',data_origin:metadata.data_origin}],...metadata,total:2,next_cursor:null};
   if(path==='/dashboard')json={as_of:days?origin:null,...metadata,sold_portions:days?7:null,revenue:days?'8750.70':null,history:[],top_meals:[],inventory_known:true,inventory_date:yesterday,warnings:[{code:'EXPIRING_LOTS',count:1}],latest_forecast:options.forecast?{id:'existing',branch_id:branch,target_date:reference,input_freshness:'changed',predictions:[]}:null,latest_plans:[]};
   if(path==='/dashboard')Object.assign(json,{branch_id:branch,planning_basis:planningFixture(context,'first-week-fixture',json.latest_forecast)});
   if(path==='/workday-tasks'){

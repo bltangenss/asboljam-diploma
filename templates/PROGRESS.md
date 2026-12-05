@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-06 · Сырьё по своим порциям с первого дня
+
+**DONE.** На Сегодня доступна свёрнутая форма для REAL admin/manager, независимо от истории. Полный каталог загружается при открытии; перед read-only POST /stock/recipe-requirements сверяются source/business_date/settings. Результат проверяет контекст, порции, действующие версии рецептов, единицы и полноту ингредиентов, показывает валовую потребность и потери обработки отдельно от закупки. Смена порций/филиала/сессии отменяет прежний ответ. Журнал и прогноз не требуются.
+
+**TESTED.** `node node_modules/typescript/bin/tsc --noEmit` — PASS. `python -X utf8 -m unittest discover -s tests -p test_first_shift_recipe_requirements.py -v` — 2/2,2.616s (.cache/firstshift-ingredients-http.log): настоящий HTTP/SQLite, искусственный REAL/TEST без sales/Forecast/Plan/StockLedger/среза, два блюда с frozen yields дали2.8kg+0.25L; будущая рецептура/дата/чужой филиал отклонены, counters записей прежние. `node node_modules/@playwright/test/cli.js test -c .cache/stock-count-sheet-dec06.config.ts first_week.spec.ts` — 16/16,45.8s (.cache/firstshift-ingredients-chrome.log), включая4новых сценария, KKmobile, source/branch/edit/late-response; APIответы браузера подменены. `python scripts/generate_contracts.py` — PASS.
+
+**NOT TESTED.** Полный browser→реальный API для новой формы отдельно не запускался; HTTP и браузерные сценарии проверены раздельно. Облако/предприятие не проверены. **IN PROGRESS:** полноценная закупка по ручной основе. **BLOCKED:** нет.
+
 ## 2026-12-06 · Контакты поставщика по филиалу
 
 **DONE.** Миграция0027 создаёт пустую отдельную таблицу контактов. Карточка доступна до первой закупки, в утверждённом заказе и приёмке. GET admin/manager, PUT admin, scoped web Origin/CSRF, basis/version/CAS/idempotency; смена привязки скрывает старые значения, очистка хранит версию. Аудит/квитанция не содержат PII; значения validation errors скрыты. После неясного сохранения повторяется та же команда, в том числе после408/425/429 и временного409. Текст/CSV/версия заявки не меняются, внешней отправки нет. OpenAPI129paths, design contracts regenerated.

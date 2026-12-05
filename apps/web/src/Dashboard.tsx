@@ -7,6 +7,7 @@ import ForecastReview from './ForecastReview';
 import WorkdayTasks,{workdayTaskScope,type TaskAvailability} from './WorkdayTasks';
 import {useWorkdayData} from './workdayData';
 import FirstWeekActions from './FirstWeekActions';
+import ManualRecipeRequirements from './ManualRecipeRequirements';
 import TodayPurchasePrices from './TodayPurchasePrices';
 import TodayOutstandingDeliveries from './TodayOutstandingDeliveries';
 import {todayPlanningBasis} from './todayPlanningBasis';
@@ -109,6 +110,7 @@ function PlanningDashboard(c:Context){
     </section>}
     {!tasksAvailable&&listed.length>0&&<ul className="day-task-list">{listed.map(task=><li key={task.key} className={task.warning?'day-task is-warning':'day-task'}><span className="day-task-icon" aria-hidden="true">{task.warning?<AlertTriangle size={16}/>:<ClipboardCheck size={16}/>}</span><div><h3>{task.title}</h3><p>{task.body}</p></div><button className="text-button" onClick={()=>go(task.url)}>{task.label}<ArrowRight size={15}/></button></li>)}</ul>}
    </section>
+   <ManualRecipeRequirements context={c}/>
    {!firstHistory&&<section className="day-work" aria-labelledby="day-work-title">
     <h2 id="day-work-title" className="day-section-title">{copy('Дайындаудан сатып алуға дейін','От приготовления к закупке')}<span>{date(target)}</span></h2>
     <ol className="day-pipeline">
