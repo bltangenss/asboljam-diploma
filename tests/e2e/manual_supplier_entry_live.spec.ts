@@ -41,14 +41,14 @@ test('admin checks and saves a supplier and two exact offers without placing an 
     expect(result).toMatchObject({kind, valid: true, can_commit: true, counts: {new: 1}});
     return result.id as string;
   }
-  async function commit(batch: string) {
+  async function commit(batch: string, update = false) {
     const route = '/api/v1/imports/' + batch + '/commit';
     const saved = page.waitForResponse(r => new URL(r.url()).pathname === route && r.request().method() === 'POST');
     await review.getByRole('button', {name: 'Импортировать', exact: true}).click();
     const response = await saved;
     expect(response.status()).toBe(200);
     const receipt = await response.json();
-    expect(receipt).toMatchObject({id: batch, inserted_rows: 1, updated_rows: 0, status: 'committed'});
+    expect(receipt).toMatchObject({id: batch, inserted_rows: update ? 0 : 1, updated_rows: update ? 1 : 0, status: 'committed'});
     await expect(review.getByRole('heading', {name: 'Данные сохранены'})).toBeVisible();
     const headers = await response.request().allHeaders();
     const replay = await page.request.post(route, {headers: {Origin: new URL(page.url()).origin,
@@ -97,6 +97,39 @@ test('admin checks and saves a supplier and two exact offers without placing an 
     expect(String(offer?.unit_cost_kzt).replace(/0+$/, '')).toBe(entry.price.replace(/0+$/, ''));
   }
   expect((await newSuppliers())[0].offers).toHaveLength(2);
+  await page.goto('/suppliers');
+  const comparison=page.getByTestId('supplier-offer-comparison');
+  await comparison.locator('summary').click();
+  const ingredient=comparison.getByRole('combobox',{name:'Ингредиент'});
+  for(const [i,terms] of entries.entries()){
+    await ingredient.selectOption(terms.id);
+    await comparison.getByLabel('Нужно купить, '+terms.unit,{exact:true}).fill(i?'1':'3');
+    const offer=comparison.locator('tbody tr').filter({has:page.getByText(supplierId,{exact:true}).and(page.locator('th small'))});
+    await expect(offer.getByRole('cell').nth(1)).toHaveText('2');
+    await expect(offer.getByRole('cell').nth(3)).toHaveText(i?'1470.6 ₸':'627.5 ₸');
+    await expect(offer).toContainText(i?'Срок поставки, дней · 2':'По условиям — сегодня');
+  }
+  const existing=await newOffers();
+  const line=comparison.locator('tbody tr').filter({has:page.getByText(supplierId,{exact:true}).and(page.locator('th small'))});
+  await line.getByRole('link',{name:'Обновить цену'}).click();
+  const price=page.getByRole('region',{name:'Изменение цены предложения'});
+  await expect(price.getByLabel('Поставщик',{exact:true})).toHaveValue(supplierId);
+  await expect(price.getByLabel('Ингредиент',{exact:true})).toHaveValue(entries[1].id);
+  await expect(price.getByLabel('Новая цена (₸ / L)')).toHaveValue('');
+  await price.getByLabel('Новая цена (₸ / L)').fill('1000,000000001');
+  await page.getByLabel('Причина исправления').fill('Новый прайс поставщика для тестовой кухни');
+  const pending=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/imports/preview'&&r.request().method()==='POST');
+  await price.getByRole('button',{name:'Проверить изменение цены'}).click();
+  const response=await pending;
+  expect(response.status()).toBe(200);
+  const result=await response.json();
+  expect(result).toMatchObject({kind:'supplier_offers',mode:'correction',valid:true,counts:{new:0,updated:1},source:fixture.source});
+  expect(await newOffers()).toEqual(existing);
+  await expect(review.getByRole('button',{name:'Импортировать',exact:true})).toBeDisabled();
+  await review.getByRole('checkbox').check();
+  await commit(result.id,true);
+  const corrected=existing.map(o=>o.ingredient_id===entries[1].id?{...o,unit_cost_kzt:'1000.000000001'}:o);
+  expect(await newOffers()).toEqual(corrected);
   expect(await getRows('inventory')).toEqual(snapshot);
   expect(await getRows('plans')).toEqual(purchases);
 });

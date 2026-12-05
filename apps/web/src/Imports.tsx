@@ -9,6 +9,8 @@ import MenuEntry from './MenuEntry';
 import IngredientEntry from './IngredientEntry';
 import SupplierEntry from './SupplierEntry';
 import SupplierOfferEntry from './SupplierOfferEntry';
+import SupplierOfferPriceEntry from './SupplierOfferPriceEntry';
+import {matchesPricePreview,matchesPriceReceipt,type OfferPriceBasis} from './supplierOfferPriceBasis';
 import BranchEntry,{firstBranchScope,matchesBranchImportSource,matchesFirstBranchPreview} from './BranchEntry';
 import {type ManualImportControl} from './manualImport';
 
@@ -27,13 +29,16 @@ const manualForms={
  'supplier-offers':{kind:'supplier_offers',Form:SupplierOfferEntry,step:['Ұсынысты енгізу','Ввод предложения'],filename:['Қолмен енгізілген ұсыныс','Предложение, введённое вручную'],
   title:['Жеткізуші ұсынысын қосу','Добавить предложение поставщика'],hint:['Қаптаманы, бірлік бағасын және жеткізу мерзімін сақтар алдында тексеріңіз.',
    'Проверьте упаковку, цену за единицу и срок поставки перед сохранением.'],source:'manual_supplier_offers'},
+ 'supplier-price':{kind:'supplier_offers',Form:SupplierOfferPriceEntry,step:['Бағаны түзету','Изменение цены'],filename:['Жеткізушінің жаңа бағасы','Новая цена поставщика'],
+  title:['Ұсыныс бағасын жаңарту','Обновить цену предложения'],hint:['Ағымдағы және жаңа бірлік бағасын сақтар алдында салыстырыңыз.','Сверьте текущую и новую цену за единицу перед сохранением.'],source:'manual_supplier_offer_price'},
  count:{kind:'inventory_lots',Form:StockCountEntry,step:['Қалдықтарды енгізу','Ввод остатков'],filename:['Қолмен саналған қалдықтар','Ручной пересчёт остатков'],
   title:null,hint:['Өлшенген қалдықтарды енгізіңіз. Жолдарды тексеріп, сақтауды растаңыз.','Введите измеренные остатки. Проверьте строки, затем подтвердите сохранение.'],
   source:null},
 } as const;
 type ManualEntry=keyof typeof manualForms;
 
-const correctionKinds=['daily_sales','inventory_lots','calendar','day_factors'];
+const operationalKinds=['daily_sales','inventory_lots','calendar','day_factors'];
+const correctionKinds=[...operationalKinds,'supplier_offers'];
 const sourceCode=/^[A-Za-z0-9_.:-]{1,64}$/;
 const timestamp=(value?:string|null)=>value?value.slice(0,19).replace('T',' '):'—';
 const schemaCopy:Record<string,{name:[string,string];purpose:[string,string];columns:string}>={
@@ -80,7 +85,7 @@ export default function Imports(c:Context) {
  const canImport=c.dataContext?.operations_enabled===true&&['admin','manager','warehouse'].includes(user?.role||'');
  const bootstrap=firstBranchScope(c);
  const types=user?.role==='admin'?['daily_sales','inventory_lots','branches','meals','ingredients','recipes','suppliers','supplier_offers','calendar','day_factors']
-  :user?.role==='warehouse'?['inventory_lots']:['manager','analyst'].includes(user?.role||'')?correctionKinds:[];
+  :user?.role==='warehouse'?['inventory_lots']:['manager','analyst'].includes(user?.role||'')?operationalKinds:[];
  const [kind,setKind]=useState(()=>{
   const requested=new URLSearchParams(c.route.split('?')[1]||'').get('kind');
   if(requested&&types.includes(requested))return requested;
@@ -98,7 +103,9 @@ export default function Imports(c:Context) {
  const [errorPage,setErrorPage]=useState(0);
  const [posMode,setPosMode]=useState(false),[posBusy,setPosBusy]=useState(false);
  const [manualEntry,setManualEntry]=useState<ManualEntry|null>(()=>{
-  if(mode!=='append'||returnQuery.has('batch'))return null;
+  if(returnQuery.has('batch'))return null;
+  if(mode==='correction'&&kind==='supplier_offers'&&user?.role==='admin')return 'supplier-price';
+  if(mode!=='append')return null;
   if(kind==='branches'&&bootstrap&&returnQuery.get('entry')==='first-branch')return 'first-branch';
   if(kind==='inventory_lots'&&returnQuery.get('entry')==='count')return 'count';
   if(kind==='ingredients'&&user?.role==='admin'&&returnQuery.get('entry')==='ingredients')return 'ingredients';
@@ -110,6 +117,8 @@ export default function Imports(c:Context) {
  });
  const countMode=manualEntry==='count',menuMode=manualEntry==='menu',ingredientMode=manualEntry==='ingredients';
  const firstBranchMode=manualEntry==='first-branch';
+ const priceMode=manualEntry==='supplier-price';
+ const priceReview=useRef<{basis:OfferPriceBasis;reason:string;source:string;mapping:string}|null>(null);
  const manual=manualEntry&&manualForms[manualEntry],ManualForm=manual?.Form;
  const catalogEntry=kind==='meals'?'menu':kind==='ingredients'?'ingredients':kind==='suppliers'?'suppliers':kind==='supplier_offers'?'supplier-offers':null;
  const manualControl=useRef<ManualImportControl>({dirty:()=>false,discard:()=>{},saved:()=>{}}),manualConfirmed=useRef(false),enteringManual=useRef(false);
@@ -136,13 +145,15 @@ export default function Imports(c:Context) {
  const commitKeys=useRef(new Map<string,string>());
  const manualBlocked=Boolean(manualEntry&&c.workspaceBlocked);
  const busy=Boolean(action)||posBusy,locked=action==='commit'||action==='recover'||uncertain||posBusy||Boolean(manualEntry&&action)||manualBlocked;
- const manualState=useRef({manualEntry,uncertain});manualState.current={manualEntry,uncertain};
+ const reasonDirty=priceMode&&Boolean(reason.trim());
+ const manualState=useRef({manualEntry,uncertain,reasonDirty});manualState.current={manualEntry,uncertain,reasonDirty};
  useLayoutEffect(()=>c.registerNavigationBlocker?.({read:()=>{
   if(manualConfirmed.current||!manualState.current.manualEntry&&!enteringManual.current)return 'clean';
   if(pending.current)return 'pending';if(manualState.current.uncertain)return 'uncertain';
-  return enteringManual.current||manualControl.current.dirty()?'dirty':'clean';
+  return enteringManual.current||manualControl.current.dirty()||manualState.current.reasonDirty?'dirty':'clean';
  },discard:()=>{
   if(!manualConfirmed.current&&(pending.current||manualState.current.uncertain))return false;
+  if(manualState.current.manualEntry==='supplier-price')setReason('');
   enteringManual.current=false;manualControl.current.discard();resetPreview();setText('');setFilename('');setFileSize(null);return true;
  }}),[c.registerNavigationBlocker]);
  const requestedBatch=new URLSearchParams(c.route.split('?')[1]||'').get('batch')||'';
@@ -153,6 +164,7 @@ export default function Imports(c:Context) {
  useEffect(()=>{if(requestedBatch)void openBatch(requestedBatch)},[requestedBatch,user?.id,user?.organization_id]);
 
  function resetPreview() {
+  priceReview.current=null;
   focusRequest.current=null;
   manualConfirmed.current=false;
   const next=++version.current;pending.current=false;
@@ -174,12 +186,12 @@ export default function Imports(c:Context) {
   return error instanceof Error?error.message:t('importFailed');
  }
  function selectKind(value:string) {
-  changeInput(()=>{resetPreview();setManualEntry(null);setKind(value);setCorrectsBatch('');setPosMode(false);
+  changeInput(()=>{resetPreview();setManualEntry(value==='supplier_offers'&&mode==='correction'&&user?.role==='admin'?'supplier-price':null);setKind(value);setCorrectsBatch('');setPosMode(false);setReason('');
    if(manualEntry){setText('');setFilename('');setFileSize(null)}
    if(!correctionKinds.includes(value))setMode('append')});
  }
  function changeInput(change:()=>void){
-  if(manualEntry||enteringManual.current){if(c.requestTransition)c.requestTransition(change);else if(!pending.current&&!uncertain&&(!manualControl.current.dirty()||window.confirm(copy('Енгізілген деректерден бас тарту керек пе?','Отменить введённые данные?')))){manualControl.current.discard();change()}}
+  if(manualEntry||enteringManual.current){if(c.requestTransition)c.requestTransition(change);else if(!pending.current&&!uncertain&&(!manualControl.current.dirty()&&!reasonDirty||window.confirm(copy('Енгізілген деректерден бас тарту керек пе?','Отменить введённые данные?')))){manualControl.current.discard();change()}}
   else change();
  }
  function chooseManual(value:ManualEntry|null){
@@ -190,9 +202,9 @@ export default function Imports(c:Context) {
   // CSV mode must not leave a temporary navigation blocker attached to that file.
   enteringManual.current=false;
  }
- async function previewManual(csv:string){
-  if(!manual||manual.kind!==kind||mode!=='append'||!countMode&&user?.role!=='admin'||firstBranchMode&&!bootstrap)return;
-  setText(csv);setFilename(manual.filename[kk?0:1]);setFileSize(new TextEncoder().encode(csv).length);await validateText(csv);
+ async function previewManual(csv:string,basis?:OfferPriceBasis){
+  if(!manual||manual.kind!==kind||(priceMode?mode!=='correction'||!basis:mode!=='append')||!countMode&&user?.role!=='admin'||firstBranchMode&&!bootstrap)return;
+  setText(csv);setFilename(manual.filename[kk?0:1]);setFileSize(new TextEncoder().encode(csv).length);await validateText(csv,basis);
  }
  async function selectFile(file:File|undefined) {
   if(!file||!canImport||locked)return;
@@ -201,6 +213,9 @@ export default function Imports(c:Context) {
   try{const value=await file.text();if(mounted.current&&next===version.current&&session===api.csrf)setText(value)}catch(error){if(mounted.current&&next===version.current)setError(explain(error))}
  }
  function errorGuidance(row:Row) {
+  if(row.code==='SUPPLIER_OFFER_PRICE_ONLY'||(row.code==='DUPLICATE_CONFLICT'&&(preview?.kind||kind)==='supplier_offers'))return copy(
+   'Сақталған жұптың бірлік бағасын «Түзету» режимінде жаңартыңыз. Ұсыныстың қаптамасы мен жеткізу шарттарын тексеріңіз.',
+   'Цену за единицу для сохранённой пары можно обновить в режиме исправления. Сверьте упаковку и условия поставки.');
   if(row.code==='UNKNOWN_REFERENCE')return copy('Кодты тиісті анықтамалықтан тексеріңіз. Қажетті жазбаны алдымен импорттаңыз.','Проверьте код в соответствующем справочнике. Сначала импортируйте недостающую запись.');
   if(row.code==='INVALID_COLUMNS'||row.code==='EXTRA_COLUMNS')return copy('Осы дерек түрінің CSV үлгісін жүктеп, барлық баған атауын дәл сақтаңыз.','Скачайте шаблон выбранного типа данных и сохраните точные названия всех колонок.');
   if(row.code==='DUPLICATE_KEY'||row.code==='DUPLICATE_CONFLICT')return correctionKinds.includes(preview?.kind||kind)?
@@ -220,11 +235,11 @@ export default function Imports(c:Context) {
   }
   return copy('Осы бағанның мәнін CSV үлгісімен және бастапқы дерекпен салыстырыңыз. Түзеткен соң файлды қайта тексеріңіз.','Сверьте значение колонки с шаблоном CSV и исходными данными. После исправления проверьте файл снова.');
  }
- async function validateText(csvText:string) {
+ async function validateText(csvText:string,basis?:OfferPriceBasis) {
   if(!canImport||!types.includes(kind)||!csvText||pending.current||!online||manualEntry&&c.workspaceBlocked)return;
   requestManualFocus();
   const effectiveSource=!real&&manual?.source?manual.source:sourceId;
-  const effectiveMapping=(ingredientMode||firstBranchMode||manualEntry==='suppliers'||manualEntry==='supplier-offers')&&!real?'canonical-v1':mappingVersion;
+  const effectiveMapping=(ingredientMode||firstBranchMode||manualEntry==='suppliers'||manualEntry==='supplier-offers'||priceMode)&&!real?'canonical-v1':mappingVersion;
   if(!sourceCode.test(effectiveSource)||!sourceCode.test(effectiveMapping)||(declaredHash&&!/^[a-fA-F0-9]{64}$/.test(declaredHash))){setError(t('importSourceInvalid'));return}
   if(real&&(!configuredSource||sourceId!==configuredSource.source_id||mappingVersion!==configuredSource.mapping_version)){setError(t('importSourceInvalid'));return}
   if(mode==='correction'&&(!correctionKinds.includes(kind)||reason.trim().length<3)){setError(t('importReasonRequired'));return}
@@ -234,6 +249,13 @@ export default function Imports(c:Context) {
     ...(mode==='correction'?{reason:reason.trim(),...(correctsBatch?{corrects_batch_id:correctsBatch}:{})}:{}),
     source:{source_id:effectiveSource,mapping_version:effectiveMapping,...(!manualEntry&&declaredHash?{declared_original_sha256:declaredHash}:{})}});
    if(!current())return;
+   if(priceMode&&(result.can_commit||result.valid)){
+    if(!basis||result.status!=='preview'||!matchesPricePreview(result,basis,c,reason.trim(),effectiveSource,effectiveMapping)){
+     setError(copy('Баға, ұсыныс немесе дерек көзі тексерілген сәтте өзгерді. Ұсынысты қайта жүктеп, бағаны қайта енгізіңіз.',
+      'Цена, предложение или источник не совпали с просмотренными данными. Обновите предложение и введите цену заново.'));return;
+    }
+    priceReview.current={basis,reason:reason.trim(),source:effectiveSource,mapping:effectiveMapping};
+   }
    if(firstBranchMode&&(result.can_commit||result.valid)&&(!bootstrap||
       !matchesFirstBranchPreview(result,csvText,c.dataContext,effectiveSource,effectiveMapping))){
     setError(copy('Тексерілген жолды енгізілген бөлімшемен және дерек көзімен салыстыру мүмкін болмады.',
@@ -255,19 +277,27 @@ export default function Imports(c:Context) {
   try {
    const result=await api.request<ImportBatchView>(`/imports/${encodeURIComponent(batch.id)}`);
    if(!current())return;
+   if(priceMode){
+    const expected=priceReview.current;
+    if(result.id!==batch.id||!expected||!matchesPricePreview(result,expected.basis,c,expected.reason,expected.source,expected.mapping)||
+      result.status==='committed'&&!matchesPriceReceipt(result,result.receipt)){
+     setError(copy('Сақтау мәртебесін осы баға түзетуімен сәйкестендіру мүмкін болмады. Мәртебені қайта тексеріңіз.',
+      'Не удалось сверить статус с этим изменением цены. Проверьте статус ещё раз.'));return;
+    }
+   }
    if(result.status==='committed')await accepted(result,result.receipt||{id:result.id,status:'committed',row_count:result.row_count},current);
    else {setPreview(result);setError(t('importNotConfirmed'))}
   } catch(error) {if(current())setError(explain(error))}
  }
  async function commit() {
   if(!preview||!canImport||!types.includes(preview.kind)||!(preview.can_commit??preview.valid)||done||pending.current||!online||manualEntry&&c.workspaceBlocked||firstBranchMode&&!bootstrap)return;
-  if(preview.mode==='correction'&&!reviewed)return;
+  if(preview.mode==='correction'&&!reviewed||priceMode&&!priceReview.current)return;
   const batch=preview,current=begin();requestManualFocus();setAction('commit');setError('');
   let key=commitKeys.current.get(batch.id);
   if(!key){key=crypto.randomUUID();commitKeys.current.set(batch.id,key)}
   try {
    const receipt=await api.post<ImportReceipt>(`/imports/${encodeURIComponent(batch.id)}/commit`,{}, {'Idempotency-Key':key});
-   if(receipt.status!=='committed')throw new Error(t('importNotConfirmed'));
+   if(receipt.status!=='committed'||priceMode&&!matchesPriceReceipt(batch,receipt))throw new Error(t('importNotConfirmed'));
    await accepted(batch,receipt,current);
   } catch(error) {
    if(current()) {
@@ -290,7 +320,7 @@ export default function Imports(c:Context) {
   finally{finish(current)}
  }
  function startCorrection(batch:ImportBatchView) {
-  setManualEntry(null);
+  setManualEntry(batch.kind==='supplier_offers'&&user?.role==='admin'?'supplier-price':null);
   setPosMode(false);
   resetPreview();setKind(batch.kind);setMode('correction');setCorrectsBatch(batch.id);setReason('');setText('');setFilename('');setFileSize(null);
   setSourceId((real?configuredSource?.source_id:batch.source?.source_id)||'manual_csv');setMappingVersion((real?configuredSource?.mapping_version:batch.source?.mapping_version)||'canonical-v1');setDeclaredHash('');
@@ -344,7 +374,7 @@ export default function Imports(c:Context) {
    <div className="import-section-heading"><span className="import-section-number">01</span><div><h2>{copy('Қандай дерек қосасыз?','Какие данные добавляем?')}</h2></div></div>
    <div className="filters">
     <label className="grow">{t('data')}<select aria-label={t('data')} value={kind} disabled={locked} onChange={event=>selectKind(event.target.value)}>{types.map(value=><option key={value} value={value}>{kindName(value)}</option>)}</select></label>
-    {canImport&&<label>{t('importMode')}<select aria-label={t('importMode')} value={mode} disabled={locked} onChange={event=>{const next=event.target.value as 'append'|'correction';changeInput(()=>{resetPreview();setManualEntry(null);setPosMode(false);setMode(next);setCorrectsBatch('')})}}><option value="append">{t('importAppend')}</option>{correctionKinds.includes(kind)&&<option value="correction">{t('importCorrection')}</option>}</select></label>}
+    {canImport&&<label>{t('importMode')}<select aria-label={t('importMode')} value={mode} disabled={locked} onChange={event=>{const next=event.target.value as 'append'|'correction';changeInput(()=>{resetPreview();setManualEntry(next==='correction'&&kind==='supplier_offers'&&user?.role==='admin'?'supplier-price':null);setText('');setFilename('');setFileSize(null);setReason('');setPosMode(false);setMode(next);setCorrectsBatch('')})}}><option value="append">{t('importAppend')}</option>{correctionKinds.includes(kind)&&<option value="correction">{t('importCorrection')}</option>}</select></label>}
    </div>
    <div className="import-schema-guide"><div><p>{schemaPurpose[kind]?.[kk?0:1]}</p><code>{kind}.csv</code></div><a className="import-template-link" href={`/api/v1/imports/template/${kind}`}><ArrowDownToLine size={16}/>{copy('CSV үлгісі','Шаблон CSV')}</a></div>
    {kind==='branches'&&mode==='append'&&(bootstrap||firstBranchMode&&!done)&&<div className="pos-mode" role="group" aria-label={copy('Бөлімшені енгізу тәсілі','Способ ввода филиала')}>
@@ -359,7 +389,7 @@ export default function Imports(c:Context) {
     <button className="button secondary" disabled={locked} aria-pressed={manualEntry!==catalogEntry} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button></div>}
    {canImport&&kind==='inventory_lots'&&mode==='append'&&<div className="pos-mode" role="group" aria-label={copy('Қалдықтарды енгізу тәсілі','Способ ввода остатков')}><button className="button secondary" disabled={locked} aria-pressed={!countMode} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button><button className="button secondary" disabled={locked} aria-pressed={countMode} onClick={()=>chooseManual('count')}>{copy('Қолмен енгізу','Ввести вручную')}</button></div>}
    {canImport&&kind==='daily_sales'&&mode==='append'&&<div className="pos-mode" role="group" aria-label={copy('Файл түрі','Формат файла')}><Button secondary disabled={locked} aria-pressed={!posMode} onClick={()=>{if(posMode){resetPreview();setPosMode(false)}}}>{copy('AsBoljam CSV үлгісі','Шаблон CSV AsBoljam')}</Button><Button secondary disabled={locked} aria-pressed={posMode} onClick={()=>{if(!posMode){resetPreview();setPosMode(true)}}}>{copy('Касса CSV бағандарын сәйкестендіру','Сопоставить CSV кассы')}</Button></div>}
-   {ManualForm&&manual?.kind===kind&&canImport&&mode==='append'&&(countMode||user?.role==='admin')?(formContextReady?<ManualForm key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,configuredSource?.branch_id,configuredSource?.version,configuredSource?.purpose,c.dataContext?.data_origin])} c={c} disabled={busy||uncertain||manualBlocked} confirmed={done} onControl={setManualControl} onInvalidate={()=>{resetPreview();setText('')}} onPreview={previewManual} onNew={()=>{manualControl.current.discard();resetPreview();setText('')}}/>:<p role="status">{formUnavailable}</p>):posMode&&canImport&&kind==='daily_sales'&&mode==='append'?<PosImportWizard key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,declaredHash,c.dataContext?.data_origin])} c={c} source={{source_id:sourceId,mapping_version:mappingVersion,...(declaredHash?{declared_original_sha256:declaredHash}:{})}} disabled={Boolean(action)||uncertain} onBusy={setPosBusy} onInvalidate={resetPreview} onPreview={batch=>{resetPreview();setPreview(batch);setHistoryRevision(n=>n+1)}}/>:<>
+   {ManualForm&&manual?.kind===kind&&canImport&&(priceMode?mode==='correction':mode==='append')&&(countMode||user?.role==='admin')?(formContextReady?<ManualForm key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,configuredSource?.branch_id,configuredSource?.version,configuredSource?.purpose,c.dataContext?.data_origin])} c={c} reason={reason} disabled={busy||uncertain||manualBlocked} confirmed={done} onControl={setManualControl} onInvalidate={()=>{resetPreview();setText('')}} onPreview={previewManual} onNew={()=>{manualControl.current.discard();resetPreview();setText('');if(priceMode)setReason('')}}/>:<p role="status">{formUnavailable}</p>):posMode&&canImport&&kind==='daily_sales'&&mode==='append'?<PosImportWizard key={JSON.stringify([user?.organization_id,user?.id,user?.role,branch,sourceId,mappingVersion,declaredHash,c.dataContext?.data_origin])} c={c} source={{source_id:sourceId,mapping_version:mappingVersion,...(declaredHash?{declared_original_sha256:declaredHash}:{})}} disabled={Boolean(action)||uncertain} onBusy={setPosBusy} onInvalidate={resetPreview} onPreview={batch=>{resetPreview();setPreview(batch);setHistoryRevision(n=>n+1)}}/>:<>
    <label className={`file-zone import-file-zone ${dragging?'is-dragging':''}`} onDragOver={event=>{event.preventDefault();if(canImport&&!locked)setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={event=>{event.preventDefault();setDragging(false);if(event.dataTransfer.files.length>1){setError(copy('Бір уақытта бір CSV файлын таңдаңыз.','Выберите один файл CSV за раз.'));return}void selectFile(event.dataTransfer.files[0])}}><span className="upload-icon"><FileUp size={27}/></span><strong>{filename||t('chooseFile')}</strong><span>{filename&&fileSize!=null?`${fmt(fileSize/1024,1)} KiB · ${copy('Басқа файлды таңдау үшін басыңыз','Нажмите, чтобы выбрать другой файл')}`:copy('Осында әкеліңіз немесе таңдау үшін басыңыз','Перетащите сюда или нажмите для выбора')}</span><span>{t('fileHint')}</span><input type="file" disabled={!canImport||locked} accept=".csv,text/csv" aria-label={t('chooseFile')} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void selectFile(file)}}/></label>
    <div className="import-actions"><span>{!online?t('offline'):t('importDuplicateHint')}</span><Button disabled={!canImport||!types.includes(kind)||!text||busy||!online||mode==='correction'&&reason.trim().length<3} onClick={()=>void validateText(text)}>{t('preview')}<ArrowRight size={16}/></Button></div>
    </>}

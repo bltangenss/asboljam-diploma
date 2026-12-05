@@ -1,4 +1,6 @@
 import {packCost} from './supplierPackCost';
+import SupplierOfferComparison from './SupplierOfferComparison';
+import {manualCatalogAllowed} from './manualImport';
 import UserAdmin from './UserAdmin';
 import AccountSecurity from './AccountSecurity';
 import StockShelf from './StockShelf';
@@ -98,10 +100,12 @@ export function Reference(c:Context & {section:string}){
   ['admin','manager','warehouse','analyst'].includes(user.role)&&matchesWorkspaceSource(stockContext,c)&&!!priceDay&&shiftDate(priceDay,0)===priceDay;
  const canEnterCount=section==='inventory'&&canImport(c,section)&&!!branch&&stockContext?.branch_id===branch&&
   (stockContext.data_origin==='SYNTHETIC'||stockContext.data_origin==='REAL'&&!!stockDay&&shiftDate(stockDay,0)===stockDay&&stockSource?.branch_id===branch&&!!stockSource.source_id&&!!stockSource.mapping_version);
- return <div className={'reference-workspace reference-'+section}><Heading title={section==='inventory'?(kk?'Қойма':'Склад'):t(section)} sub={section==='inventory'?(c.inventoryDate?date(c.inventoryDate)+' · '+t('snapshot'):t('snapshotMissing')):c.organization?.name||'—'} action={importKind&&canImport(c,section)?<button className="button secondary" onClick={()=>go(section==='inventory'?'/imports?'+stockImportQuery:'/imports?kind='+importKind)}>{kk?'CSV арқылы жаңарту':'Обновить через CSV'}<ArrowRight size={16}/></button>:undefined}/>
+ const addOffer=section==='suppliers'&&manualCatalogAllowed(c);
+ return <div className={'reference-workspace reference-'+section}><Heading title={section==='inventory'?(kk?'Қойма':'Склад'):t(section)} sub={section==='inventory'?(c.inventoryDate?date(c.inventoryDate)+' · '+t('snapshot'):t('snapshotMissing')):c.organization?.name||'—'} action={importKind&&canImport(c,section)?<button className="button secondary" onClick={()=>go(addOffer?'/imports?kind=supplier_offers&entry=supplier-offers':section==='inventory'?'/imports?'+stockImportQuery:'/imports?kind='+importKind)}>{addOffer?(kk?'Ұсыныс қосу':'Добавить предложение'):(kk?'CSV арқылы жаңарту':'Обновить через CSV')}<ArrowRight size={16}/></button>:undefined}/>
   {canEnterCount&&<p><button className="button secondary" onClick={()=>go('/imports?'+stockCountQuery)}>{kk?'Күн басындағы қалдықты енгізу':'Внести остатки на начало дня'}<ArrowRight size={16}/></button></p>}
   {section!=='inventory'&&<section className="reference-intro"><span className="reference-kicker">{section==='settings'?<ShieldCheck size={22}/>:section==='audit'?<History size={22}/>:section==='recipes'?<BookOpen size={22}/>:<Package size={22}/>}</span><h2>{titles[section]?.[kk?0:1]||t(section)}</h2><p>{intros[section]?.[kk?0:1]}</p></section>}
   {section==='recipes'&&<MenuLaunch {...c}/>}
+  {section==='suppliers'&&<SupplierOfferComparison context={c}/>}
   {comparePrices&&<div><button type="button" className="button secondary" onClick={()=>go('/inventory?'+new URLSearchParams({
    task:'prices',compare:'suppliers',price_branch:branch,price_date:priceDay!
   }))}>{kk?'Нақты сатып алу бағаларын салыстыру':'Сравнить цены фактических закупок'}<ArrowRight size={16} aria-hidden="true"/></button></div>}

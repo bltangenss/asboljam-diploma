@@ -1,0 +1,8 @@
+.supplier-comparison{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.reference-workspace.reference-suppliers .supplier-comparison{padding:clamp(14px,2.5vw,22px)}
+.supplier-comparison summary{cursor:pointer}
+.supplier-comparison .table-frame{margin-block:.75rem}
+.supplier-comparison .kitchen-table th[scope=row]{overflow-wrap:anywhere}
+.supplier-comparison-amount{display:inline-block;max-width:13rem;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
+.supplier-comparison-amount.is-long{width:13rem;max-width:62vw;font-variant-numeric:tabular-nums}
+.supplier-comparison-meta{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap}

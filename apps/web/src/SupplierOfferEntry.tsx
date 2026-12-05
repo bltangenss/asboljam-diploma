@@ -1,33 +1,15 @@
-import {useLayoutEffect,useState} from 'react';
-import {api,type Row} from './shared';
+import type {Row} from './shared';
 import {importCount,importDecimal,manualCatalogAllowed,useManualRow,type ManualImportProps} from './manualImport';
-import {supplierCatalog} from './supplierOfferCatalog';
+import {useSupplierCatalogs} from './useSupplierCatalogs';
 import {packCost} from './supplierPackCost';
 
 const blank=()=>({supplier:'',ingredient:'',unit:'',pack:'',cost:'',min:'',max:'',days:''});
-type Catalog={key:string;suppliers:Row[];ingredients:Row[]}|{key:string;failed:true};
 export default function SupplierOfferEntry(props:ManualImportProps){
  const {c,disabled,confirmed,onNew,onPreview}=props;
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const {row,edit,setRow}=useManualRow(blank,props);
- const [attempt,setAttempt]=useState(0),[response,setResponse]=useState<Catalog|null>(null);
  const allowed=manualCatalogAllowed(c),dc=c.dataContext;
- const scope=JSON.stringify([c.user?.organization_id,c.user?.id,c.user?.role,c.branch,dc?.data_origin,dc?.usage_mode,dc?.source,
-  c.revision,c.online,allowed,confirmed,attempt]);
- useLayoutEffect(()=>{
-  setResponse(null);
-  if(!allowed||!c.online||confirmed)return;
-  const controller=new AbortController(),session=api.csrf;
-  const timer=window.setTimeout(()=>controller.abort(),30000);
-  let active=true;
-  void Promise.all([supplierCatalog('suppliers',c,controller.signal),supplierCatalog('ingredients',c,controller.signal)])
-   .then(([suppliers,ingredients])=>{if(active&&session===api.csrf)setResponse({key:scope,suppliers,ingredients})})
-   .catch(()=>{if(active&&session===api.csrf)setResponse({key:scope,failed:true});controller.abort()})
-   .finally(()=>window.clearTimeout(timer));
-  return ()=>{active=false;window.clearTimeout(timer);controller.abort()};
- },[scope]);
- const result=response?.key===scope?response:null;
- const catalog=result&&'suppliers' in result?result:null,failed=result&&'failed' in result;
+ const {catalog,failed,retry}=useSupplierCatalogs(c,allowed&&!confirmed);
  const supplier=catalog?.suppliers.find(s=>s.supplier_id===row.supplier),ingredient=catalog?.ingredients.find(i=>i.ingredient_id===row.ingredient);
  const unit=ingredient?.unit,known=Boolean(unit&&unit===row.unit);
  const existing=Boolean(supplier&&ingredient&&supplier.offers.some((offer:Row)=>offer.ingredient_id===row.ingredient));
@@ -50,7 +32,7 @@ export default function SupplierOfferEntry(props:ManualImportProps){
   {!allowed?<p className="alert warning" role="status">{w('Деректер көзі немесе режимі расталмады.','Источник данных или режим не подтверждены.')}</p>:
    !c.online?<p role="status">{w('Анықтамалықтарды тексеру үшін желіге қосылыңыз.','Подключитесь к сети для проверки справочников.')}</p>:
    failed?<div className="alert warning" role="status"><p>{w('Анықтамалықтарды толық тексеру мүмкін болмады.','Не удалось проверить полные справочники.')}</p>
-    <button type="button" className="text-button" onClick={()=>setAttempt(v=>v+1)}>{w('Қайталау','Повторить загрузку')}</button></div>:
+    <button type="button" className="text-button" onClick={retry}>{w('Қайталау','Повторить загрузку')}</button></div>:
    !catalog?<p role="status">{c.t('loading')}</p>:
    !catalog.suppliers.length||!catalog.ingredients.length?<div role="status">
     {!catalog.suppliers.length&&<p>{w('Сақталған жеткізуші жоқ.','Сохранённых поставщиков пока нет.')}</p>}

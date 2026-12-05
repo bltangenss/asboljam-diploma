@@ -1,4 +1,5 @@
 import type {Context} from './shared';
+import type {OfferPriceBasis} from './supplierOfferPriceBasis';
 import {useLayoutEffect,useRef,useState} from 'react';
 
 export type ManualImportControl = {dirty: () => boolean; discard: () => void; saved: () => void};
@@ -7,7 +8,8 @@ export type ManualImportProps = {
   disabled: boolean;
   confirmed: boolean;
   onInvalidate: () => void;
-  onPreview: (csv: string) => Promise<void>;
+  onPreview: (csv: string,basis?:OfferPriceBasis) => Promise<void>;
+  reason?:string;
   onControl: (control: ManualImportControl) => void;
   onNew: () => void;
 };
@@ -28,12 +30,15 @@ export function importCount(value:string){
  return /^\d{1,10}$/.test(digits)&&(digits.length<10||digits<='1000000000')?digits:null;
 }
 
-export function manualCatalogAllowed(c:Context){
+export function catalogSourceKnown(c:Context){
  const dc=c.dataContext,source=dc?.source;
- return c.user?.role==='admin'&&dc?.operations_enabled===true&&dc.branch_id===c.branch&&
+ return Boolean(dc&&dc.branch_id===c.branch&&
   (dc.data_origin==='SYNTHETIC'&&dc.usage_mode==='DEMO'&&source===null||
    dc.data_origin==='REAL'&&source?.branch_id===c.branch&&!!source.source_id&&!!source.mapping_version&&
-    (dc.usage_mode==='TEST'&&source.purpose==='test_fixture'||dc.usage_mode==='PILOT'&&source.purpose==='pilot'));
+    (dc.usage_mode==='TEST'&&source.purpose==='test_fixture'||dc.usage_mode==='PILOT'&&source.purpose==='pilot')));
+}
+export function manualCatalogAllowed(c:Context){
+ return c.user?.role==='admin'&&c.dataContext?.operations_enabled===true&&catalogSourceKnown(c);
 }
 
 export function useManualRow<T>(empty:()=>T,{onControl,onInvalidate}:ManualImportProps){
