@@ -1,5 +1,15 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-06 · полный слепой бланк пересчёта склада
+
+DONE: на складе печатается read-only лист идентификаторов всех известных партий точной даты, независимо от видимой страницы/фильтра полки. Книжных количеств нет в API schema и печатном DOM; фактическая дата осмотра/измерение/примечание пустые. Включены истёкшие и записанные с нулём партии, kg/L отдельно, есть поля для ещё не известных партий и пояснение ограничения исторического среза. Атомарный read snapshot, org/branch/stock web roles; REAL rows/catalog требуют подтверждённое создание/head/source/hash. Cap1000 возвращает весь список или явный отказ, без обрезания. Source/DEMO/TEST/PILOT видны. Shared printSlot, cleanup после afterprint/смены контекста/отмены. Складских записей нет.
+
+TESTED: `PYTHONPATH=tests python -X utf8 -m unittest test_stock_count_sheet test_ui_copy test_stock_count_bridge -v` —13/13,39.089s; `.cache/stock-count-sheet-api-dec06.log`. Дополнительная граница1000/1001 —1/1,1.686s; 1000 строк целиком,1001 явный отказ без items. Тесты включают настоящий import REAL fixture с подтверждённым источником,207 партий, отсутствие количеств, чужой scope/source и конкурентную смену регистрации. TypeScript PASS. OpenAPI добавлен для128 routes, контакты поставщика остаются отдельной незавершённой функцией.
+
+TESTED: `node node_modules/@playwright/test/cli.js test tests/e2e/stock_count_sheet.spec.ts --config .cache/stock-count-sheet-dec06.config.ts` —3/3,9.6s после финального source-label. Проверены205 строк вместо первой страницы, blank fields, исходные коды, отсутствие POST, empty/failure/foreign/incomplete/duplicate/source refusals, KK/смена филиала, скрытие основного UI и повторение table-header в print CSS. Лог .cache/stock-count-sheet-mocks-dec06.log.
+
+NOT TESTED: физический принтер, нативный print-dialog/PDF pagination, PostgreSQL, deployment. Browser print был stubbed; unit/HTTP проверяют настоящий local API, а браузер — mock ответ. Количество известных партий не является гарантией полного физического состава склада.
+
 ## 2026-12-06 · исправление ошибочного количества партии без CSV
 
 DONE: CTA партии в полке/таблице и ручная форма inventory_lots correction, только количество существующего exact-date key. Причина, before/after review и commit остаются явными. Роли admin/manager/warehouse; полный набор строк среза проверяется по пагинации/датам/ключам/origin, cap10000/timeout30s и максимум100 видимых вариантов с поиском. Значения decimal exact, кг/литры раздельно, исходные нули кодов сохранены. Повреждённый/чужой preview или receipt, изменённый before, лишнее legacy-поле, пропуск/дубликат блокируют запись. Повтор после потери ответа сверяет тот же receipt; переход в другой филиал не уносит старые значения. Обычный price correction workflow сохранён. Движения, основания и утверждённая история не меняются. До preview сверяются видимые значения; API hash+revision CAS/ABA защищает интервал preview→commit.

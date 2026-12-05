@@ -127,6 +127,7 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
     from . import stock_order_receipts as orders
     from .order_expectations import record_expectation
     from .stock_order_register import OrderReceiptRegister, receipt_register
+    from .stock_count_sheet import register_count_sheet
     from .supplier_price_comparison import SupplierPriceComparison, compare_suppliers
     from .receipt_impact import receipt_impact
 
@@ -164,6 +165,8 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
         else:
             db.connection(execution_options={'isolation_level': 'REPEATABLE READ'})
         return db
+
+    register_count_sheet(app, current=current, snapshot=read_snapshot, access=access)
 
     @app.get('/api/v1/stock/receivable-orders')
     def receivable_orders(request: Request, branch_id: SourceId, business_date: BusinessDate, limit: int = Query(25, ge=1, le=100),

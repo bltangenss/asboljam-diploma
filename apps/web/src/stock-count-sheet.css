@@ -1,0 +1,14 @@
+.stock-count-sheet-action{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin:.8rem 0}
+.stock-count-sheet-action p{margin:0}
+@media print{
+ .stock-count-sheet .stock-paper-line{height:6mm;border-bottom:1px solid #555;width:34mm}
+ .stock-count-sheet .production-print-table td,.stock-count-sheet .production-print-table th{font-size:9pt;text-align:left;padding:2mm}
+ .stock-count-sheet .production-print-table th:first-child{width:25%}
+ .stock-count-sheet .production-print-table th:nth-child(2){width:16%}
+ .stock-count-sheet .production-print-table th:nth-child(4){width:8%}
+ .stock-count-sheet .production-print-table td{height:9mm}
+ .stock-count-sheet small{display:block;font-size:8pt;font-weight:400;margin-top:1mm}
+ .stock-count-discovered{break-inside:avoid;margin-top:5mm}
+ .stock-count-discovered h2{font-size:13pt}
+ .stock-count-discovered p{font-size:9pt}
+}
