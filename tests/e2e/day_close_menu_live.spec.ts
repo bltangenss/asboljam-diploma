@@ -55,10 +55,16 @@ test('a manager explicitly completes a 101-dish shift on a phone and records obs
  expect(draft.meals.find((m:any)=>m.meal_id==='0001').entry).toBeNull();expect((await sales()).total).toBe(0);
  await expect(only).toContainText('100');await only.click();await offered('0001','2','1','100');
  await search.fill('');
- for(const id of ids.slice(1)){
-  await row(page,id).getByRole('button',{name:'Не предлагалось',exact:true}).click();
-  await expect(row(page,id).getByRole('button',{name:'Не предлагалось',exact:true})).toHaveAttribute('aria-pressed','true');
- }
+ const group=page.getByTestId('day-close-not-offered');
+ await group.locator('summary').click();
+ await expect(group.getByRole('checkbox')).toHaveCount(99);
+ await group.getByRole('button',{name:'Выбрать все показанные · 99'}).click();
+ await group.getByRole('button',{name:'Проверить выбранные блюда · 99'}).click();
+ const reviewed=group.getByRole('list',{name:'Блюда для подтверждения'});
+ expect(await reviewed.getByRole('listitem').allTextContents()).toEqual(ids.slice(1).map(id=>'Тестовое блюдо '+id+' · '+id));
+ await group.getByRole('button',{name:'Подтвердить отметку блюд · 99'}).click();
+ await expect(group.getByRole('status').filter({hasText:'В черновике отмечено «Не предлагалось» · 99'})).toBeVisible();
+ expect(commands).toEqual(['PUT /api/v1/day-close']);
  await expect(only).toHaveText('Требуют заполнения · 1');
  await search.fill(f.meal_id);await expect(page.locator('[data-menu-meal]')).toHaveCount(0);
  await page.getByRole('button',{name:'Проверить',exact:true}).click();

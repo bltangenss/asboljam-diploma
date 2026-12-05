@@ -5,6 +5,8 @@ import {ApiError} from '../../../packages/api-client';
 import KitchenAccounting,{type KitchenEntry,kitchenCheck,kitchenLabels} from './KitchenAccounting';
 import DayCloseTransfer,{type TransferControl} from './DayCloseTransfer';
 import DayCloseMenu from './DayCloseMenu';
+import DayCloseNotOffered,{emptyDayMeals,hasDayEntryFacts,stillEmpty,type EmptyMeal} from './DayCloseNotOffered';
+import {catalogSourceKnown} from './manualImport';
 import DayCloseCooking,{WorkingPlanHint} from './DayCloseCooking';
 import DayCloseHandoff from './DayCloseHandoff';
 import CurrentShiftTime from './CurrentShiftTime';
@@ -15,6 +17,12 @@ import './service-day.css';
 type Entry={meal_id:string;state:'sold'|'not_offered'|null;units_sold:number|null;available_portions:number|null;stockout_flag:0|1|null;
  stockout_time:string|null;replenished_time:string|null;unserved_portions?:number|null;promo:0|1|null;price_kzt:string|null;kitchen?:KitchenEntry|null};
 const FIELDS=['units_sold','available_portions','stockout_flag','promo','price_kzt'] as const;
+const ENTRY_FIELDS=['state',...FIELDS,'stockout_time','replenished_time','unserved_portions','kitchen'] as const;
+function draftLine(entry:Entry){
+ const line:Row={meal_id:entry.meal_id};
+ for(const field of ENTRY_FIELDS)if(Object.hasOwn(entry,field))line[field]=entry[field];
+ return line;
+}
 const blank=(meal_id:string):Entry=>({meal_id,state:null,units_sold:null,available_portions:null,stockout_flag:null,stockout_time:null,replenished_time:null,promo:null,price_kzt:null});
 const count=(value:string)=>/^\d{0,10}$/.test(value)&&Number(value)<=1_000_000_000?(value===''?null:Number(value)):undefined;
 const soldAboveAvailable=(entry:Entry)=>entry.units_sold!==null&&entry.available_portions!==null&&entry.units_sold>entry.available_portions;
@@ -53,7 +61,13 @@ function DayCloseWorkspace({context:c}:{context:Context}){
  const data=state.data as Row|null;
  // A default route becomes an explicit reviewed date; midnight must not switch a receipt to tomorrow's draft.
  useEffect(()=>{if(!day&&data?.business_date)setDay(data.business_date)},[day,data?.business_date]);
- const [isOpen,setIsOpen]=useState<0|1|null>(null),[lines,setLines]=useState<Record<string,Entry>>({}),[dirty,setDirty]=useState(false);
+ const [isOpen,setIsOpen]=useState<0|1|null>(null),[lines,setStoredLines]=useState<Record<string,Entry>>({}),[dirty,setDirty]=useState(false);
+ const latestLines=useRef(lines);
+ // A second action in the same event batch must see the edits already made to the draft.
+ function setLines(update:Record<string,Entry>|((current:Record<string,Entry>)=>Record<string,Entry>)){
+  const next=typeof update==='function'?update(latestLines.current):update;
+  latestLines.current=next;setStoredLines(next);
+ }
  const [busy,setBusy]=useState(''),[error,setError]=useState<any>(null),[notice,setNotice]=useState('');
  const [transferSummary,setTransferSummary]=useState<Row[]>([]);
  const [uncertain,setUncertain]=useState(''),uncertainRef=useRef('');
@@ -96,6 +110,23 @@ function DayCloseWorkspace({context:c}:{context:Context}){
  const touch=()=>{dirtyRef.current=true;setDirty(true);setNotice('');setConflict(null);setTransferSummary([])};
  const setLine=(id:string,patch:Partial<Entry>)=>{setLines(all=>({...all,[id]:{...(all[id]||blank(id)),...patch}}));touch()};
  const bulk=(apply:(entry:Entry,meal:Row)=>Partial<Entry>|null)=>{setLines(all=>Object.fromEntries(meals.map(meal=>{const entry=all[meal.meal_id]||blank(meal.meal_id),patch=apply(entry,meal);return [meal.meal_id,patch?{...entry,...patch}:entry]})));touch()};
+ const groupScope=canWrite&&catalogSourceKnown(c)&&data?.branch_id===c.branch&&data.data_origin===c.dataContext?.data_origin&&
+  data.business_date===day&&Number.isSafeInteger(data.version)&&data.version>=0&&['none','draft'].includes(data.status);
+ const groupLocked=!canEdit||confirmClosed||formVersion.current!==data?.version||['STALE_VERSION','DAY_CLOSED'].includes(error?.code);
+ function transferredIds(){
+  const saved=receipt.current;
+  return new Set<string>(saved?.transfer&&saved.branch_id===c.branch&&saved.business_date===day&&saved.version===data?.version?
+   transferSummary.map(row=>row.meal_id):[]);
+ }
+ function markNotOffered(selected:EmptyMeal[]){
+  if(!groupScope||groupLocked||isOpen!==1||pending.current||uncertainRef.current||
+    transfer.current.phase!=='clean'||transferReloadVersion.current!==null||formVersion.current!==data?.version)return false;
+  const current=latestLines.current;
+  if(!stillEmpty(selected,emptyDayMeals(meals,current,transferredIds())))return false;
+  const next:Record<string,Entry>=Object.assign(Object.create(null),current);
+  for(const {id} of selected)next[id]={...(next[id]||blank(id)),state:'not_offered'};
+  setLines(next);touch();return true;
+ }
  // Mirrors the server rule for live progress; the server decides when the day is closed.
  const progress=useMemo(()=>{
   const missing:{meal:Row;fields:string[]}[]=[],invalid:Row[]=[],invalidPrice:Row[]=[],unmarked:Row[]=[],kitchenInvalid:Row[]=[];let sold=0,off=0,portions=0,measured=0,waste=0,leftover=0;const ran:Row[]=[];
@@ -142,7 +173,7 @@ function DayCloseWorkspace({context:c}:{context:Context}){
    uncertainRef.current=unknown?kind:'';setUncertain(unknown?kind:'');if(!unknown)delete keys.current[kind];throw problem}
   finally{pending.current=false;setBusy('')}
  }
- const entries=()=>meals.map(meal=>lines[meal.meal_id]).filter(entry=>entry&&(entry.state||FIELDS.some(field=>entry[field]!==null)));
+ const entries=()=>meals.map(meal=>latestLines.current[meal.meal_id]).filter(Boolean).map(draftLine).filter(hasDayEntryFacts);
  const save=()=>saveDraft(!serviceDirty.current);
  async function saveDraft(refresh:boolean){
   if(pending.current)return null;
@@ -272,6 +303,8 @@ function DayCloseWorkspace({context:c}:{context:Context}){
       <button className="button secondary" onClick={()=>bulk(entry=>entry.state==='sold'&&entry.promo===null?{promo:0}:null)}>{copy('Акция болмады','Акций не было')}</button>
       <button className="button secondary" onClick={()=>bulk((entry,meal)=>entry.state==='sold'&&entry.price_kzt===null?{price_kzt:String(meal.base_price_kzt)}:null)}>{copy('Бағалар мәзір бойынша','Цены по меню')}</button>
      </div>}
+     {groupScope&&<DayCloseNotOffered key={JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,day,data.version,data.data_origin,c.dataContext?.usage_mode,c.dataContext?.source])}
+      lang={c.lang} available={emptyDayMeals(meals,lines,transferredIds())} disabled={groupLocked} apply={markNotOffered}/>}
      <DayCloseMenu key={JSON.stringify([data.business_date,c.dataContext?.source,c.dataContext?.data_origin,c.dataContext?.usage_mode])}
       lang={c.lang} meals={meals} names={names} incomplete={progress.incomplete} initialMeal={reviewTarget&&'meal' in reviewTarget?reviewTarget.meal:null}
       rowClass={id=>lines[id]?.state==='not_offered'?'is-off':!lines[id]?.state?'is-unmarked':''}>
