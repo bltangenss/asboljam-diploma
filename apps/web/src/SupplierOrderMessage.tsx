@@ -1,12 +1,13 @@
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 import {Copy, FileText} from 'lucide-react';
-import type {Lang} from './shared';
+import type {Context,Lang} from './shared';
+import SupplierContact from './SupplierContact';
 import './supplier-order-message.css';
 
-type Props = {organization:string; branch:string; planId:string; version:number; supplier:string; supplierName:string; lang:Lang};
+type Props = {organization:string; branch:string; planId:string; version:number; supplier:string; supplierName:string; lang:Lang;context?:Context;expectedName?:string};
 type Preview = {status:'closed'|'loading'|'error'; message?:undefined} | {status:'ready'; message:string};
 
-export default function SupplierOrderMessage({organization,branch,planId,version,supplier,supplierName,lang}:Props) {
+export default function SupplierOrderMessage({organization,branch,planId,version,supplier,supplierName,lang,context,expectedName}:Props) {
   const kk = lang === 'kk';
   const title = kk ? 'Жеткізушіге арналған мәтін' : 'Текст для поставщика';
   const panelId = useId();
@@ -76,7 +77,7 @@ export default function SupplierOrderMessage({organization,branch,planId,version
 
   const open = preview.status !== 'closed';
   const changed = error === 'STALE_VERSION' || error === 'SUPPLIER_ORDER_NOT_APPROVED';
-  return <div className={'supplier-order-message'+(open?' expanded':'')}>
+  return <><div className={'supplier-order-message'+(open?' expanded':'')}>
     <button type="button" className="text-button" aria-label={title+' · '+supplierName}
       aria-expanded={open} aria-controls={panelId} onClick={open?close:load}>
       <FileText size={16} aria-hidden="true"/>{title}
@@ -98,5 +99,6 @@ export default function SupplierOrderMessage({organization,branch,planId,version
           : (kk?'Мәтін таңдалды. Құрылғыдағы «Көшіру» пәрменін қолданыңыз.':'Текст выделен. Используйте команду «Копировать» на устройстве.')}</p>}
       </>}
     </div>
-  </div>;
+  </div>{context&&context.branch===branch&&context.user?.organization_id===organization&&
+    <SupplierContact c={context} supplier={supplier} displayName={supplierName} expectedName={expectedName}/>}</>;
 }

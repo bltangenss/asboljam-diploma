@@ -27,13 +27,14 @@ normal startup never invents organizations for subsequently orphaned records.
 0024 stores private holdout evidence for future forecasts, without backfilling historical forecasts.
 0025 adds explicit kitchen progress events; existing working plans acquire no implicit marks.
 0026 records manual supplier delivery expectations without changing historical orders or receipts.
+0027 adds an empty branch-specific supplier contact directory.
 """
 from sqlalchemy import CheckConstraint, Column, Float, ForeignKey, JSON, MetaData, String, Table, Text, case, inspect, literal, select, text, union
 
 from .db import Base, now
 
 
-VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020', '0021', '0022', '0023', '0024', '0025', '0026')
+VERSIONS = ('0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020', '0021', '0022', '0023', '0024', '0025', '0026', '0027')
 LEGACY_TABLE_NAMES = (
     'users', 'auth_sessions', 'refresh_tokens', 'login_attempts',
     'operational_records', 'import_batches', 'jobs', 'forecasts',
@@ -289,6 +290,10 @@ def _cooking_queue_schema(connection):
     KitchenTaskEvent.__table__.create(connection, checkfirst=False)
 
 
+def _supplier_contact_schema(connection):
+    Base.metadata.tables['supplier_contacts'].create(connection, checkfirst=False)
+
+
 def _order_expectation_schema(connection):
     from .order_expectations import OrderExpectation
     OrderExpectation.__table__.create(connection, checkfirst=False)
@@ -311,7 +316,7 @@ def migrate(engine):
             if applied != VERSIONS[:len(applied)]:
                 raise MigrationError('Unsupported or incomplete migration history; use a compatible application version')
             completed = []
-            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema, _production_workload_schema, _forecast_debrief_schema, _cash_drawer_schema, _supplier_invoice_schema, _forecast_portion_schema, _cooking_queue_schema, _order_expectation_schema)):
+            for version, operation in zip(VERSIONS, (_initial_schema, _tenant_schema, _import_schema, _real_source_schema, _job_heartbeat_schema, _stock_journal_schema, _dated_recipes_schema, _stock_count_anchor_schema, _production_plan_schema, _branch_profile_schema, _day_closure_schema, _workday_schema, _day_finalization_schema, _receipt_price_schema, _meal_reservation_schema, _receipt_basis_schema, _cash_day_schema, _stock_order_schema, _platform_settlement_schema, _production_workload_schema, _forecast_debrief_schema, _cash_drawer_schema, _supplier_invoice_schema, _forecast_portion_schema, _cooking_queue_schema, _order_expectation_schema, _supplier_contact_schema)):
                 if version not in applied:
                     operation(connection)
                     connection.execute(text('INSERT INTO schema_migrations (version) VALUES (:version)'), {'version': version})

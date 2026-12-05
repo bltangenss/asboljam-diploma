@@ -88,7 +88,8 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   expect(candidates.items[0]).toMatchObject({...order,target_date:f.baseline_date});
   const orderFile=await m.request.get('/api/v1/plans/'+planId+'/supplier-order',{params:{supplier_id:supplier,version:approved.version,language:'ru'}});
   expect(orderFile.status()).toBe(200);
-  expect(await orderFile.text()).toContain('Artificial supplier');
+  const savedCsv=await orderFile.text();
+  expect(savedCsv).toContain('Artificial supplier');
   await m.reload();
   const supplierText=supplierGroup(m).getByRole('button',{name:/Текст для поставщика/});
   const messageResponse=m.waitForResponse(resp=>{
@@ -102,6 +103,32 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   expect(savedText).toContain(supplier);expect(savedText).toMatch(/4 уп\. × 0\.5\d* kg = 2(?:\.0+)? kg/);
   await expect(supplierGroup(m).getByRole('textbox',{name:'Проверьте перед передачей'})).toHaveValue(savedText);
   await supplierText.click();
+  const contactPath='/suppliers/'+encodeURIComponent(supplier)+'/contact?branch_id='+encodeURIComponent(f.branch_id);
+  expect((await read(m,contactPath)).state).toBe('absent');
+  expect((await w.request.get('/api/v1'+contactPath)).status()).toBe(403);
+  expect((await a.request.get('/api/v1'+contactPath)).status()).toBe(403);
+  await page.goto('/procurement/'+planId);
+  const contactButton=(actor:Page)=>actor.getByRole('button',{name:/^Контакт поставщика ·/});
+  const contactPanel=(actor:Page)=>actor.getByRole('region',{name:/^Контакт поставщика ·/});
+  await contactButton(page).click();
+  await expect(contactPanel(page)).toContainText('Для этого филиала контакт ещё не указан.');
+  await contactPanel(page).getByRole('button',{name:'Добавить контакт'}).click();
+  await contactPanel(page).getByLabel('Рабочая почта',{exact:true}).fill('order-desk@example.invalid');
+  await contactPanel(page).getByLabel('Рабочий телефон',{exact:true}).fill('+7 (000) 000-00-01');
+  await contactPanel(page).getByRole('button',{name:'Сохранить контакт'}).click();
+  await expect(contactPanel(page)).toContainText('Карточка проверена.');
+  await contactButton(m).click();
+  await expect(contactPanel(m).getByLabel('Рабочая почта',{exact:true})).toHaveValue('order-desk@example.invalid');
+  await expect(contactPanel(m).getByRole('button',{name:'Изменить контакт'})).toHaveCount(0);
+  // Simulate a device denying clipboard access; selecting still leaves the actual transfer to the operator.
+  await m.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('Denied')}}}));
+  await contactPanel(m).getByRole('button',{name:'Скопировать · Рабочая почта'}).click();
+  await expect(contactPanel(m)).toContainText('Текст выделен.');
+  expect(await contactPanel(m).getByLabel('Рабочая почта',{exact:true}).evaluate((e:HTMLInputElement)=>e.value.slice(e.selectionStart!,e.selectionEnd!))).toBe('order-desk@example.invalid');
+  for(const [format,original] of [['text',savedText],['csv',savedCsv]]){
+   const frozen=await m.request.get('/api/v1/plans/'+planId+'/supplier-order',{params:{supplier_id:supplier,version:approved.version,language:'ru',format}});
+   expect(await frozen.text()).toBe(original);
+  }
   const reportPath='/stock/order-reconciliation?'+new URLSearchParams({branch_id:f.branch_id,as_of:f.baseline_date,
    plan_id:planId,plan_version:String(approved.version),supplier_id:supplier});
   const reports=async()=>read(w,reportPath);
@@ -120,6 +147,8 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
    await expect(actor.getByTestId('order-reconciliation')).toBeVisible();
   }
   await openFromApproved(m,'manager');
+  await contactButton(m).click();await expect(contactPanel(m).getByLabel('Рабочий телефон',{exact:true})).toHaveValue('+7 (000) 000-00-01');
+  await contactButton(m).click();
   await checkRow(m,f.ingredient_id,['2','0','2','0']);
   await expect(m.getByTestId('attach-stock-order')).toBeEnabled();
   expect((await read(m,historyPath)).total).toBe(0);

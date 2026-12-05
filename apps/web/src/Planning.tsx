@@ -327,7 +327,7 @@ export function Procurement(c:Context & {id?:string}) {
         planId={id} version={d.version} supplier={group.key} supplierName={supplierName(group.rows[0])} lang={lang}/>
       {['admin','manager','analyst'].includes(user.role)&&<SupplierOrderMessage
         key={JSON.stringify([user.organization_id,user.id,user.role,branch,c.route,id,d.version,group.key,lang])}
-        organization={user.organization_id} branch={branch} planId={id} version={d.version}
+        context={c} expectedName={group.rows[0].supplier_name} organization={user.organization_id} branch={branch} planId={id} version={d.version}
         supplier={group.key} supplierName={supplierName(group.rows[0])} lang={lang}/>}
       <button type="button" className="text-button" onClick={()=>go('/inventory?'+new URLSearchParams({
         task:canPlan?'receipt':'orders',branch_id:branch,receipt_plan:id,receipt_version:String(d.version),receipt_supplier:group.key}))}>

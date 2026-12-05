@@ -530,6 +530,28 @@ class CashDayRevision(Base):
     )
 
 
+class SupplierContact(Base):
+    """Current branch address-book entry. Clearing removes the values and retains the version."""
+    __tablename__ = 'supplier_contacts'
+    organization_id: Mapped[str] = mapped_column(ForeignKey('organizations.id'), primary_key=True)
+    branch_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    supplier_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    supplier_record_id: Mapped[int] = mapped_column(Integer)
+    source_fingerprint: Mapped[str] = mapped_column(String(64))
+    supplier_fingerprint: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer)
+    person: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    updated_by: Mapped[str] = mapped_column(String(64))
+    updated_at: Mapped[str] = mapped_column(String(64), default=now)
+    __table_args__ = (
+        CheckConstraint('version >= 1', name='ck_supplier_contact_version'),
+        CheckConstraint('phone IS NOT NULL OR email IS NOT NULL OR (person IS NULL AND note IS NULL)', name='ck_supplier_contact_channel'),
+    )
+
+
 class Idempotency(Base):
     __tablename__ = 'idempotency_keys'
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

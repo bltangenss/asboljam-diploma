@@ -44,6 +44,56 @@
         }
       }
     },
+    "/api/v1/stock/count-sheet": {
+      "get": {
+        "summary": "Get Count Sheet",
+        "operationId": "get_count_sheet_api_v1_stock_count_sheet_get",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "snapshot_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Snapshot Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountSheet"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/receivable-orders": {
       "get": {
         "summary": "Receivable Orders",
@@ -6896,6 +6946,124 @@
         }
       }
     },
+    "/api/v1/suppliers/{supplier_id}/contact": {
+      "get": {
+        "summary": "Get Supplier Contact",
+        "operationId": "get_supplier_contact_api_v1_suppliers__supplier_id__contact_get",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change Supplier Contact",
+        "operationId": "change_supplier_contact_api_v1_suppliers__supplier_id__contact_put",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Branch Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard": {
       "get": {
         "summary": "Dashboard",
@@ -8233,56 +8401,6 @@
           }
         }
       }
-    },
-    "/api/v1/stock/count-sheet": {
-      "get": {
-        "summary": "Get Count Sheet",
-        "operationId": "get_count_sheet_api_v1_stock_count_sheet_get",
-        "parameters": [
-          {
-            "name": "branch_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$",
-              "title": "Branch Id"
-            }
-          },
-          {
-            "name": "snapshot_date",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-              "title": "Snapshot Date"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StockCountSheet"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -9513,6 +9631,301 @@
         ],
         "title": "ComparisonSource"
       },
+      "ContactCommand": {
+        "properties": {
+          "person": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "save",
+              "clear"
+            ],
+            "title": "Action"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "expected_basis": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Expected Basis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expected_version",
+          "expected_basis"
+        ],
+        "title": "ContactCommand"
+      },
+      "ContactReceipt": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "supplier_id": {
+            "type": "string",
+            "title": "Supplier Id"
+          },
+          "basis": {
+            "type": "string",
+            "title": "Basis"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "person",
+                "phone",
+                "email",
+                "note"
+              ]
+            },
+            "type": "array",
+            "title": "Changed Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "supplier_id",
+          "basis",
+          "version",
+          "changed_fields"
+        ],
+        "title": "ContactReceipt"
+      },
+      "ContactValues": {
+        "properties": {
+          "person": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ContactValues"
+      },
+      "ContactView": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "supplier_id": {
+            "type": "string",
+            "title": "Supplier Id"
+          },
+          "supplier_name": {
+            "type": "string",
+            "title": "Supplier Name"
+          },
+          "data_origin": {
+            "type": "string",
+            "enum": [
+              "REAL",
+              "SYNTHETIC"
+            ],
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "enum": [
+              "TEST",
+              "PILOT",
+              "DEMO"
+            ],
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "title": "Basis"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "absent",
+              "saved",
+              "cleared",
+              "binding_changed"
+            ],
+            "title": "State"
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "supplier_id",
+          "supplier_name",
+          "data_origin",
+          "usage_mode",
+          "source",
+          "basis",
+          "version",
+          "state",
+          "contact",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "ContactView"
+      },
       "CookingTransition": {
         "properties": {
           "branch_id": {
@@ -10089,6 +10502,43 @@
           "reverses_id"
         ],
         "title": "CountMovement"
+      },
+      "CountSheetLot": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "lot_id": {
+            "type": "string",
+            "title": "Lot Id"
+          },
+          "expiry_date": {
+            "type": "string",
+            "title": "Expiry Date"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "ingredient_name",
+          "lot_id",
+          "expiry_date",
+          "unit"
+        ],
+        "title": "CountSheetLot"
       },
       "CoverageFraction": {
         "properties": {
@@ -14961,6 +15411,54 @@
         ],
         "title": "SettlementInput"
       },
+      "SheetContext": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "data_origin": {
+            "type": "string",
+            "enum": [
+              "REAL",
+              "SYNTHETIC"
+            ],
+            "title": "Data Origin"
+          },
+          "usage_mode": {
+            "type": "string",
+            "enum": [
+              "TEST",
+              "PILOT",
+              "DEMO"
+            ],
+            "title": "Usage Mode"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "branch_id",
+          "data_origin",
+          "usage_mode",
+          "source"
+        ],
+        "title": "SheetContext"
+      },
       "StockCountAnchorCommit": {
         "properties": {
           "branch_id": {
@@ -15039,6 +15537,41 @@
           "reason"
         ],
         "title": "StockCountAnchorInput"
+      },
+      "StockCountSheet": {
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "title": "Branch Id"
+          },
+          "snapshot_date": {
+            "type": "string",
+            "title": "Snapshot Date"
+          },
+          "public_context": {
+            "$ref": "#/components/schemas/SheetContext"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CountSheetLot"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_id",
+          "snapshot_date",
+          "public_context",
+          "total",
+          "items"
+        ],
+        "title": "StockCountSheet"
       },
       "StockLine": {
         "properties": {
@@ -17522,126 +18055,6 @@
           "baseline_absolute_error"
         ],
         "title": "Pair"
-      },
-      "CountSheetLot": {
-        "properties": {
-          "ingredient_id": {
-            "type": "string",
-            "title": "Ingredient Id"
-          },
-          "ingredient_name": {
-            "type": "string",
-            "title": "Ingredient Name"
-          },
-          "lot_id": {
-            "type": "string",
-            "title": "Lot Id"
-          },
-          "expiry_date": {
-            "type": "string",
-            "title": "Expiry Date"
-          },
-          "unit": {
-            "type": "string",
-            "enum": [
-              "kg",
-              "L"
-            ],
-            "title": "Unit"
-          }
-        },
-        "type": "object",
-        "required": [
-          "ingredient_id",
-          "ingredient_name",
-          "lot_id",
-          "expiry_date",
-          "unit"
-        ],
-        "title": "CountSheetLot"
-      },
-      "SheetContext": {
-        "properties": {
-          "organization_id": {
-            "type": "string",
-            "title": "Organization Id"
-          },
-          "branch_id": {
-            "type": "string",
-            "title": "Branch Id"
-          },
-          "data_origin": {
-            "type": "string",
-            "enum": [
-              "REAL",
-              "SYNTHETIC"
-            ],
-            "title": "Data Origin"
-          },
-          "usage_mode": {
-            "type": "string",
-            "enum": [
-              "TEST",
-              "PILOT",
-              "DEMO"
-            ],
-            "title": "Usage Mode"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PublicSource"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "organization_id",
-          "branch_id",
-          "data_origin",
-          "usage_mode",
-          "source"
-        ],
-        "title": "SheetContext"
-      },
-      "StockCountSheet": {
-        "properties": {
-          "branch_id": {
-            "type": "string",
-            "title": "Branch Id"
-          },
-          "snapshot_date": {
-            "type": "string",
-            "title": "Snapshot Date"
-          },
-          "public_context": {
-            "$ref": "#/components/schemas/SheetContext"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/CountSheetLot"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "required": [
-          "branch_id",
-          "snapshot_date",
-          "public_context",
-          "total",
-          "items"
-        ],
-        "title": "StockCountSheet"
       }
     }
   }

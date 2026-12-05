@@ -68,6 +68,7 @@ from .workday_price_rises import register_workday_price_rises
 from .stock_dependencies import prepare_procurement_stock
 from .supplier_order import SupplierOrderError, supplier_order_csv, supplier_order_text
 from .supplier_offer_history import register_offer_price_history
+from .supplier_contacts import register_supplier_contacts
 from .production import public_document, register_production_routes, require_fresh, validate_production_binding
 from .tenants import organization_active, organization_json
 from .data_policy import (DataPolicyError, ensure_rows, execution_context, metadata,
@@ -235,7 +236,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     app.state.settings = runtime_settings
     allowed_origins = list(runtime_settings.allowed_origins)
     secure = runtime_settings.cookie_secure
-    cors = dict(allow_origins=allowed_origins, allow_credentials=True, allow_methods=['GET','POST','PATCH'],
+    cors = dict(allow_origins=allowed_origins, allow_credentials=True, allow_methods=['GET','POST','PATCH','PUT'],
                 allow_headers=['Content-Type','X-CSRF-Token','Idempotency-Key','Authorization'], expose_headers=['X-Request-ID'])
 
     @app.exception_handler(ImportProblem)
@@ -245,6 +246,9 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         return JSONResponse(status_code=exc.status,content={'detail':{'code':exc.code,'message':exc.message}})
     @app.exception_handler(RequestValidationError)
     async def safe_credential_validation(request, exc):
+        if request.url.path.startswith('/api/v1/suppliers/') and request.url.path.endswith('/contact'):
+            return JSONResponse({'detail': {'code': 'SUPPLIER_CONTACT_INVALID',
+                'message': 'Байланыс деректерін және карточка нұсқасын тексеріңіз.'}}, 422)
         if request.url.path.startswith('/api/v1/day-close/poster/'):
             return JSONResponse({'detail': {'code':'VALIDATION_ERROR','message':'Проверьте дату, филиал и подтверждения переноса.'}}, 422)
         if request.url.path.startswith('/api/v1/platform-settlements'):
@@ -542,6 +546,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
 
     dashboard_snapshot = kitchen_report_snapshot(get_db)
     register_offer_price_history(app, current=current, snapshot=dashboard_snapshot, roles=roles, branch_access=branch_access)
+    register_supplier_contacts(app, current=current, get_db=get_db, snapshot=dashboard_snapshot, roles=roles, branch_access=branch_access)
 
     @app.get('/api/v1/dashboard')
     def dashboard(branch_id:str,inventory_date:date|None=None,planning_target_date:date|None=None,

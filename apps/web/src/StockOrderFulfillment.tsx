@@ -4,6 +4,7 @@ import {useWorkdayData} from './workdayData';
 import OrderPriceComparison from './OrderPriceComparison';
 import OrderReceiptDiscrepancy from './OrderReceiptDiscrepancy';
 import OrderDeliveryExpectation from './OrderDeliveryExpectation';
+import SupplierContact from './SupplierContact';
 import {receiptUnits as nanounits,receiptAmount as displayUnits,receiptLineBalance} from './receiptDecimals';
 import StockOrderRegister from './StockOrderRegister';
 import {matchesWorkspaceSource} from './workspaceSource';
@@ -108,6 +109,8 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
  const demo=c.dataContext?.data_origin==='SYNTHETIC';
  const maxDay=demo?'2026-01-01':c.dataContext?.business_date||'';
  const [expanded,setExpanded]=useState(requested),[selectedDay,setAsOf]=useState(maxDay);
+ const [expectationBusy,setExpectationBusy]=useState(false),[contactBusy,setContactBusy]=useState(false);
+ useEffect(()=>{onDecisionLock(expectationBusy||contactBusy);return()=>onDecisionLock(false)},[expectationBusy,contactBusy,onDecisionLock]);
  const asOf=linked?receiptDate:selectedDay;
  useEffect(()=>{if(linked)setAsOf(receiptDate)},[linked,receiptDate]);
  const [selected,setSelected]=useState<OrderRef|null>(direct?address:linked);
@@ -164,7 +167,9 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
     <OrderPriceComparison report={report} w={w}/>
     {report.receipts.length>0&&<ReceiptBreakdown context={c} report={report}/>}
     {report.receipts.length>0&&<OrderReceiptDiscrepancy key={JSON.stringify([orderId(report.order),asOf,c.lang])} context={c} report={report}/>}
-    <OrderDeliveryExpectation context={c} report={report} disabled={decisionDisabled} onLock={onDecisionLock} onRefresh={()=>setRetry(n=>n+1)}/>
+    <SupplierContact c={c} supplier={report.order.supplier_id} displayName={report.order.supplier_name} expectedName={report.order.supplier_name}
+     disabled={decisionDisabled||expectationBusy} onLock={setContactBusy}/>
+    <OrderDeliveryExpectation context={c} report={report} disabled={decisionDisabled||contactBusy} onLock={setExpectationBusy} onRefresh={()=>setRetry(n=>n+1)}/>
     {!!items?.length&&<div><button type="button" className="text-button" data-testid="prepare-outstanding-lines"
      disabled={locked||!emptyDraft||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf,items)}}>
      {w('Қалған позициялардан жүкқұжат дайындау','Подготовить накладную по оставшимся позициям')} ({items.length})</button>

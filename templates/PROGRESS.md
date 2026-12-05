@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-06 · Контакты поставщика по филиалу
+
+**DONE.** Миграция0027 создаёт пустую отдельную таблицу контактов. Карточка доступна до первой закупки, в утверждённом заказе и приёмке. GET admin/manager, PUT admin, scoped web Origin/CSRF, basis/version/CAS/idempotency; смена привязки скрывает старые значения, очистка хранит версию. Аудит/квитанция не содержат PII; значения validation errors скрыты. После неясного сохранения повторяется та же команда, в том числе после408/425/429 и временного409. Текст/CSV/версия заявки не меняются, внешней отправки нет. OpenAPI129paths, design contracts regenerated.
+
+**TESTED.** Python supplier contacts + migration + UI-copy — 10/10 PASS. Chromium contact+order expectations+order message — 22/22 PASS (.cache/supplier-contact-fixture-dec06-r2/.last-run.json). `python scripts/verify_pilot_browser.py --suite operations --case supplier_order --channel chrome --report .cache/supplier-contact-order-live-dec06-r2.json` — 1/1 PASS,135.02s,0skips, реальный изолированный API/worker/SQLite: admin сохраняет, manager читает/выделяет почту, warehouse и analyst403; прежние text/CSV совпадают побайтово, контакт виден в приёмке. Первая live-попытка остановилась на неоднозначном locator copy/field; locator уточнён и сценарий повторён. `node node_modules/typescript/bin/tsc --noEmit` — PASS. `git diff --check` — PASS.
+
+**NOT TESTED.** PostgreSQL/облако/нативное устройство/контакты предприятия. **IN PROGRESS:** ручная основа закупки для новой точки. **BLOCKED:** нет.
+
 ## 2026-12-06 · Устойчивые строки складского среза
 
 **DONE.** shared.Table использует составной естественный ключ [branch,ingredient,lot,date] для партий без id; настоящий document.id сохраняет приоритет. Партии разных ингредиентов с одним lot_id больше не получают один React key. В отдельном DOM-воспроизведении прежний код оставлял удалённую строку и её активную ссылку; ошибочное сохранение складских данных не наблюдалось.
