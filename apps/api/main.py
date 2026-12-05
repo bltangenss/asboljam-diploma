@@ -31,6 +31,7 @@ from .cash_drawer import register_cash_drawer
 from .platform_settlements import register_settlement_routes
 from .production_workload import register_workload_routes
 from .kitchen_picklist import register_kitchen_picklist
+from .cooking_queue import register_cooking_queue
 from .procurement_capacity import register_procurement_capacity
 from .procurement_lead_times import register_procurement_lead_times
 from .procurement_overlap import register_procurement_overlap
@@ -356,6 +357,7 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     register_settlement_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_workload_routes(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_kitchen_picklist(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)
+    register_cooking_queue(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, audit=audit)
     register_procurement_capacity(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access, scoped=scoped, fail=fail)
     register_procurement_lead_times(app, current=current, get_db=get_db, roles=roles, scoped=scoped)
     register_procurement_overlap(app, current=current, get_db=get_db, roles=roles, branch_access=branch_access)

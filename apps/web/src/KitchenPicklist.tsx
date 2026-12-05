@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react
 import {type Context,type Row,date,name} from './shared';
 import {useWorkdayData} from './workdayData';
 import './kitchen-picklist.css';
+import KitchenScreenAwake from './KitchenScreenAwake';
 
 const reasons:Record<string,[string,string]>={
  outside_business_day:['Партияларды тек бөлімшенің ағымдағы жұмыс күнінде таңдауға болады.','Подбор доступен в рабочую дату плана. В другой день остатки могут отличаться.'],
@@ -200,7 +201,7 @@ function Disclosure({c,plan,day}:{c:Context;plan?:Row;day:string}){
  },[open]);
  return <details className="kitchen-picklist" data-testid={plan?'kitchen-picklist':'warehouse-picklist'} onToggle={e=>setOpen(e.currentTarget.open)}>
   <summary>{plan?w('Қоймадан партия таңдау','Подобрать партии со склада'):w('Жұмыс жоспарына арналған іріктеу парағы','Лист отбора рабочего плана')}</summary>
-  {open&&<><button type="button" className="text-button" disabled={!c.online} onClick={()=>setRevision(n=>n+1)}>{w('Қалдықты жаңарту','Обновить остатки')}</button>
+  {open&&<><KitchenScreenAwake lang={c.lang}/><button type="button" className="text-button" disabled={!c.online} onClick={()=>setRevision(n=>n+1)}>{w('Қалдықты жаңарту','Обновить остатки')}</button>
    {!c.online?<p role="status">{w('Желі жоқ. Байланыс қалпына келгенде қойма қалдығы қайта тексеріледі.','Нет связи. Когда сеть вернётся, остатки будут проверены заново.')}</p>:
     plan?<PicklistRead c={c} id={plan.id} day={day} revision={revision} checklist={{round,setRound}}/>:
     <WorkingPicklist c={c} day={day} revision={revision} checklist={{round,setRound}}/>}</>}

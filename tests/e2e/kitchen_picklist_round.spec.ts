@@ -56,3 +56,62 @@ test('аналитик видит партии и дефицит без отме
  await expect(area.getByRole('checkbox')).toHaveCount(0);
  await expect(area.getByRole('row',{name:/Масло/})).toContainText('1,75 л');
 });
+
+async function deviceWakeLock(page:Page){
+ await page.addInitScript(()=>{
+  const state={requests:0,releases:0,deny:false,hold:false,resolve:()=>{}};
+  (window as any).screenFixture=state;
+  Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{request:async()=>{
+   state.requests++;
+   if(state.deny)throw new Error('Device denied');
+   if(state.hold)await new Promise<void>(resolve=>{state.resolve=resolve});
+   const sentinel=new EventTarget() as any;
+   sentinel.released=false;
+   sentinel.release=async()=>{if(!sentinel.released){sentinel.released=true;state.releases++;sentinel.dispatchEvent(new Event('release'))}};
+   return sentinel;
+  }}});
+ });
+}
+
+test('cook explicitly keeps a tablet screen awake and folding the sheet releases it',async({page})=>{
+ await deviceWakeLock(page);
+ const {area,open,state}=await start(page);
+ const startButton=()=>area.getByRole('button',{name:'Держать экран включённым',exact:true});
+ await startButton().click();await expect(area).toContainText('Экран остаётся включённым');
+ await area.getByRole('button',{name:'Разрешить выключение экрана'}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).screenFixture.releases)).toBe(1);
+ await startButton().click();await expect(area).toContainText('Экран остаётся включённым');
+ await open();
+ await expect.poll(()=>page.evaluate(()=>(window as any).screenFixture.releases)).toBe(2);
+ expect(state.requests.filter(r=>r.method!=='GET')).toEqual([]);
+});
+
+test('device refusal can be retried and a late wake lock is released after leaving the sheet',async({page})=>{
+ await deviceWakeLock(page);const {area,open}=await start(page);
+ await page.evaluate(()=>{(window as any).screenFixture.deny=true});
+ await area.getByRole('button',{name:'Держать экран включённым'}).click();
+ await expect(area).toContainText('Устройство отказало');
+ await page.evaluate(()=>{const state=(window as any).screenFixture;state.deny=false;state.hold=true});
+ await area.getByRole('button',{name:'Держать экран включённым'}).click();
+ await expect(area).toContainText('Ожидаем подтверждение устройства');
+ await open();await page.evaluate(()=>(window as any).screenFixture.resolve());
+ await expect.poll(()=>page.evaluate(()=>(window as any).screenFixture.releases)).toBe(1);
+});
+
+test('returning to the kitchen sheet restores only an explicitly requested screen hold',async({page})=>{
+ await deviceWakeLock(page);const {area}=await start(page);
+ await area.getByRole('button',{name:'Держать экран включённым'}).click();
+ await expect(area).toContainText('Экран остаётся включённым');
+ const visibility=async(state:string)=>page.evaluate(state=>{
+  Object.defineProperty(document,'visibilityState',{configurable:true,value:state});
+  document.dispatchEvent(new Event('visibilitychange'));
+ },state);
+ await visibility('hidden');
+ await expect.poll(()=>page.evaluate(()=>(window as any).screenFixture.releases)).toBe(1);
+ await visibility('visible');
+ await expect.poll(()=>page.evaluate(()=>(window as any).screenFixture.requests)).toBe(2);
+ await expect(area).toContainText('Экран остаётся включённым');
+ await area.getByRole('button',{name:'Разрешить выключение экрана'}).click();
+ await visibility('hidden');await visibility('visible');
+ expect(await page.evaluate(()=>(window as any).screenFixture.requests)).toBe(2);
+});

@@ -26,6 +26,7 @@ const Reports=lazy(()=>import('./DataPages').then(module=>({default:module.Repor
 const Forecasts=lazy(()=>import('./Planning').then(module=>({default:module.Forecasts})));
 const MealReservations=lazy(()=>import('./MealReservations'));
 const KitchenWorkload=lazy(()=>import('./KitchenWorkload'));
+const CookingQueue=lazy(()=>import('./CookingQueue'));
 const Procurement=lazy(()=>import('./Planning').then(module=>({default:module.Procurement})));
 
 export default function App() {
@@ -174,6 +175,7 @@ export default function App() {
  else if(branch&&dataContext?.branch_id!==branch&&section!=='imports')content=<div className="alert info" role="status">{t('workspaceLoading')}</div>;
  else if(section==='meal-reservations')content=<MealReservations key={JSON.stringify([user.organization_id,user.id,user.role,branch,route])} context={ctx}/>;
  else if(section==='workload')content=<KitchenWorkload key={JSON.stringify([user.organization_id,user.id,user.role,branch,route])} context={ctx}/>;
+ else if(section==='cooking')content=<CookingQueue key={JSON.stringify([user.organization_id,user.id,user.role,branch,dataContext?.source,dataContext?.data_origin,dataContext?.usage_mode,dataContext?.business_date])} context={ctx}/>;
  else content=section==='dashboard'?<Dashboard {...ctx}/>:section==='day-close'?<DayClose {...ctx}/>:section==='kitchen-losses'?<KitchenLosses {...ctx}/>:section==='cost-insights'?<CostInsights {...ctx}/>:section==='expiry-actions'?<ExpiryActions {...ctx}/>:section==='data'?<DataWorkspace {...ctx}/>:section==='sales'?<Sales {...ctx}/>:section==='forecasts'?<Forecasts {...ctx} id={id}/>:section==='procurement'?<Procurement {...ctx} id={id}/>:section==='imports'?<Imports {...ctx}/>:section==='reports'?<Reports {...ctx}/>:<Reference {...ctx} section={section}/>;
  const city=cities[branch],cityName=city?.name?.[kk?'kk':'ru'];
  const modeText=workspace?t(globalContext?.usage_mode==='TEST'?'testDataContext':globalContext?.usage_mode==='PILOT'?'pilotDataContext':synthetic?'syntheticOnly':globalContext?.data_origin==='REAL'?'realOnly':'dataSetupPending'):t('workspaceLoading');

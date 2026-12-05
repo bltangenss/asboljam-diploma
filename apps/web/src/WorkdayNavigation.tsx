@@ -6,7 +6,7 @@ import './workday-ui.css';
 // Routes remain stable; five plain sections follow a manager's day: today, forecast,
 // stock, purchase and the data behind them. The establishment profile holds the rest.
 export const workdaySections=[
- {key:'dashboard',label:['Бүгін','Сегодня'],icon:House,routes:['dashboard','day-close']},
+ {key:'dashboard',label:['Бүгін','Сегодня'],icon:House,routes:['dashboard','day-close','cooking']},
  {key:'forecasts',label:['Болжам','Прогноз'],icon:TrendingUp,routes:['forecasts','meal-reservations','recipes','workload']},
  {key:'inventory',label:['Қойма','Склад'],icon:Package,routes:['inventory','expiry-actions']},
  {key:'procurement',label:['Сатып алу','Закупки'],icon:ShoppingBasket,routes:['procurement','suppliers']},
@@ -22,9 +22,11 @@ export function SectionNavigation({context:c,section}:{context:Context;section:s
  const saved=useRef<{scope:string;routes:Record<string,string>}>({scope,routes:{}});
  if(saved.current.scope!==scope)saved.current={scope,routes:{}};
  if(['forecasts','procurement'].includes(section))saved.current.routes[section]=c.route;
+ const queue:[string,string,string][]=['admin','manager','warehouse','analyst'].includes(c.user.role)?[['cooking','Дайындау кезегі','Очередь готовки']]:[];
  const links:Record<string,[string,string,string][]>= {
-  inventory:[['inventory','Қалдықтар мен қозғалыстар','Остатки и движения'],['expiry-actions','Алдымен қолдану','Использовать в первую очередь'],...(c.user.role==='warehouse'?[['workload','Ауысым парақтары','Листы смены'] as [string,string,string]]:[])],
-  forecasts:[['forecasts','Болжам және дайындау','Прогноз и приготовление'],['workload','Ауысым парақтары','Листы смены'],['meal-reservations','Банкеттер мен тапсырыстар','Банкеты и заказы'],['recipes','Тағамдар мен рецепттер','Блюда и рецепты']],
+  dashboard:[['dashboard','Бүгін','Сегодня'],...queue,...(c.user.role==='warehouse'?[]:[['day-close','Ауысымды жабу','Закрытие смены'] as [string,string,string]])],
+  inventory:[['inventory','Қалдықтар мен қозғалыстар','Остатки и движения'],['expiry-actions','Алдымен қолдану','Использовать в первую очередь'],...queue,...(c.user.role==='warehouse'?[['workload','Ауысым парақтары','Листы смены'] as [string,string,string]]:[])],
+  forecasts:[['forecasts','Болжам және дайындау','Прогноз и приготовление'],...queue,['workload','Ауысым парақтары','Листы смены'],['meal-reservations','Банкеттер мен тапсырыстар','Банкеты и заказы'],['recipes','Тағамдар мен рецепттер','Блюда и рецепты']],
   procurement:[['procurement','Сатып алу жоспары','План закупки'],['suppliers','Жеткізушілер және бағалар','Поставщики и цены']],
   data:[['data','Деректерді қосу','Добавить данные'],['sales','Сатылым','Продажи'],['kitchen-losses','Асүйдегі шығын','Потери на кухне'],['cost-insights','Рецепт құны','Стоимость рецептов'],['imports','CSV және түзетулер','CSV и исправления'],['reports','Болжам дәлдігі','Точность прогноза']],
   settings:[['profile','Мекеме профилі','Профиль заведения'],['audit','Әрекеттер журналы','Журнал действий']],

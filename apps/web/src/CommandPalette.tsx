@@ -25,6 +25,7 @@ export function commandList(setLang:(lang:Lang)=>void,lang:Lang,role:string):Com
   go('inventory',['Қойма','Склад'],'/inventory',undefined,[...stockWriters,'analyst']),
   go('reservations',['Банкеттер мен тапсырыстар','Банкеты и заказы'],'/meal-reservations',['Алдағы күндер мен порциялар','Ближайшие дни и заказанные порции']),
   go('workload',['Ауысым парақтары','Листы смены'],'/workload',['Аспаздар жүктемесі','Загрузка поваров'],[...stockWriters,'analyst']),
+  go('cooking',['Дайындау кезегі','Очередь готовки'],'/cooking',['Тағам дайын ба','Какие блюда уже готовы'],[...stockWriters,'analyst']),
   go('day-close',['Күн қорытындысы','Итоги дня'],'/day-close'),
   go('losses',['Асүйдегі шығын','Потери на кухне'],'/kitchen-losses',['Себептер мен тағамдар','Причины списаний по блюдам']),
   go('recipe-cost',['Рецепт құны','Стоимость рецептов'],'/cost-insights',undefined,[...stockWriters,'analyst']),

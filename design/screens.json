@@ -452,6 +452,48 @@
       ]
     },
     {
+      "id": "cooking",
+      "route": "/cooking",
+      "component": "apps/web/src/CookingQueue.tsx",
+      "title_kk": "Дайындау кезегі",
+      "read_roles": [
+        "admin",
+        "manager",
+        "analyst",
+        "warehouse"
+      ],
+      "api": [
+        "GET /cooking-queue",
+        "POST /cooking-queue/transitions"
+      ],
+      "controls_and_data": [
+        "current_working_plan",
+        "state_filter",
+        "actor_and_time",
+        "start",
+        "ready",
+        "correction_reason",
+        "previous_plan_progress",
+        "repeat_cooking_acknowledgement",
+        "screen_wake_lock"
+      ],
+      "states": [
+        "loading",
+        "empty",
+        "API_error",
+        "offline_notice",
+        "forbidden",
+        "waiting",
+        "in_progress",
+        "ready",
+        "day_closed",
+        "plan_changed",
+        "read_only",
+        "uncertain_retry_same_key",
+        "concurrent_revision_conflict"
+      ]
+    },
+    {
       "id": "workload",
       "route": "/workload",
       "component": "apps/web/src/KitchenWorkload.tsx",
