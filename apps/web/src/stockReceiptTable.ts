@@ -23,7 +23,7 @@ function expiry(value:string){
  return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===iso?iso:null;
 }
 
-function positiveQuantity(value:string){
+export function positiveReceiptQuantity(value:string){
  if(value.length>32||!/^\d+(?:[.,]\d{1,9})?$/.test(value)||!/[1-9]/.test(value))return null;
  const normalized=value.replace(',','.'),[whole,fraction='']=normalized.split('.');
  const units=BigInt(whole);
@@ -59,7 +59,7 @@ export function parseReceiptTable(text:string,catalog:ReadonlyMap<string,string>
   const values=Object.fromEntries(headers.map((field,index)=>[field,cells[index]])) as Record<Field,string>;
   const {ingredient_id,lot_id}=values;
   const rawUnit=values.unit.trim(),unit=rawUnit==='кг'?'kg':rawUnit==='л'?'L':rawUnit;
-  const date=expiry(values.expiry_date.trim()),quantity=positiveQuantity(numericCell(values.quantity));
+  const date=expiry(values.expiry_date.trim()),quantity=positiveReceiptQuantity(numericCell(values.quantity));
   const price=numericCell(values.unit_cost_kzt??'');
   const key=JSON.stringify([ingredient_id,lot_id]);
   const before=errorCount;

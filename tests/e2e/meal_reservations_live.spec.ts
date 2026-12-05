@@ -18,6 +18,9 @@ test('a booking saved in Predas is counted on reload until the manager cancels i
  await page.getByLabel('Порция саны 1').fill('37');await page.getByRole('button',{name:'Тапсырысты растау',exact:true}).click();
  await expect(page.getByText('Тапсырыс расталды')).toBeVisible();await page.reload();
  await expect(page.locator('.reservation-totals')).toContainText('37');
+ const dish=page.locator('.reservation-totals details').filter({has:page.locator('summary strong',{hasText:'37'})});
+ await dish.locator('summary').click();
+ await expect(dish.getByText(ref+' · 37 порция',{exact:true})).toBeVisible();
  const list=async()=>await(await page.request.get('/api/v1/meal-reservations?'+new URLSearchParams({branch_id:f.branch_id,service_date:'2026-01-01'}))).json();
  const latest=await list();expect(latest.confirmed_portions).toContainEqual({meal_id:f.meal_id,portions:37});
  await page.getByRole('button',{name:'Тапсырыстың күшін жою · '+ref}).click();

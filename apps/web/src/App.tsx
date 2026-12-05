@@ -233,7 +233,7 @@ export default function App() {
    </main>
    <nav className="bottom-nav" aria-label={kk?'Жылдам навигация':'Быстрая навигация'}>{workdaySections.filter(({key})=>key!=='data').map(({key,label,icon:Icon})=><button aria-current={activeGroup===key?'page':undefined} className={activeGroup===key?'active':''} key={key} onClick={()=>go('/'+key)}><Icon size={20}/><span>{label[kk?0:1]}</span></button>)}<button onClick={()=>setDrawer(true)}><Menu size={20}/><span>{kk?'Тағы':'Ещё'}</span></button></nav>
   </div>
-  <CommandPalette open={palette} close={()=>setPalette(false)} go={go} lang={lang} setLang={setLang}/>
+  <CommandPalette open={palette} close={()=>setPalette(false)} go={go} lang={lang} setLang={setLang} role={user.role}/>
   {navigation.prompt&&<NavigationGuardDialog prompt={navigation.prompt} lang={lang} close={navigation.close} discard={navigation.discard}/>}
   </div>;
 }

@@ -139,10 +139,18 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
    expect(amounts.slice(-4)).toEqual(quantities);
   }
   async function receive(reference:string,price:string,withExtra:boolean){
-   await w.getByTestId('attach-stock-order').click();
+   await w.getByTestId(withExtra?'prepare-outstanding-lines':'attach-stock-order').click();
    const form=w.locator('#stock-document');
    await expect(form.getByLabel('Основание прихода')).toHaveValue('external_invoice');
    await expect(form.getByLabel('Количество 1',{exact:true})).toHaveValue('');
+   if(withExtra){
+    await expect(form.getByLabel('Ингредиент 1',{exact:true})).toHaveValue(f.ingredient_id);
+    await expect(form.getByLabel('Партия 1',{exact:true})).toHaveValue('');
+    await expect(form.getByLabel(/Фактическая цена закупки 1/)).toHaveValue('');
+    await form.getByRole('button',{name:'Принят весь остаток · 0,75 kg'}).click();
+    await expect(form.getByLabel('Количество 1',{exact:true})).toHaveValue('0.75');
+    expect((await reports()).rows[0].short_qty).toBe('0.75');
+   }
    await form.getByLabel('Номер исходного документа',{exact:true}).fill(reference);
    await form.getByLabel('Причина документа').fill('Измерены фактические партии этой поставки');
    async function line(n:number,id:string,lot:string,amount:string){

@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react';
 import {type Context,type Row,date,name} from './shared';
 import {useWorkdayData} from './workdayData';
 import './kitchen-picklist.css';
@@ -76,17 +76,26 @@ function validReport(r:Row,day:string,businessDay:string|undefined|null){
  return (r.status==='shortage')===r.rows.some((row:Row)=>quantity(row.short_qty)!==0n);
 }
 
-function PicklistRead({c,id,day,revision,workingVersion}:{c:Context;id:string;day:string;revision:number;workingVersion?:number}){
+type PickRound={scope:string;lots:Set<string>};
+type Checklist={round:PickRound|null;setRound:Dispatch<SetStateAction<PickRound|null>>};
+
+function PicklistRead({c,id,day,revision,workingVersion,checklist}:{c:Context;id:string;day:string;revision:number;workingVersion?:number;checklist:Checklist}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const params=new URLSearchParams({branch_id:c.branch});
  if(workingVersion)params.set('working_version',String(workingVersion));
  const read=useWorkdayData(c,'/production-plans/'+encodeURIComponent(id)+'/picklist?'+params,revision),r=read.data;
+ const verified=!!r&&!read.error&&r.plan_id===id&&r.target_date===day&&r.branch_id===c.branch&&
+    r.data_origin===c.dataContext?.data_origin&&r.usage_mode===c.dataContext?.usage_mode&&
+    validReport(r,day,c.dataContext?.data_origin==='SYNTHETIC'?'2026-01-01':c.dataContext?.business_date);
+ const valid=verified&&(r.status==='ready'||r.status==='shortage');
+ const scope=valid?JSON.stringify([id,workingVersion??null,r.source.fingerprint]):null;
+ const {setRound}=checklist;
+ useEffect(()=>{
+  if(!read.loading)setRound(previous=>previous?.scope===scope?previous:null);
+ },[read.loading,scope,setRound]);
  if(read.loading)return <p role="status">{c.t('loading')}</p>;
- if(read.error||!r||r.plan_id!==id||r.target_date!==day||r.branch_id!==c.branch||
-    r.data_origin!==c.dataContext?.data_origin||r.usage_mode!==c.dataContext?.usage_mode||
-    !validReport(r,day,c.dataContext?.data_origin==='SYNTHETIC'?'2026-01-01':c.dataContext?.business_date))
+ if(!verified)
   return <p className="alert warning" role="status">{w('Расталған қойма деректері жүктелмеді.','Не удалось подтвердить данные склада.')}</p>;
- const valid=r.status==='ready'||r.status==='shortage';
  const stockTask:Record<string,string>={recipes_unverified:'recipes',journal_missing:'balance',opening_changed:'reconciliation',
   ingredients_uncounted:'reconciliation',count_missing:'reconciliation',count_mismatch:'reconciliation',usage_already_posted:'history',journal_outside_cutoff:'history'};
  return <div className="picklist-result" data-status={r.status}>
@@ -99,11 +108,7 @@ function PicklistRead({c,id,day,revision,workingVersion}:{c:Context;id:string;da
   {valid&&<>
    <p className={r.status==='shortage'?'alert warning':'production-help'} role="status">{r.status==='shortage'?w('Жарамды қор толық жетпейді. Кестеде жетіспейтін мөлшер көрсетілген.','Сырья не хватает. В таблице указан непокрытый остаток потребности.'):w('Тіркелген қалдық жоспардағы порцияларға жеткілікті.','По учтённым остаткам сырья хватает на выбранные порции.')}</p>
    <p>{w('Барлық тағамға ортақ өнім бірге есептелді. Алдымен жарамдылық мерзімі ерте бітетін партияны алыңыз.','Общее сырьё для всех блюд посчитано один раз. Первыми указаны партии с ближайшим сроком годности.')}</p>
-   <div className="picklist-table"><table><thead><tr>{[w('Шикізат','Ингредиент'),w('Қажет','Нужно'),w('Жарамды қор','Пригодный остаток'),w('Таңдалды','К отбору'),w('Жетіспейді','Не хватает'),w('Партия және жарамдылық мерзімі','Партия и срок годности')].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>
-   {r.rows.map((row:Row)=><tr key={row.ingredient_id}><th scope="row">{name(row.ingredient_name||row.ingredient_id)}</th>
-    {[row.gross_required,row.available_qty,row.pick_qty,row.short_qty].map((n:string,i:number)=><td key={i}>{qty(n)} {row.unit==='kg'?'кг':'л'}</td>)}
-    <td>{row.lots.length?<ul>{row.lots.map((l:Row)=><li key={l.lot_id}><strong>{l.lot_id}</strong> · {date(l.expiry_date)}<br/>
-     {w('Таңдау','Взять')} {qty(l.pick_qty)} {row.unit==='kg'?'кг':'л'} · {w('қалдық','остаток')} {qty(l.on_hand_qty)} {row.unit==='kg'?'кг':'л'}</li>)}</ul>:w('Жарамды партия жоқ','Пригодных партий нет')}</td></tr>)}</tbody></table></div>
+   <PicklistTable key={scope} c={c} rows={r.rows} scope={scope!} checklist={checklist}/>
    <p>{w('Тексерілген уақыт','Проверено')} <time dateTime={r.checked_at}>{new Date(r.checked_at).toLocaleTimeString(c.lang==='kk'?'kk-KZ':'ru-RU',{timeZone:c.dataContext?.timezone||'UTC'})}</time>{' · '}
     {w('Қойма журналының нұсқасы','Версия складского журнала')} {r.source.journal_version} · {r.source.through_sequence>0?
     <>{w('ескерілген соңғы қозғалыс','последнее учтённое движение')} №{r.source.through_sequence}</>:w('қозғалыс әлі тіркелмеген','движений ещё не было')}.{' '}
@@ -114,17 +119,78 @@ function PicklistRead({c,id,day,revision,workingVersion}:{c:Context;id:string;da
  </div>;
 }
 
+const lotKey=(row:Row,lot:Row)=>JSON.stringify([row.ingredient_id,lot.lot_id]);
+function remainingQuantity(nanos:bigint){
+ const value=nanos.toString().padStart(10,'0');
+ const fraction=value.slice(-9).replace(/0+$/,'');
+ return value.slice(0,-9)+(fraction?','+fraction:'');
+}
+
+function PicklistTable({c,rows,scope,checklist}:{c:Context;rows:Row[];scope:string;checklist:Checklist}){
+ const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
+ const [onlyRemaining,setOnlyRemaining]=useState(false);
+ const filter=useRef<HTMLInputElement>(null);
+ const checked=checklist.round?.scope===scope?checklist.round.lots:new Set<string>();
+ const editable=c.user.role!=='analyst';
+ let total=0;
+ const remaining:Record<string,bigint>={kg:0n,L:0n};
+ const visible=rows.map(row=>{
+  const pending=row.lots.filter((lot:Row)=>{
+   total++;
+   if(checked.has(lotKey(row,lot)))return false;
+   remaining[row.unit]+=quantity(lot.pick_qty)!;
+   return true;
+  });
+  return {row,lots:onlyRemaining?pending:row.lots};
+ }).filter(({row,lots})=>lots.length||quantity(row.short_qty)!==0n);
+ const amounts=Object.entries(remaining).filter(([,value])=>value>0n)
+  .map(([unit,value])=>remainingQuantity(value)+' '+(unit==='kg'?'кг':'л'));
+ function mark(key:string,input:HTMLInputElement){
+  const done=input.checked;
+  if(done&&onlyRemaining){
+   const pending=Array.from(input.closest('table')?.querySelectorAll<HTMLInputElement>('input[type=checkbox]')??[]);
+   const index=pending.indexOf(input);
+   (pending[index+1]??pending[index-1]??filter.current)?.focus();
+  }
+  checklist.setRound(previous=>{
+   const lots=new Set(previous?.scope===scope?previous.lots:[]);
+   if(done)lots.add(key);else lots.delete(key);
+   return {scope,lots};
+  });
+ }
+ return <>
+  {editable&&total>0&&<>
+   <p role="status">{w('Жиналған партиялар','Отмечено партий')} · {checked.size} / {total}
+    {amounts.length>0&&<> · {w('Әлі жинау керек','Осталось взять')} {amounts.join(' · ')}</>}</p>
+   <label><input ref={filter} type="checkbox" checked={onlyRemaining} onChange={e=>setOnlyRemaining(e.target.checked)}/> {w('Тек жиналмаған партиялар мен жетіспейтін шикізатты көрсету','Только оставшиеся партии и дефицит')}</label>
+   <p className="production-help">{w('Белгі осы ашық бетте сақталады. Қойма деректері немесе жоспар өзгерсе, партияларды қайта тексеріңіз.','Отметки действуют на этой открытой странице. При изменении плана или остатков партии нужно проверить заново.')}</p>
+  </>}
+  {visible.length===0?<p>{w('Барлық қолжетімді партия жиналды.','Все доступные партии отмечены.')}</p>:
+  <div className="picklist-table"><table><thead><tr>{[w('Шикізат','Ингредиент'),w('Қажет','Нужно'),w('Жарамды қор','Пригодный остаток'),w('Таңдалды','К отбору'),w('Жетіспейді','Не хватает'),w('Партия және жарамдылық мерзімі','Партия и срок годности')].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>
+  {visible.map(({row,lots})=><tr key={row.ingredient_id}><th scope="row">{name(row.ingredient_name||row.ingredient_id)}</th>
+   {[row.gross_required,row.available_qty,row.pick_qty,row.short_qty].map((n:string,i:number)=><td key={i}>{qty(n)} {row.unit==='kg'?'кг':'л'}</td>)}
+   <td>{lots.length?<ul>{lots.map((lot:Row)=>{
+    const key=lotKey(row,lot);
+    return <li key={key}>{editable?<label><input type="checkbox" checked={checked.has(key)} onChange={e=>mark(key,e.currentTarget)}
+     aria-label={w('Партия жиналды','Партия собрана')+' · '+name(row.ingredient_name||row.ingredient_id)+' · '+lot.lot_id}/> <strong>{lot.lot_id}</strong></label>:<strong>{lot.lot_id}</strong>} · {date(lot.expiry_date)}<br/>
+     {w('Таңдау','Взять')} {qty(lot.pick_qty)} {row.unit==='kg'?'кг':'л'} · {w('қалдық','остаток')} {qty(lot.on_hand_qty)} {row.unit==='kg'?'кг':'л'}</li>;
+   })}</ul>:row.lots.length?w('Барлық қолжетімді партия жиналды.','Все доступные партии отмечены.'):w('Жарамды партия жоқ','Пригодных партий нет')}</td>
+  </tr>)}</tbody></table></div>}
+ </>;
+}
+
 export function KitchenPicklist({context:c,plan}:{context:Context;plan?:Row}){
  // A closed disclosure performs no reads. Remount when source, day, or selected variant changes.
  if(!c.branch||!c.dataContext?.operations_enabled||c.dataContext.branch_id!==c.branch||
     !['admin','manager','warehouse','analyst'].includes(c.user.role)||plan&&plan.branch_id!==c.branch)return null;
  const day=plan?.target_date??(c.dataContext.data_origin==='SYNTHETIC'?'2026-01-01':c.dataContext.business_date);
  if(!day||!validDay(day))return null;
- const key=JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,c.dataContext.source,c.dataContext.data_origin,day,plan?.id]);
+ const key=JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,c.dataContext.source,c.dataContext.data_origin,c.dataContext.usage_mode,day,plan?.id]);
  return <Disclosure key={key} c={c} plan={plan} day={day}/>;
 }
 function Disclosure({c,plan,day}:{c:Context;plan?:Row;day:string}){
  const [open,setOpen]=useState(false),[revision,setRevision]=useState(0);
+ const [round,setRound]=useState<PickRound|null>(null);
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  useEffect(()=>{
   if(!open)return;
@@ -136,11 +202,12 @@ function Disclosure({c,plan,day}:{c:Context;plan?:Row;day:string}){
   <summary>{plan?w('Қоймадан партия таңдау','Подобрать партии со склада'):w('Жұмыс жоспарына арналған іріктеу парағы','Лист отбора рабочего плана')}</summary>
   {open&&<><button type="button" className="text-button" disabled={!c.online} onClick={()=>setRevision(n=>n+1)}>{w('Қалдықты жаңарту','Обновить остатки')}</button>
    {!c.online?<p role="status">{w('Желі жоқ. Байланыс қалпына келгенде қойма қалдығы қайта тексеріледі.','Нет связи. Когда сеть вернётся, остатки будут проверены заново.')}</p>:
-    plan?<PicklistRead c={c} id={plan.id} day={day} revision={revision}/>:<WorkingPicklist c={c} day={day} revision={revision}/>}</>}
+    plan?<PicklistRead c={c} id={plan.id} day={day} revision={revision} checklist={{round,setRound}}/>:
+    <WorkingPicklist c={c} day={day} revision={revision} checklist={{round,setRound}}/>}</>}
  </details>;
 }
 
-function WorkingPicklist({c,day,revision}:{c:Context;day:string;revision:number}){
+function WorkingPicklist({c,day,revision,checklist}:{c:Context;day:string;revision:number;checklist:Checklist}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const read=useWorkdayData(c,'/working-plan?'+new URLSearchParams({branch_id:c.branch,target_date:day}),revision);
  if(read.loading)return <p role="status">{c.t('loading')}</p>;
@@ -155,5 +222,5 @@ function WorkingPicklist({c,day,revision}:{c:Context;day:string;revision:number}
     selected.usage_mode!==c.dataContext?.usage_mode||!['id','production_plan_id','forecast_id','version','target_date','data_origin','usage_mode']
     .every(key=>latest[key]===selected[key])||!['unchanged','changed','unknown'].includes(doc.selection_freshness))return unverified;
  if(doc.selection_freshness!=='unchanged')return <p role="status">{w('Таңдалған жоспардың бастапқы деректері расталмады. Басқарушы жоспарды қайта тексеруі керек.','Основание рабочего плана потеряло актуальность или не проверено. Управляющему нужно сверить план.')}</p>;
- return <PicklistRead c={c} id={selected.production_plan_id} day={day} revision={revision} workingVersion={selected.version}/>;
+ return <PicklistRead c={c} id={selected.production_plan_id} day={day} revision={revision} workingVersion={selected.version} checklist={checklist}/>;
 }

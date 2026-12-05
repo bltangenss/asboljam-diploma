@@ -13,7 +13,11 @@ test('real HTTP expiry review preserves counted dates, separates expired lots an
  await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));await page.goto('/expiry-actions');
  await page.locator('input[type=email]').fill(fixture.email);await page.locator('input[type=password]').fill(fixture.password);await page.getByRole('button',{name:'Войти в систему',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Сегодня',exact:true})).toBeVisible();
- await page.goto('/expiry-actions');const root=page.getByTestId('expiry-actions');
+ const warning=page.getByTestId('task-LOTS_EXPIRING');
+ await expect(warning).toContainText('Просрочено партий — 1. Срок истекает сегодня — 0, в следующие два дня — 1.');
+ await warning.getByRole('button',{name:'Проверить партии'}).click();
+ await expect(page).toHaveURL(new RegExp('/expiry-actions\\?branch_id='+fixture.branch_id+'&snapshot_date=2026-01-01$'));
+ const root=page.getByTestId('expiry-actions');
  await expect(root.getByRole('heading',{level:1})).toHaveText('Что использовать первым');await expect(root.getByLabel('Дата пересчёта',{exact:true})).toHaveValue('2026-01-01');
  const branch=encodeURIComponent(fixture.branch_id),read=()=>get(page,`/expiry-actions?branch_id=${branch}&snapshot_date=2026-01-01&window_days=2`);
  const before=await get(page,'/stock/movements?branch_id='+branch),result=await read();

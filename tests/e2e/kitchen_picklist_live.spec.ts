@@ -66,9 +66,17 @@ test('saved kitchen and warehouse views reconcile shared raw material after a re
   const refresh=kitchen.getByRole('button',{name:'Обновить остатки'});
   await refresh.click();await expect(kitchen).toContainText('Сырья не хватает');
   await expect(kitchen.getByRole('row').last()).toContainText('2 кг');
+  const firstLot=kitchen.getByRole('checkbox',{name:/^Партия собрана/});
+  await firstLot.check();
+  await expect(kitchen).toContainText('Отмечено партий · 1 / 1');
+  await refresh.click();await expect(firstLot).toBeChecked();
+  await kitchen.getByLabel('Только оставшиеся партии и дефицит').check();
+  await expect(kitchen.getByRole('row').last()).toContainText('2 кг');
+  await expect(kitchen.getByRole('row').last()).toContainText('Все доступные партии отмечены.');
   await w.goto('/inventory');
   const wh=w.getByTestId('warehouse-picklist');
   await wh.locator('summary').first().click();await expect(wh).toContainText('Жарамды қор толық жетпейді');
+  await expect(wh.getByRole('checkbox',{name:/^Партия жиналды/})).not.toBeChecked();
   const path='/production-plans/'+plan.id+'/picklist?branch_id='+branch;
   let report=await read(w,path);
   expect(report).toMatchObject({status:'shortage',rows:[{gross_required:'12',short_qty:'2',pick_qty:'10'}]});
@@ -77,6 +85,7 @@ test('saved kitchen and warehouse views reconcile shared raw material after a re
     reason:'Проверено при получении',lines:[{...stockRow,quantity:'3'}]});
   await wh.getByRole('button',{name:'Қалдықты жаңарту'}).click();await expect(wh).toContainText('Тіркелген қалдық жоспардағы порцияларға жеткілікті');
   await refresh.click();await expect(kitchen).toContainText('По учтённым остаткам сырья хватает');
+  await expect(kitchen).toContainText('Отмечено партий · 0 / 2');
   report=await read(w,path);expect(report.rows[0].lots.map((l:{lot_id:string;pick_qty:string})=>[l.lot_id,l.pick_qty])).toEqual([['PICK-FIRST','3'],[f.lot_id,'9']]);
   const movement=await stock(w,'/stock/movements',{branch_id:branch,kind:'recipe_usage',expected_version:2,business_date:day,
     source_reference:'kitchen-1',reason:'Приготовлена одна порция',recipe_usage:{portions:{[f.meal_id]:1}},lines:[{...stockRow,quantity:'0.1'}]});

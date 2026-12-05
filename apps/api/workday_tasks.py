@@ -9,6 +9,7 @@ from decimal import Decimal
 import hashlib
 import json
 import uuid
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends
@@ -177,7 +178,12 @@ def workday_tasks(db, user, branch_id):
     expiring = [row for row in operational_lots if row['expiry_date'] <= (business_day + timedelta(days=2)).isoformat()
                 and Decimal(row['on_hand_qty']) > 0]
     if expiring:
-        add('LOTS_EXPIRING', 4, '/inventory', {'count': len(expiring), 'snapshot_date': business_day.isoformat()},
+        counted_on = business_day.isoformat()
+        expired = sum(row['expiry_date'] < counted_on for row in expiring)
+        due_today = sum(row['expiry_date'] == counted_on for row in expiring)
+        link = '/expiry-actions?' + urlencode({'branch_id': branch_id, 'snapshot_date': counted_on})
+        add('LOTS_EXPIRING', 4, link, {'count': len(expiring), 'snapshot_date': counted_on,
+            'expired_count': expired, 'due_today_count': due_today, 'due_next_two_days_count': len(expiring) - expired - due_today},
             sorted((row['ingredient_id'], row['lot_id'], row['expiry_date'], row['on_hand_qty']) for row in expiring), day=business_day.isoformat())
     if forecast and fresh == 'unchanged':
         add('FORECAST_READY', 5, '/forecasts/' + forecast.id, {'forecast_id': forecast.id}, forecast.id)

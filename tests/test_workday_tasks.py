@@ -99,3 +99,18 @@ class WorkdayTaskTests(unittest.TestCase):
         self.assertEqual(result['recipes']['status'], 'incomplete')
         self.assertEqual(result['inventory']['status'], 'incomplete')
         self.assertEqual(result['history']['missing_meal_ids'], ['1'])
+
+    def test_expiry_attention_separates_positive_lots_on_branch_business_day(self):
+        def lot(identity, expiry, qty='1', branch='1', snapshot='2026-01-01'):
+            return dict(branch_id=branch, ingredient_id='rice', lot_id=identity, snapshot_date=snapshot,
+                        expiry_date=expiry, on_hand_qty=qty, unit='kg', data_origin='SYNTHETIC')
+
+        with self.sessions.begin() as db:
+            insert_rows(db, 'A', 'inventory_lots', [
+                lot('expired', '2025-12-31'), lot('today', '2026-01-01'), lot('tomorrow', '2026-01-02'),
+                lot('last-day', '2026-01-03'), lot('later', '2026-01-04'), lot('used-up', '2026-01-01', '0'),
+                lot('other-branch', '2026-01-01', branch='2'), lot('old-count', '2025-12-31', snapshot='2025-12-31')])
+        task, = [row for row in self.read()['items'] if row['code'] == 'LOTS_EXPIRING']
+        self.assertEqual(task['action_url'], '/expiry-actions?branch_id=1&snapshot_date=2026-01-01')
+        self.assertEqual(task['details'], {'count': 4, 'snapshot_date': '2026-01-01',
+            'expired_count': 1, 'due_today_count': 1, 'due_next_two_days_count': 2})

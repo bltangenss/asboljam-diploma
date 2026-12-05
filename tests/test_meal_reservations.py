@@ -167,7 +167,47 @@ class MealReservationTests(unittest.TestCase):
         listing = self.read(client)
         self.assertEqual(listing.status_code,409)
         self.assertEqual(listing.json()['detail']['code'],'RESERVATION_SOURCE_CHANGED')
+        agenda = client.get(self.path+'/agenda', params=dict(branch_id='1',start_date=self.day))
+        self.assertEqual(agenda.status_code,409)
         second = self.post(client,self.request('new-scope'),key='different-key')
         self.assertEqual(second.status_code,409)
         with self.factory() as db:
             self.assertEqual(db.scalar(select(func.count()).select_from(MealReservation)),1)
+
+    def test_agenda_limits_synthetic_dates_and_enforces_branch_and_organization(self):
+        c = self.client()
+        self.assertEqual(self.post(c).status_code,201)
+        path = self.path+'/agenda'
+        params = dict(branch_id='1',start_date=self.day)
+        report = c.get(path,params=params).json()
+        self.assertEqual((report['start_date'],report['end_date']),(self.day,self.day))
+        self.assertEqual(report['days'],[dict(service_date=self.day,confirmed_orders=1,confirmed_portions=5)])
+        self.assertEqual(c.get(path,params=params|dict(branch_id='2')).status_code,403)
+        self.assertEqual(c.get(path,params=params|dict(start_date='2026-01-02')).status_code,422)
+        self.assertEqual(self.client('B').get(path,params=params).json()['days'],[])
+
+    def test_agenda_includes_confirmed_orders_and_portions_across_month_boundary(self):
+        c = self.client()
+        with self.factory.begin() as db:
+            db.get(Organization,'A').data_policy='real_only'
+            db.add(OrganizationSource(organization_id='A',source_id='agenda-test',mapping_version='v1',branch_id='1',
+                authorization_reference='private-agenda',purpose='test_fixture',actor_id='A-user'))
+            for record in db.scalars(select(Record).where(Record.organization_id=='A')):
+                record.data = dict(record.data,data_origin='REAL')
+        with patch('apps.api.meal_reservations.business_clock',return_value=(None,date(2026,8,26))):
+            for i,day in enumerate(['2026-08-30','2026-08-30','2026-08-31','2026-09-05','2026-09-06']):
+                response = self.post(c,self.request('TOI-'+str(i),service_date=day),key='agenda-key-'+str(i))
+                self.assertEqual(response.status_code,201,response.text)
+                if day=='2026-08-31':
+                    self.assertEqual(self.cancel(c,response.json()['id']).status_code,200)
+        params = dict(branch_id='1',start_date='2026-08-30')
+        with self.factory.begin() as db:
+            db.get(User,'A-user').role='analyst'
+        response = c.get(self.path+'/agenda',params=params)
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(response.json()['end_date'],'2026-09-05')
+        self.assertEqual(response.json()['days'],[
+            dict(service_date='2026-08-30',confirmed_orders=2,confirmed_portions=10),
+            dict(service_date='2026-09-05',confirmed_orders=1,confirmed_portions=5)])
+        self.assertNotIn('TOI-',response.text)
+        self.assertNotIn('private-agenda',response.text)

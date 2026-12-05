@@ -8,8 +8,9 @@
 .reservation-line{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end;gap:12px;margin:12px 0}
 .reservation-card input,.reservation-card select,.reservation-card textarea{width:100%;min-width:0}
 .reservation-totals,.reservation-documents{list-style:none;margin:12px 0 0;padding:0}
-.reservation-totals li,.reservation-documents>li{border-top:1px solid var(--line,#d5d4d1);padding:12px 0}
-.reservation-totals li{display:flex;justify-content:space-between;gap:16px}
+.reservation-totals>li,.reservation-documents>li{border-top:1px solid var(--line,#d5d4d1);padding:12px 0}
+.reservation-card summary{cursor:pointer}
+.reservation-totals summary strong{float:inline-end;margin-inline-start:16px}
 .reservation-documents li strong{display:inline-flex;align-items:center;gap:8px}
 .reservation-documents ul{padding-left:20px;margin:7px 0}
 .reservation-actions{justify-content:flex-start}

@@ -13,7 +13,7 @@ const texts:Record<string,[string,string,string,string]>={
  FORECAST_STALE:['Болжамның бастапқы деректерін тексеріңіз','Проверьте исходные данные прогноза','Болжамды ашу','Открыть прогноз'],
  PROCUREMENT_NEEDS_DECISION:['Сатып алу шешімді күтеді','Закупка ждёт решения','Жоспарды тексеру','Проверить план'],
  PROCUREMENT_SHORTAGE:['Сатып алу қажеттілікті толық жаппайды','Закупка не покрывает всю потребность','Тапшылықты қарау','Посмотреть дефицит'],
- LOTS_EXPIRING:['Партиялардың жарамдылық мерзімін тексеріңіз','Проверьте сроки годности партий','Қойманы ашу','Открыть склад'],
+ LOTS_EXPIRING:['Партиялардың жарамдылық мерзімін тексеріңіз','Проверьте сроки годности партий','Партияларды тексеру','Проверить партии'],
  FORECAST_READY:['Болжам дайын','Прогноз готов','Порцияларды қарау','Посмотреть порции'],
 };
 const readinessLabels:Record<string,[string,string,string]>={sales:['Сатылым','Продажи','/sales'],closure:['Күнді жабу','Закрытие дня','/day-close'],history:['Тарих','История','/sales'],recipes:['Рецепттер','Рецептуры','/recipes'],inventory:['Қалдықтар','Остатки','/inventory'],forecast:['Болжам','Прогноз','/forecasts']};
@@ -61,6 +61,13 @@ function TaskWorkspace({context:c,onAvailability}:{context:Context;onAvailabilit
  function detail(item:Row){
   const d=item.details||{};
   if(item.code==='HISTORY_INCOMPLETE')return `${w('Тарихы дайын тағамдар','Блюд с готовой историей')}: ${fmt(d.ready_meals)} / ${fmt(d.total_meals)} · ${w('кемінде','нужно не менее')} ${fmt(d.required_days)} ${w('күн','дней')}.`;
+  if(item.code==='LOTS_EXPIRING'){
+   const {expired_count:expired,due_today_count:today,due_next_two_days_count:soon}=d;
+   if([expired,today,soon].every(n=>Number.isSafeInteger(n)&&n>=0)&&expired+today+soon===d.count){
+    return w(`Мерзімі өткен партиялар — ${expired}. Бүгін аяқталады — ${today}, келесі екі күнде — ${soon}.`,
+     `Просрочено партий — ${expired}. Срок истекает сегодня — ${today}, в следующие два дня — ${soon}.`);
+   }
+  }
   if(item.code==='PROCUREMENT_SHORTAGE'||item.code==='LOTS_EXPIRING')return `${w('Позиция саны','Позиций')}: ${fmt(d.count)}.`;
   if(item.code==='FORECAST_STALE')return w('Бастапқы деректер өзгерген немесе өзектілігі белгісіз.','Источники изменились или их актуальность неизвестна.');
   if(item.code==='DAY_NEEDS_CLOSE')return w('Барлық тағамның нақты сатылымын тексеріңіз. Бос мән нөл емес.','Проверьте фактические продажи всех блюд. Пустое значение не равно нулю.');

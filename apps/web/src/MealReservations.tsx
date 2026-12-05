@@ -4,6 +4,7 @@ import {ApiError} from '../../../packages/api-client';
 import {api,date,name,type Context,type Row} from './shared';
 import type {NavigationPhase} from './navigationGuard';
 import {useWorkdayData} from './workdayData';
+import ReservationAgenda from './ReservationAgenda';
 import './meal-reservations.css';
 
 type PortionLine={meal_id:string;portions:number};
@@ -36,6 +37,7 @@ export default function MealReservations({context:c}:{context:Context}){
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const synthetic=c.dataContext?.data_origin==='SYNTHETIC';
  const [day,setDay]=useState(()=>initialDate(c));
+ const [agendaStart,setAgendaStart]=useState(day);
  const [refresh,reload]=useState(0);
  const [mode,setMode]=useState<'create'|'cancel'|null>(null);
  const [reference,setReference]=useState(''),[reason,setReason]=useState('');
@@ -60,6 +62,15 @@ export default function MealReservations({context:c}:{context:Context}){
  const documents:Document[]=valid?report!.items:[];
  const cancelCurrent=!!cancelling&&documents.some(doc=>doc.id===cancelling.id&&doc.status==='confirmed'&&doc.version===cancelling.version);
  const summary:PortionLine[]=valid?report!.confirmed_portions:[];
+ const allocations=new Map<string,{id:string;reference:string;portions:number}[]>();
+ for(const doc of documents){
+  if(doc.status!=='confirmed')continue;
+  for(const line of doc.lines){
+   const orders=allocations.get(line.meal_id)??[];
+   orders.push({id:doc.id,reference:doc.reference,portions:line.portions});
+   allocations.set(line.meal_id,orders);
+  }
+ }
  const canCreate=reference.trim().length>0&&reference.trim().length<=120&&lines.length>0&&lines.length<=1000
   &&new Set(lines.map(line=>line.meal_id)).size===lines.length
   &&lines.every(line=>meals.some(meal=>meal.meal_id===line.meal_id)&&/^[1-9][0-9]*$/.test(line.quantity)&&supported(Number(line.quantity)));
@@ -74,9 +85,9 @@ export default function MealReservations({context:c}:{context:Context}){
   if(frozen())return;
   command.current=null;phaseTo('dirty');setError('');setNotice(null);action();
  }
- function changeDay(value:string){
+ function changeDay(value:string,keepAgenda=false){
   if(day===value)return;
-  const apply=()=>{if(clear()){setNotice(null);setDay(value)}};
+  const apply=()=>{if(clear()){setNotice(null);setDay(value);if(!keepAgenda)setAgendaStart(value)}};
   if(c.requestTransition)c.requestTransition(apply);else if(!frozen())apply();
  }
  function openForm(kind:'create'|'cancel',doc?:Document){
@@ -124,11 +135,21 @@ export default function MealReservations({context:c}:{context:Context}){
   </header>
   {notice&&<p className="alert success" role="status">{notice.kind==='create'?w('Тапсырыс расталды','Заказ подтверждён'):w('Тапсырыс күшін жойды','Заказ отменён')} · <strong>{notice.reference}</strong></p>}
   {error&&<p className="alert warning" role="alert">{error}</p>}
+  {agendaStart&&c.dataContext?.data_origin==='REAL'&&<ReservationAgenda context={c} start={agendaStart} selected={day} revision={refresh}
+   locked={locked} onSelect={value=>changeDay(value,true)}/>}
   {!day?<p>{w('Қызмет көрсету күнін таңдаңыз.','Выберите дату обслуживания.')}</p>:docs.loading?<p role="status">{c.t('loading')}</p>:(!valid||docs.error)?<p role="alert" className="alert warning">{w('Күннің тапсырыстарын жүктеу мүмкін болмады.','Не удалось загрузить заказы на этот день.')} <button className="text-button" onClick={()=>reload(n=>n+1)}>{c.t('retry')}</button></p>:<>
    <section className="panel reservation-card"><div className="reservation-title"><div><span className="planning-eyebrow">{date(day)} · {c.branchName||c.branch}</span>
     <h2>{w('Расталған порциялар','Подтверждённые порции')}</h2></div>
     {canWrite&&!mode&&<button className="button primary" disabled={!c.online||!meals.length} onClick={()=>openForm('create')}><Plus size={16}/>{w('Тапсырыс қосу','Добавить заказ')}</button>}</div>
-    {summary.length?<ul className="reservation-totals">{summary.map(line=><li key={line.meal_id}><span>{mealLabel(line.meal_id)}</span><strong>{line.portions}</strong></li>)}</ul>:
+    {summary.length?<ul className="reservation-totals">{summary.map(line=>{
+     const orders=allocations.get(line.meal_id)??[];
+     return <li key={line.meal_id}><details>
+      <summary aria-label={mealLabel(line.meal_id)+' · '+line.portions+' · '+w('Тапсырыстар бойынша','По заказам')}><span>{mealLabel(line.meal_id)}</span><strong>{line.portions}</strong></summary>
+      {orders.length>0&&orders.reduce((sum,order)=>sum+order.portions,0)===line.portions?
+       <ul>{orders.map(order=><li key={order.id}>{order.reference} · {order.portions} {w('порция','порц.')}</li>)}</ul>:
+       <p className="alert warning">{w('Тапсырыстар бойынша бөлініс расталмады.','Распределение по заказам не подтверждено.')}</p>}
+     </details></li>;
+    })}</ul>:
     <p>{w('Бұл күнге расталған порциялар жоқ.','На эту дату подтверждённых порций пока нет.')}</p>}
     {report?.day_closed&&<p>{w('Күн жабылды. Тапсырыстарды көруге болады.','День закрыт. Заказы доступны для просмотра.')}</p>}
     {catalog.error&&<p className="alert warning" role="alert">{w('Тағамдар анықтамалығы жүктелмеді.','Справочник блюд не загрузился.')} <button className="text-button" onClick={()=>reload(n=>n+1)}>{c.t('retry')}</button></p>}

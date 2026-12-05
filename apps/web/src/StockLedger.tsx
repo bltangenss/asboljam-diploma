@@ -3,10 +3,10 @@ import {ApiError} from '../../../packages/api-client';
 import {api,type Context,type Row,date,name,useData} from './shared';
 import {stockText} from './stockCopy';
 import StockRecipes from './StockRecipes';
-import StockOrderFulfillment,{OrderReceiptPreview,sameReceiptOrder,stockOrderError,type ReceiptOrder} from './StockOrderFulfillment';
+import StockOrderFulfillment,{OrderReceiptPreview,sameReceiptOrder,stockOrderError,type OutstandingItem,type ReceiptOrder} from './StockOrderFulfillment';
 import StockPurchasePrices from './StockPurchasePrices';
 import StockReceiptTableInput from './StockReceiptTableInput';
-import {isBlankReceiptLine,maxReceiptLines,paidPrice,type ReceiptLine as Line} from './stockReceiptTable';
+import {isBlankReceiptLine,maxReceiptLines,paidPrice,positiveReceiptQuantity,type ReceiptLine as Line} from './stockReceiptTable';
 import {ReceiptBasisField,receiptBasisLabel,receiptNumber} from './ReceiptBasis';
 import {productionQuery,useProductionPlan,ProductionEvidence} from './ProductionPlanning';
 import StockCountAnchors from './StockCountAnchors';
@@ -67,6 +67,7 @@ function StockWorkspace(c:StockProps) {
  const [pasteText,setPasteText]=useState(''),[linePage,setLinePage]=useState(0);
  const [supplier,setSupplier]=useState('');
  const [linkedOrder,setLinkedOrder]=useState<ReceiptOrder|null>(null);
+ const [orderSuggestions,setOrderSuggestions]=useState<{order:ReceiptOrder;scope:string;day:string;amounts:Map<string,string>}|null>(null);
  const [receiptBasis,setReceiptBasis]=useState(''),[internalReviewed,setInternalReviewed]=useState(false);
  const internal=kind==='receipt'&&receiptBasis==='internal_market_record';
  const external=kind==='receipt'&&receiptBasis==='external_invoice';
@@ -91,6 +92,10 @@ function StockWorkspace(c:StockProps) {
  const ingredients:Row[]=catalog.ingredients||[],meals:Row[]=catalog.meals||[];
  const ingredientName=(id:string)=>name(ingredients.find(item=>item.ingredient_id===id)?.ingredient_name||id);
  const contextKey=JSON.stringify([c.user?.role,c.dataContext?.source,c.dataContext?.data_origin,c.dataContext?.usage_mode]);
+ const orderScope=JSON.stringify([contextKey,c.revision,refresh,position?.version]);
+ const emptyReceiptDraft=kind==='receipt'&&(!receiptBasis||external)&&!preview&&!pasteText&&!supplier&&!reference&&!reason&&lines.every(isBlankReceiptLine);
+ const suggestedAmounts=external&&c.online&&!loading&&!stale&&!loadError&&orderSuggestions?.scope===orderScope&&orderSuggestions.day===businessDate&&
+  sameReceiptOrder(linkedOrder,orderSuggestions.order)?orderSuggestions.amounts:null;
  const previousContext=useRef(contextKey);
  const w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
  const documentVisible=task==='receipt'||task==='consumption';
@@ -160,6 +165,24 @@ function StockWorkspace(c:StockProps) {
  function pendingPaste(){
   if(!pasteText.length)return false;
   setTask('receipt');setError(w('Алдымен кірістірілген жолдарды қосыңыз немесе кірістіруден бас тартыңыз.','Сначала добавьте вставленные строки или отмените вставку.'));return true;
+ }
+ function attachOrder(order:ReceiptOrder,day:string,items?:OutstandingItem[]){
+  if(locked||pendingPaste()||(items&&!emptyReceiptDraft))return;
+  edit(()=>{
+   setLinkedOrder(order);setKind('receipt');setReceiptBasis('external_invoice');setBusinessDate(day);setTask('receipt');
+   if(items){
+    setLines(items.map(item=>({...blankLine(),ingredient_id:item.ingredient_id,unit:item.unit})));setLinePage(0);
+    setOrderSuggestions({order,scope:orderScope,day,amounts:new Map(items.map(item=>[item.ingredient_id,item.quantity]))});
+   }else setOrderSuggestions(null);
+  });
+  requestAnimationFrame(()=>reveal('stock-document'));
+ }
+ function receiveRemaining(line:Line,index:number){
+  const amount=suggestedAmounts?.get(line.ingredient_id);
+  if(!amount||!positiveReceiptQuantity(amount)||line.quantity||lines.some((other,i)=>i!==index&&other.ingredient_id===line.ingredient_id))return null;
+  const display=amount.replace('.',',')+' '+line.unit;
+  return <button type="button" className="text-button" onClick={()=>changeLine(index,{quantity:amount})}>
+   {w(`Қалдық толық қабылданды · ${display}`,`Принят весь остаток · ${display}`)}</button>;
  }
  function portionsBody(){
   const result:Record<string,number>={};
@@ -269,7 +292,7 @@ function StockWorkspace(c:StockProps) {
    {stockTasks.filter(value=>!['receipt','consumption'].includes(value)||canWrite).map(value=><button key={value} type="button" data-stock-task={value} aria-pressed={task===value} disabled={locked} onClick={()=>selectTask(value)}>{taskLabels[value][c.lang==='kk'?0:1]}</button>)}
   </nav>
   <div className="stock-task-description"><strong>{taskLabels[task][c.lang==='kk'?0:1]}</strong><p>{task==='orders'?w('Жеткізуші бойынша тапсырыс пен жеткізілген мөлшерді қараңыз.','Посмотрите, что заказали у поставщика, что приняли и сколько осталось получить.'):task==='balance'?w('Алдымен саналған қор, содан кейін өткізілген құжаттар бойынша есеп. Бұлар — бөлек дерек көздері.','Сначала посчитанный запас, затем расчёт по проведённым документам. Это разные источники.'):task==='receipt'?w('Тауарды алғаннан кейін ғана құжат енгізіңіз. Сатып алуды бекіту кіріс жасамайды.','Запишите документ после фактического получения товара. Утверждение закупки не создаёт приход.'):task==='consumption'?w('Дайындалған нақты порцияларды, есептен шығаруды немесе түзетуді енгізіңіз. Болжам қорды автоматты түрде азайтпайды.','Укажите фактически приготовленные порции, списание или корректировку. Прогноз не списывает склад автоматически.'):task==='reconciliation'?w('Журналды нақты саналған кесіндімен салыстырыңыз. Қажет болса, жаңа қалдықты бөлек растаңыз.','Сравните журнал с фактически посчитанным срезом. При необходимости отдельно подтвердите новую основу остатка.'):task==='prices'?w('Жеткізушінің бағасы қалай өзгергенін кіріс құжаттары бойынша тексеріңіз.','Сравните цены одного поставщика по приходным документам.'):task==='history'?w('Өткізілген құжаттарды тексеріңіз. Қате құжатқа рұқсат болғанда кері жазба қосылады.','Проверьте проведённые документы. Для ошибочного документа при наличии права создаётся обратная запись.'):w('Нақты күннен бастап қолданылатын толық рецепттер. Өзгеріс бұрынғы құжаттарды қайта жазбайды.','Полные рецептуры, действующие с указанной даты. Изменение не переписывает прошлые документы.')}</p></div>
-  {(task==='orders'||task==='receipt')&&<StockOrderFulfillment key={contextKey+c.route} context={c} revision={refresh} listOpen={task==='orders'} earliestReceipt={documentStart} receiptDate={businessDate} locked={locked} hasLedger={!!position?.ledger} canAttach={canWrite&&!stale&&!loadError&&c.online&&!loading} linked={linkedOrder} onAttach={(order,day)=>{if(pendingPaste())return;edit(()=>{setLinkedOrder(order);setKind('receipt');setReceiptBasis('external_invoice');setBusinessDate(day);setTask('receipt')});requestAnimationFrame(()=>reveal('stock-document'))}}/>}
+  {(task==='orders'||task==='receipt')&&<StockOrderFulfillment key={contextKey+c.route} context={c} revision={refresh} listOpen={task==='orders'} earliestReceipt={documentStart} receiptDate={businessDate} locked={locked} hasLedger={!!position?.ledger} canAttach={canWrite&&!stale&&!loadError&&c.online&&!loading} catalog={ingredients} emptyDraft={emptyReceiptDraft} linked={linkedOrder} onAttach={attachOrder}/>}
   {task==='prices'&&<StockPurchasePrices key={contextKey} context={c} ingredients={ingredients} initialDay={c.dataContext?.business_date||position?.latest?.through_business_date||initialDate} revision={refresh}/>}
   <div hidden={task!=='balance'} className="stock-counted-task">{c.countedStock}</div>
   {task==='balance'&&<KitchenPicklist context={c}/>}
@@ -299,7 +322,7 @@ function StockWorkspace(c:StockProps) {
      {external&&pageCount>1&&<label className="stock-line-pager">{w('Жүкқұжат беті','Страница накладной')}<select value={visiblePage} onChange={e=>showLine(Number(e.target.value)*receiptPageSize)}>{Array.from({length:pageCount},(_,i)=><option key={i} value={i}>{i+1} · {w('жолдар','строки')} {i*receiptPageSize+1}–{Math.min((i+1)*receiptPageSize,lines.length)}</option>)}</select></label>}
      <h3>{s('lines')}</h3><p className="stock-help">{s('decimalHint')} {kind==='receipt'&&s(internal?'internalPriceRequired':'paidPriceHint')}</p>{visibleLines.map((line,offset)=>{const index=firstLine+offset;return <fieldset key={index} id={'stock-line-'+index} tabIndex={-1} className="stock-line"><legend>{s('row')} {index+1}</legend><div className="stock-fields"><label>{t('ingredient')} {index+1}<select aria-label={`${t('ingredient')} ${index+1}`} value={line.ingredient_id} onChange={event=>changeLine(index,{ingredient_id:event.target.value,unit_cost_kzt:'',unit:ingredients.find(item=>item.ingredient_id===event.target.value)?.unit||''})}><option value="">{s('chooseIngredient')}</option>{ingredients.map(ingredient=><option key={ingredient.ingredient_id} value={ingredient.ingredient_id}>{name(ingredient.ingredient_name||ingredient.ingredient_id)}</option>)}</select></label><label>{t('lot')} {index+1}<input value={line.lot_id} maxLength={64} onChange={event=>changeLine(index,{lot_id:event.target.value})}/></label><label>{t('unit')} {index+1}<input value={line.unit} readOnly/></label><label>{t('expiry')} {index+1}<input type="date" value={line.expiry_date} onChange={event=>changeLine(index,{expiry_date:event.target.value})}/></label><label>{s('quantity')} {index+1}<input inputMode="decimal" value={line.quantity} maxLength={32} aria-invalid={rowErrors.includes(index)} onChange={event=>changeLine(index,{quantity:event.target.value})}/></label>
       {kind==='receipt'&&<label>{s('paidPrice')} {index+1}{line.unit&&` (₸/${line.unit})`}<input inputMode="decimal" maxLength={32} value={line.unit_cost_kzt??''} onChange={event=>changeLine(index,{unit_cost_kzt:event.target.value})}/></label>}
-     </div>{rowErrors.includes(index)&&<p className="stock-error" role="alert">{s('row')} {index+1}: {s('badLine')}</p>}{lines.length>1&&<button type="button" className="text-button" onClick={()=>edit(()=>setLines(current=>current.filter((_,i)=>i!==index)))}>{s('removeLine')} {index+1}</button>}</fieldset>})}
+     </div>{receiveRemaining(line,index)}{rowErrors.includes(index)&&<p className="stock-error" role="alert">{s('row')} {index+1}: {s('badLine')}</p>}{lines.length>1&&<button type="button" className="text-button" onClick={()=>edit(()=>setLines(current=>current.filter((_,i)=>i!==index)))}>{s('removeLine')} {index+1}</button>}</fieldset>})}
      {external&&pageCount>1&&<nav className="stock-line-pager" aria-label={w('Жүкқұжат жолдарының беттері','Страницы строк накладной')}><button type="button" className="text-button" disabled={visiblePage===0} onClick={()=>showLine(firstLine-receiptPageSize)}>{w('Алдыңғы бет','Предыдущая страница')}</button><span role="status">{w('Жолдар','Строки')} {firstLine+1}–{Math.min(firstLine+receiptPageSize,lines.length)} / {lines.length}</span><button type="button" className="text-button" disabled={visiblePage+1>=pageCount} onClick={()=>showLine(firstLine+receiptPageSize)}>{w('Келесі бет','Следующая страница')}</button></nav>}
      <button type="button" className="button secondary" disabled={lines.length>=maxReceiptLines} onClick={()=>edit(()=>{setLines(current=>[...current,blankLine()]);showLine(lines.length)})}>{s('addLine')}</button>
     </>}

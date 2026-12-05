@@ -19,11 +19,26 @@ function matchingLots(lots:Row[],search:string){
 }
 
 export default function ExpiryActions(c:Context){
- return <ExpiryWorkspace key={JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch])} context={c}/>;
+ const params=new URLSearchParams(c.route.split('?')[1]);
+ const day=params.get('snapshot_date');
+ if(day!==null){
+  const otherBranch=params.get('branch_id')!==c.branch;
+  const future=c.dataContext?.data_origin==='REAL'&&(!c.dataContext.business_date||day>c.dataContext.business_date);
+  if(otherBranch||!validDay(day)||future){
+   const kk=c.lang==='kk';
+   return <div className="alert warning" role="alert">
+    <span>{otherBranch?(kk?'Бұл сілтеме таңдалған бөлімшеге тиесілі емес.':'Ссылка на пересчёт относится к другому филиалу.'):
+     (kk?'Сілтемедегі санақ күнін тексеріңіз.':'Проверьте дату пересчёта в ссылке.')}</span>
+    <button className="text-button" onClick={()=>c.go('/expiry-actions')}>{kk?'Осы бөлімшенің партияларын ашу':'Открыть партии выбранного филиала'}</button>
+   </div>;
+  }
+ }
+ return <ExpiryWorkspace key={JSON.stringify([c.user.organization_id,c.user.id,c.user.role,c.branch,day])} context={c} linkedDate={day}/>;
 }
-function ExpiryWorkspace({context:c}:{context:Context}){
+function ExpiryWorkspace({context:c,linkedDate}:{context:Context;linkedDate:string|null}){
  const kk=c.lang==='kk',w=(k:string,r:string)=>kk?k:r;
- const [snapshotDate,setSnapshotDate]=useState(c.inventoryDate||''),[draftDate,setDraftDate]=useState(c.inventoryDate||'');
+ const initialDate=linkedDate||c.inventoryDate||'';
+ const [snapshotDate,setSnapshotDate]=useState(initialDate),[draftDate,setDraftDate]=useState(initialDate);
  const [windowDays,setWindowDays]=useState(2),[draftWindow,setDraftWindow]=useState(2),[revision,reload]=useState(0),[invalid,setInvalid]=useState(false);
  const [search,setSearch]=useState('');
  const searchField=useRef<HTMLInputElement>(null);

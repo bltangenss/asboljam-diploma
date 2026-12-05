@@ -40,6 +40,35 @@ async function install(page:Page,options:{lang?:'kk'|'ru';real?:boolean;error?:b
 }
 const root=(page:Page)=>page.getByTestId('expiry-actions');
 
+test('today expiry warning opens its exact counted date even with an older inventory date selected',async({page})=>{
+ const state=await install(page,{real:true});
+ const target='2026-11-11';
+ await page.route('**/api/v1/workday-tasks?**',route=>route.fulfill({json:{branch_id:'1',business_date:target,items:[{
+  id:'expiry-task',code:'LOTS_EXPIRING',branch_id:'1',business_date:target,action_url:'/expiry-actions?branch_id=1&snapshot_date='+target,
+  details:{count:4,expired_count:1,due_today_count:1,due_next_two_days_count:2,snapshot_date:target}
+ }],readiness:{}}}));
+ await page.goto('/dashboard');
+ const warning=page.getByTestId('task-LOTS_EXPIRING');
+ await expect(warning).toContainText('Просрочено партий — 1. Срок истекает сегодня — 1, в следующие два дня — 2.');
+ await warning.getByRole('button',{name:'Проверить партии'}).click();
+ await expect(root(page).getByLabel('Дата пересчёта')).toHaveValue(target);
+ await expect(root(page).getByRole('button',{name:'Показать'})).toBeVisible();
+ await expect.poll(()=>state.reads).toEqual([{branch:'1',day:target,window:2}]);
+ expect(state.mutations).toEqual([]);
+});
+
+test('wrong-branch or future expiry link requires choosing the current context before reading',async({page})=>{
+ const state=await install(page,{real:true,lang:'kk'});
+ for(const query of ['branch_id=2&snapshot_date=2026-01-01','branch_id=1&snapshot_date=2026-11-12']){
+  await page.goto('/expiry-actions?'+query);
+  await expect(page.getByRole('button',{name:'Осы бөлімшенің партияларын ашу'})).toBeVisible();
+  expect(state.reads).toHaveLength(0);
+ }
+ await page.getByRole('button',{name:'Осы бөлімшенің партияларын ашу'}).click();
+ await expect(root(page).getByLabel('Қалдық саналған күн')).toHaveValue('2026-01-01');
+ await expect.poll(()=>state.reads.length).toBe(1);
+});
+
 test('cook can find a dated lot or a dish without hiding expired stock or changing the count',async({page})=>{
  const state=await install(page);await page.goto('/expiry-actions');
  const candidates=page.getByRole('region',{name:'Партии с близким сроком',exact:true});

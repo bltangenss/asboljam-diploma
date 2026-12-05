@@ -4,6 +4,7 @@ import {fixture,install,origin} from './stockLedgerFixture';
 type Booking={id:string;reference:string;branch_id:string;service_date:string;lines:{meal_id:string;portions:number}[];status:string;version:number;cancellation_reason?:string};
 async function setup(page:Page,{role='manager',lost=false,retryRead=false,real=false,closed=false}={}){
  const requests:{key:string|undefined;body:any;path:string}[]=[];
+ const agendaStarts:string[]=[];
  const records:Booking[]=[],receipts=new Map<string,Booking>();
  let interrupted=false,failRead=false;
  await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
@@ -14,6 +15,19 @@ async function setup(page:Page,{role='manager',lost=false,retryRead=false,real=f
     data_context:{version:1,mode:'real_operational',...origin,data_origin:'REAL',usage_mode:'TEST',branch_id:branch,history_start:null,history_end:null,forecast_origin:null,target_date:null,inventory_date:null,inventory_dates:[],dates_editable:true,operations_enabled:true,business_date:'2026-12-02'}}});return true;
   }
   if(req.path==='/stock/catalog'){await route.fulfill({json:{meals:[{meal_id:'01',meal_name:'Плов'},{meal_id:'002',meal_name:'Самса'}]}});return true}
+  if(req.path==='/meal-reservations/agenda'){
+   const start=url.searchParams.get('start_date')!;
+   agendaStarts.push(start);
+   const end=new Date(start+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+6);
+   const endDate=end.toISOString().slice(0,10);
+   const counts=new Map<string,{service_date:string;confirmed_orders:number;confirmed_portions:number}>();
+   for(const doc of records.filter(r=>r.branch_id===branch&&r.service_date>=start&&r.service_date<=endDate&&r.status==='confirmed')){
+    const row=counts.get(doc.service_date)??{service_date:doc.service_date,confirmed_orders:0,confirmed_portions:0};
+    row.confirmed_orders++;row.confirmed_portions+=doc.lines.reduce((sum,line)=>sum+line.portions,0);counts.set(doc.service_date,row);
+   }
+   await route.fulfill({json:{branch_id:branch,data_origin:'REAL',usage_mode:'TEST',start_date:start,end_date:endDate,
+    days:[...counts.values()].sort((a,b)=>a.service_date.localeCompare(b.service_date))}});return true;
+  }
   if(req.path==='/meal-reservations'&&req.method==='GET'){
    if(failRead){failRead=false;await route.fulfill({status:503,json:{}});return true}
    const day=url.searchParams.get('service_date'),items=records.filter(doc=>doc.branch_id===branch&&doc.service_date===day);
@@ -37,7 +51,7 @@ async function setup(page:Page,{role='manager',lost=false,retryRead=false,real=f
   }
   return false;
  });
- return {requests,records};
+ return {requests,records,agendaStarts};
 }
 async function start(page:Page){
  await page.goto('/forecasts');
@@ -100,4 +114,38 @@ test('a dated link from cooking opens its service date and invalid dates use the
  await expect(page.getByLabel('Дата обслуживания')).toHaveValue('2026-12-23');
  await page.goto('/meal-reservations?date=2026-02-30');
  await expect(page.getByLabel('Дата обслуживания')).toHaveValue('2026-12-02');
+});
+test('agenda opens a booked day and shows where each confirmed portion goes',async({page})=>{
+ const {requests,records,agendaStarts}=await setup(page,{real:true});
+ const entry={branch_id:'B-1',service_date:'2026-12-06',status:'confirmed',version:1};
+ records.push({...entry,id:'a',reference:'TOI-A',lines:[{meal_id:'01',portions:10},{meal_id:'002',portions:2}]},
+  {...entry,id:'b',reference:'TOI-B',lines:[{meal_id:'01',portions:3}]},
+  {...entry,id:'x',reference:'NO-SERVICE',status:'cancelled',version:2,lines:[{meal_id:'01',portions:90}]});
+ await page.goto('/meal-reservations');
+ await expect(page.getByText('На эту дату подтверждённых порций пока нет.')).toBeVisible();
+ expect(agendaStarts).toEqual([]);
+ await page.getByText('Заказы на 7 дней',{exact:true}).click();
+ await expect(page.getByText('Заказов 2 · Порций 15',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Открыть день 06.12.2026'}).click();
+ await expect(page.getByLabel('Дата обслуживания')).toHaveValue('2026-12-06');
+ const meal=page.locator('.reservation-totals details').filter({has:page.getByLabel('Плов · 13 · По заказам')});
+ await meal.locator('summary').click();
+ await expect(meal.getByText('TOI-A · 10 порц.')).toBeVisible();
+ await expect(meal.getByText('TOI-B · 3 порц.')).toBeVisible();
+ await expect(meal.getByText('NO-SERVICE',{exact:false})).toHaveCount(0);
+ expect(agendaStarts).toEqual(['2026-12-02']);
+ expect(requests).toEqual([]);
+});
+test('a mismatched branch cannot appear as an empty or actionable booking week',async({page})=>{
+ await setup(page,{real:true});
+ await page.route('**/api/v1/meal-reservations/agenda?*',route=>route.fulfill({json:{branch_id:'other',
+  data_origin:'REAL',usage_mode:'TEST',start_date:'2026-12-02',end_date:'2026-12-08',
+  days:[{service_date:'2026-12-06',confirmed_orders:1,confirmed_portions:25}]}}),{times:1});
+ await page.goto('/meal-reservations');
+ await page.getByText('Заказы на 7 дней',{exact:true}).click();
+ const calendar=page.locator('details').filter({has:page.getByText('Заказы на 7 дней',{exact:true})});
+ await expect(calendar.getByText('Не удалось загрузить календарь заказов.',{exact:false})).toBeVisible();
+ await expect(calendar.getByRole('button',{name:'Открыть день 06.12.2026'})).toHaveCount(0);
+ await calendar.getByRole('alert').getByRole('button').click();
+ await expect(calendar.getByText('В этом периоде нет подтверждённых заказов.')).toBeVisible();
 });

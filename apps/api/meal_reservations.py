@@ -1,6 +1,6 @@
 """Confirmed meal commitments for one service day, maintained by the branch manager."""
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated
 import unicodedata
 import uuid
@@ -163,6 +163,29 @@ def register_reservation_routes(app, *, current, get_db, roles, branch_access, a
             usage_mode=context['usage_mode'], scenario_date=DEMO_TARGET if context['data_origin']=='SYNTHETIC' else None,
             items=[document(row) for row in rows],
             confirmed_portions=[dict(meal_id=meal, portions=count) for meal,count in totals(rows).items()])
+
+    @app.get('/api/v1/meal-reservations/agenda')
+    def booking_agenda(request: Request, branch_id: SourceId, start_date: ServiceDate,
+                       actor=Depends(current), db=Depends(get_db)):
+        context = access(request, db, actor, branch_id)
+        start = service_day(start_date, context)
+        days_ahead = 0 if context['data_origin'] == 'SYNTHETIC' else min(6, (date.max - start).days)
+        end_date = (start + timedelta(days=days_ahead)).isoformat()
+        query = select(MealReservation.service_date, MealReservation.status, MealReservation.lines,
+                       MealReservation.source_fingerprint).where(
+            MealReservation.organization_id == actor.organization_id, MealReservation.branch_id == branch_id,
+            MealReservation.service_date.between(start_date, end_date)).order_by(MealReservation.service_date)
+        by_day = {}
+        source = fingerprint(context)
+        for day, status, lines, signature in db.execute(query.execution_options(yield_per=128)):
+            if signature != source:
+                reject('RESERVATION_SOURCE_CHANGED', 'Источник данных заявок изменился.', 409)
+            if status == 'confirmed':
+                counts = by_day.setdefault(day, dict(service_date=day, confirmed_orders=0, confirmed_portions=0))
+                counts['confirmed_orders'] += 1
+                counts['confirmed_portions'] += sum(line['portions'] for line in lines)
+        return dict(branch_id=branch_id, start_date=start_date, end_date=end_date,
+                    data_origin=context['data_origin'], usage_mode=context['usage_mode'], days=list(by_day.values()))
 
     @app.post('/api/v1/meal-reservations', status_code=201)
     def create(data: ReservationInput, request: Request, key: CommandKey, actor=Depends(current), db=Depends(get_db)):

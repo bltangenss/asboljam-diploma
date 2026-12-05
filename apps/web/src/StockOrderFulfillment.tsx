@@ -1,12 +1,14 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {type Context,type Row,date,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
 import OrderPriceComparison from './OrderPriceComparison';
 import StockOrderRegister from './StockOrderRegister';
 import {matchesWorkspaceSource} from './workspaceSource';
+import {maxReceiptLines} from './stockReceiptTable';
 
 export type OrderRef={plan_id:string;plan_version:number;supplier_id:string};
 export type ReceiptOrder=OrderRef&{supplier_name:string;target_date:string};
+export type OutstandingItem={ingredient_id:string;unit:string;quantity:string};
 type W=(kk:string,ru:string)=>string;
 
 function isOrderKey(value:unknown):value is OrderRef{
@@ -23,7 +25,8 @@ const positive=(value:unknown)=>typeof value==='string'&&/[1-9]/.test(value);
 // Receipt quantities and order quantities are decimal strings. Keep all nine supported
 // fractional places when several actual lots cover one ordered ingredient.
 function nanounits(value:unknown){
- const match=/^(\d+)(?:\.(\d{1,9}))?$/.exec(String(value));
+ if(typeof value!=='string'||value.length>128)return null;
+ const match=/^(\d+)(?:\.(\d{1,9}))?$/.exec(value);
  return match?BigInt(match[1]+(match[2]||'').padEnd(9,'0')):null;
 }
 function displayUnits(value:bigint){
@@ -35,6 +38,24 @@ function orderQuery(branch:string,asOf:string,order:OrderRef){
 }
 function scopedReport(data:Row|null,c:Context,asOf:string,order:OrderRef|null){
  return data&&data.branch_id===c.branch&&data.as_of===asOf&&data.public_context&&matchesWorkspaceSource(data.public_context,c)&&sameReceiptOrder(data.order,order)&&typeof data.order.supplier_name==='string'&&Array.isArray(data.rows)&&Array.isArray(data.receipts)&&data.totals?data:null;
+}
+
+function outstandingItems(report:Row,catalog:Row[]):OutstandingItem[]|null{
+ const units=new Map(catalog.map(item=>[item.ingredient_id,item.unit]));
+ const seen=new Set<string>(),items:OutstandingItem[]=[];
+ for(const row of report.rows){
+  if(!row||typeof row.ingredient_id!=='string'||!row.ingredient_id||seen.has(row.ingredient_id)||!['kg','L'].includes(row.unit))return null;
+  seen.add(row.ingredient_id);
+  const ordered=nanounits(row.ordered_qty),received=nanounits(row.received_qty);
+  if(ordered===null||received===null)return null;
+  const remaining=ordered>received?ordered-received:0n,excess=received>ordered?received-ordered:0n;
+  if(nanounits(row.short_qty)!==remaining||nanounits(row.excess_qty)!==excess||row.extra_item!==(ordered===0n))return null;
+  if(remaining>0n){
+   if(units.get(row.ingredient_id)!==row.unit||items.length>=maxReceiptLines)return null;
+   items.push({ingredient_id:row.ingredient_id,unit:row.unit,quantity:displayUnits(remaining)});
+  }
+ }
+ return items;
 }
 
 export function OrderReceiptPreview({context:c,body,preview,ingredientName}:{context:Context;body:Row;preview:Row;ingredientName:(id:string)=>string}){
@@ -82,8 +103,8 @@ export function stockOrderError(code:string,w:W){
 }
 
 type Props={context:Context;revision:number;listOpen:boolean;locked:boolean;canAttach:boolean;hasLedger:boolean;earliestReceipt?:string;receiptDate:string;
- linked:ReceiptOrder|null;onAttach:(order:ReceiptOrder,day:string)=>void};
-export default function StockOrderFulfillment({context:c,revision,listOpen,locked,canAttach,hasLedger,earliestReceipt,receiptDate,linked,onAttach}:Props){
+ catalog:Row[];emptyDraft:boolean;linked:ReceiptOrder|null;onAttach:(order:ReceiptOrder,day:string,items?:OutstandingItem[])=>void};
+export default function StockOrderFulfillment({context:c,revision,listOpen,locked,canAttach,hasLedger,earliestReceipt,receiptDate,catalog,emptyDraft,linked,onAttach}:Props){
  const w:W=(kk,ru)=>c.lang==='kk'?kk:ru;
  const params=new URLSearchParams(c.route.split('?')[1]||'');
  const address={plan_id:params.get('receipt_plan')||'',plan_version:Number(params.get('receipt_version')),supplier_id:params.get('receipt_supplier')||''};
@@ -111,6 +132,8 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
  const outstanding=report?.rows.some((row:Row)=>positive(row.short_qty));
  const extras=report?.rows.some((row:Row)=>positive(row.excess_qty)||row.extra_item);
  const attached=!!linked&&sameReceiptOrder(linked,selected);
+ const items=useMemo(()=>report&&canAttach&&hasLedger&&outstanding?outstandingItems(report,catalog):null,
+  [report,catalog,canAttach,hasLedger,outstanding]);
  const retryButton=<button type="button" className="text-button" disabled={locked} onClick={()=>setRetry(n=>n+1)}>{w('Қайталау','Повторить')}</button>;
  return <section className="panel stock-body" aria-label={w('Өтінім бойынша қабылдау','Приёмка по заявке')}>
   {listOpen?<h3>{w('Бекітілген өтінімдер','Утверждённые заявки')}</h3>:<button type="button" className="text-button" disabled={locked||!!linked} aria-expanded={open} onClick={()=>setExpanded(!open)}>{w('Бекітілген өтінімді таңдау','Выбрать утверждённую заявку')}</button>}
@@ -145,6 +168,12 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
     <p>{report.totals.actual_cost_kzt==null?w(`Бағасы көрсетілген тауарлар сомасы ${decimalText(report.totals.known_cost_kzt)} ₸. Бағасыз жолдар саны — ${report.totals.unpriced_line_count}. Толық құны белгісіз.`,`По позициям с ценой получено на ${decimalText(report.totals.known_cost_kzt)} ₸. Строк без цены — ${report.totals.unpriced_line_count}. Полная стоимость неизвестна.`):w(`Тіркелген кірістер сомасы ${decimalText(report.totals.actual_cost_kzt)} ₸.`,`Сумма связанных приходов ${decimalText(report.totals.actual_cost_kzt)} ₸.`)}</p>
     <OrderPriceComparison report={report} w={w}/>
     {report.receipts.length>0&&<ReceiptBreakdown context={c} report={report}/>}
+    {!!items?.length&&<div><button type="button" className="text-button" data-testid="prepare-outstanding-lines"
+     disabled={locked||!emptyDraft||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf,items)}}>
+     {w('Қалған позициялардан жүкқұжат дайындау','Подготовить накладную по оставшимся позициям')} ({items.length})</button>
+     <p className="stock-help">{emptyDraft?w('Өнімдер тізімі көшіріледі. Нақты қабылданған мөлшер мен партияларды тауар бойынша белгілеңіз.',
+      'Будет заполнен список ингредиентов. Отметьте фактическое количество и партии при приёмке.'):
+      w('Позицияларды тек бос жүкқұжатқа көшіруге болады.','Оставшиеся позиции можно перенести в пустую накладную.')}</p></div>}
     {canAttach&&hasLedger&&!attached&&<><button type="button" className="button secondary" data-testid="attach-stock-order" disabled={locked||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf)}}>{w('Осы өтінімге кіріс енгізу','Записать приход по этой заявке')} · {date(asOf)}</button>{earliestReceipt&&asOf<earliestReceipt&&<p className="stock-help">{w('Жаңа кірісті енгізу үшін кейінгі күнді таңдаңыз. Ең ерте күн','Для нового прихода выберите более позднюю дату. Первый доступный день')} · {date(earliestReceipt)}</p>}</>}
     {canAttach&&!hasLedger&&<p className="stock-help">{w('Кірісті енгізу үшін алдымен қойма журналын ашыңыз.','Для записи прихода сначала откройте складской журнал.')}</p>}
    </div>)}

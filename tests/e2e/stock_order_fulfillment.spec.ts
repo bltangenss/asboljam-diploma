@@ -3,7 +3,9 @@ import {confirm,doc,fixture,install,origin,preview,receipt,task} from './stockLe
 
 const order={plan_id:'PLAN-A',plan_version:2,supplier_id:'S-A',supplier_name:'Поставщик А',target_date:'2026-01-01'};
 const direct='/inventory?task=receipt&branch_id=B-1&receipt_plan=PLAN-A&receipt_version=2&receipt_supplier=S-A';
-async function setup(page:Page,role='warehouse',mismatch=false){
+const partialFlour={ingredient_id:'I-1',unit:'kg',ordered_qty:'10',received_qty:'2.000000001',short_qty:'7.999999999',excess_qty:'0',extra_item:false};
+const partialOil={ingredient_id:'I-2',unit:'L',ordered_qty:'4.6',received_qty:'4',short_qty:'0.6',excess_qty:'0',extra_item:false};
+async function setup(page:Page,role='warehouse',mismatch=false,reconciliationRows?:Record<string,unknown>[]){
  const state=fixture(role);
  await install(page,state,async(route,r)=>{
   const u=new URL(route.request().url());
@@ -14,7 +16,7 @@ async function setup(page:Page,role='warehouse',mismatch=false){
   if(r.path==='/stock/order-reconciliation'){
    const receipts=state.movements.filter(row=>row.purchase_order?.plan_id===order.plan_id);
    await route.fulfill({json:{branch_id:'B-1',as_of:u.searchParams.get('as_of'),order,public_context:origin,
-    rows:[{ingredient_id:'I-1',ingredient_name:'Flour fixture',unit:'kg',ordered_qty:'10',received_qty:receipts.length?'2.000000001':'0',short_qty:receipts.length?'7.999999999':'10',excess_qty:'0',extra_item:false}],
+    rows:reconciliationRows??[{ingredient_id:'I-1',ingredient_name:'Flour fixture',unit:'kg',ordered_qty:'10',received_qty:receipts.length?'2.000000001':'0',short_qty:receipts.length?'7.999999999':'10',excess_qty:'0',extra_item:false}],
     receipts:receipts.map(row=>({movement_id:row.id,business_date:row.business_date,source_reference:row.source_reference,supplier_invoice_number:row.supplier_invoice_number,status:'active'})),
     totals:{known_cost_kzt:'0',actual_cost_kzt:receipts.length?null:'0',unpriced_line_count:receipts.length?1:0}}});return true;
   }
@@ -27,6 +29,79 @@ async function setup(page:Page,role='warehouse',mismatch=false){
   return false;
  });
  return state;
+}
+
+test('кладовщик переносит остатки, отмечает полученное и вручную подтверждает фактическую накладную',async({page})=>{
+ const rows=[partialFlour,partialOil,
+  {...partialFlour,ingredient_id:'fully-received',received_qty:'10',short_qty:'0'},
+  {...partialOil,ingredient_id:'extra',extra_item:true,ordered_qty:'0',short_qty:'0',excess_qty:'4'}];
+ const state=await setup(page,'warehouse',false,rows);
+ await page.goto(direct);
+ await page.getByTestId('prepare-outstanding-lines').click();
+ const form=doc(page),first=form.locator('#stock-line-0'),second=form.locator('#stock-line-1');
+ await expect(form.locator('.stock-line')).toHaveCount(2);
+ await expect(form.getByLabel('Ингредиент 1',{exact:true})).toHaveValue('I-1');
+ await expect(form.getByLabel('Ингредиент 2',{exact:true})).toHaveValue('I-2');
+ for(const n of [1,2]){
+  await expect(form.getByLabel('Мөлшер '+n,{exact:true})).toHaveValue('');
+  await expect(form.getByLabel('Партия '+n,{exact:true})).toHaveValue('');
+  await expect(form.getByLabel('Жарамдылық мерзімі '+n,{exact:true})).toHaveValue('');
+ }
+ await expect(first.getByRole('button',{name:/7,999999999 kg/})).toBeVisible();
+ await expect(second.getByRole('button',{name:/0,6 L/})).toBeVisible();
+ await first.getByRole('button',{name:/7,999999999 kg/}).click();
+ await expect(form.getByLabel('Мөлшер 1',{exact:true})).toHaveValue('7.999999999');
+ await form.getByLabel('Мөлшер 2',{exact:true}).fill('0.25');
+ for(const n of [1,2]){
+  await form.getByLabel('Партия '+n,{exact:true}).fill('AF-'+n);
+  await form.getByLabel('Жарамдылық мерзімі '+n,{exact:true}).fill('2026-01-31');
+ }
+ await form.getByLabel('Бастапқы құжат нөмірі',{exact:true}).fill('ACTUAL-01');
+ await form.getByLabel('Құжаттың себебі',{exact:true}).fill('Checked actual delivery');
+ expect(state.requests.filter(r=>r.method!=='GET')).toHaveLength(0);
+ await preview(page);
+ expect(state.postCount).toBe(0);
+ await confirm(page);
+ await expect(page.getByTestId('attached-stock-order')).toHaveCount(0);
+ await expect(page.getByTestId('order-reconciliation-lines')).toBeVisible();
+ expect(state.movements[0].lines).toEqual([
+  {ingredient_id:'I-1',unit:'kg',quantity:'7.999999999',lot_id:'AF-1',expiry_date:'2026-01-31'},
+  {ingredient_id:'I-2',unit:'L',quantity:'0.25',lot_id:'AF-2',expiry_date:'2026-01-31'}]);
+ expect(state.movements[0].purchase_order).toEqual({plan_id:'PLAN-A',plan_version:2,supplier_id:'S-A'});
+});
+
+test('сверка остатков защищает начатый документ и скрывает подсказку для другой даты или нескольких партий',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('asboljam-language','ru'));
+ const state=await setup(page,'warehouse',false,[partialFlour]);
+ await page.goto(direct);
+ const form=doc(page),prepare=page.getByTestId('prepare-outstanding-lines');
+ const reason=form.getByLabel('Причина документа',{exact:true});
+ await reason.fill('Введено раньше');await expect(prepare).toBeDisabled();
+ await expect(reason).toHaveValue('Введено раньше');
+ await reason.fill('');await prepare.click();
+ const suggested=form.getByRole('button',{name:'Принят весь остаток · 7,999999999 kg'});
+ await expect(suggested).toBeVisible();
+ const day=form.locator('input[type="date"]').first();
+ await day.fill('2026-01-02');await expect(suggested).toHaveCount(0);
+ await day.fill(order.target_date);await expect(suggested).toBeVisible();
+ await form.locator('button').filter({hasText:'Добавить строку'}).click();
+ await form.getByLabel('Ингредиент 2',{exact:true}).selectOption('I-1');
+ await expect(suggested).toHaveCount(0);
+ await expect(prepare).toBeDisabled();
+ expect(state.requests.filter(r=>r.method!=='GET')).toHaveLength(0);
+});
+
+for(const rows of [
+ [{...partialFlour,short_qty:'10'}],
+ [partialFlour,{...partialOil,unit:'kg'}],
+ [partialFlour,partialFlour],
+ [{...partialFlour,received_qty:'10',short_qty:'0'}]
+]){
+ test('нет автозаполнения для неверной или уже закрытой позиции '+JSON.stringify(rows.map(r=>[r.ingredient_id,r.unit,r.short_qty])),async({page})=>{
+  await setup(page,'warehouse',false,rows);
+  await page.goto(direct);await expect(page.getByTestId('order-reconciliation')).toBeVisible();
+  await expect(page.getByTestId('prepare-outstanding-lines')).toHaveCount(0);
+ });
 }
 
 test('Кладовщик выбирает заявку, сверяет частичную поставку и явно проводит фактическую накладную',async({page})=>{
@@ -58,6 +133,7 @@ test('Прямая ссылка на другую страницу списка 
  await page.goto(direct);await expect(page.getByTestId('order-reconciliation')).toContainText('Действующих приходов по заявке нет');
  await expect(page.getByTestId('order-reconciliation')).toContainText('SYNTHETIC / DEMO');await expect(page.getByTestId('attach-stock-order')).toHaveCount(0);
  await expect(doc(page)).toHaveCount(0);
+ await expect(page.getByTestId('prepare-outstanding-lines')).toHaveCount(0);
  await page.goto(direct.replace('branch_id=B-1','branch_id=B-2'));await expect(page.getByText('Филиал или версия в ссылке не совпадают.',{exact:false})).toBeVisible();
  await expect(page.getByTestId('order-reconciliation')).toHaveCount(0);
  expect(state.requests.filter(r=>r.path.startsWith('/plans/'))).toHaveLength(0);

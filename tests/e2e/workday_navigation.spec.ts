@@ -86,3 +86,30 @@ test('nested deep links keep correct group after browser back and narrow screens
  await page.getByRole('dialog').getByRole('button',{name:'Склад',exact:true}).click();
  await expect(page).toHaveURL(/\/inventory$/);await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('command search opens a receipt within the selected branch and supports words in either language',async({page})=>{
+ await install(page);await page.goto('/data');
+ await page.getByLabel('Филиал',{exact:true}).selectOption('two');
+ const writes:string[]=[];
+ page.on('request',request=>{if(request.method()!=='GET'&&request.url().includes('/api/v1/'))writes.push(request.url())});
+ await page.getByRole('button',{name:'Поиск и команды',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Поиск и команды'}),input=dialog.getByRole('combobox');
+ await input.fill('қабылдау накладной');
+ await expect(dialog.getByRole('option')).toHaveCount(1);
+ await input.press('Tab');await expect(input).toBeFocused();
+ await input.press('Enter');
+ await expect(page).toHaveURL(/\/inventory\?task=receipt$/);
+ await expect(page.getByLabel('Филиал',{exact:true})).toHaveValue('two');
+ expect(writes).toEqual([]);
+});
+
+for(const role of ['warehouse','analyst'])test('command search exposes actions matching '+role,async({page})=>{
+ await install(page,role);await page.goto('/data');
+ const trigger=page.getByRole('button',{name:'Поиск и команды',exact:true});
+ await trigger.click();
+ const dialog=page.getByRole('dialog'),input=dialog.getByRole('combobox');
+ await input.fill('закрыть смену');await expect(dialog.getByRole('option')).toHaveCount(0);
+ await input.fill('накладной');await expect(dialog.getByRole('option')).toHaveCount(role==='warehouse'?1:0);
+ await input.fill('сроки годности');await expect(dialog.getByRole('option')).toHaveCount(1);
+ await input.press('Escape');await expect(trigger).toBeFocused();
+});
