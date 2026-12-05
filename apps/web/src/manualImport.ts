@@ -1,4 +1,5 @@
 import type {Context} from './shared';
+import {useLayoutEffect,useRef,useState} from 'react';
 
 export type ManualImportControl = {dirty: () => boolean; discard: () => void; saved: () => void};
 export type ManualImportProps = {
@@ -19,4 +20,28 @@ export function importDecimal(value: string) {
   if (digits.length > 13 || digits.length === 13 &&
       (digits > '1000000000000' || digits === '1000000000000' && /[1-9]/.test(fraction))) return null;
   return canonical;
+}
+
+export const catalogId=/^[A-Za-z0-9_-]{1,64}$/;
+export function importCount(value:string){
+ const digits=value.trim().replace(/^0+(?=\d)/,'');
+ return /^\d{1,10}$/.test(digits)&&(digits.length<10||digits<='1000000000')?digits:null;
+}
+
+export function manualCatalogAllowed(c:Context){
+ const dc=c.dataContext,source=dc?.source;
+ return c.user?.role==='admin'&&dc?.operations_enabled===true&&dc.branch_id===c.branch&&
+  (dc.data_origin==='SYNTHETIC'&&dc.usage_mode==='DEMO'&&source===null||
+   dc.data_origin==='REAL'&&source?.branch_id===c.branch&&!!source.source_id&&!!source.mapping_version&&
+    (dc.usage_mode==='TEST'&&source.purpose==='test_fixture'||dc.usage_mode==='PILOT'&&source.purpose==='pilot'));
+}
+
+export function useManualRow<T>(empty:()=>T,{onControl,onInvalidate}:ManualImportProps){
+ const [row,setRow]=useState<T>(empty),dirty=useRef(false);
+ useLayoutEffect(()=>{
+  onControl({dirty:()=>dirty.current,saved:()=>{dirty.current=false},discard:()=>{dirty.current=false;setRow(empty())}});
+  return ()=>onControl({dirty:()=>false,saved:()=>{},discard:()=>{}});
+ },[onControl,empty]);
+ function edit(fields:Partial<T>){dirty.current=true;onInvalidate();setRow(current=>({...current,...fields}))}
+ return {row,edit,setRow};
 }

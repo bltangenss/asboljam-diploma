@@ -1,5 +1,15 @@
 # AsBoljam — журнал прогресса
 
+## Поставщик без CSV и навигация склада по реальным правам
+
+**DONE.** Admin вводит поставщика и предложение через формы существующего preview/commit. Каталоги читаются полностью постранично; source/tenant/branch recheck, decimals и string ID сохраняются. Сумма упаковки точна до 18 десятичных знаков; offer lead вводится отдельно от обычного срока поставщика. После receipt можно добавить следующую запись. Existing pair не перезаписывается. Warehouse меню показывает Сегодня/Склад/Данные, разрешённые сменные листы и чтение банкетов. Команды и вторичные ссылки согласованы; запрещённая прямая ссылка объясняется до запроса чужого API. Forecast-return контекст не подтягивает запрещённые документы для warehouse.
+
+**TESTED.** Финальный Chrome `node node_modules/@playwright/test/cli.js test -c .cache/receipt-draft-dec05.cjs warehouse_navigation.spec.ts manual_supplier_entry.spec.ts manual_ingredient_entry.spec.ts --output .cache/catalog-warehouse-cross-role-dec06` — 15/15, 43 с. Матрица warehouse_navigation/workday_navigation/predas_shell — 16/16, 53,7 с. TypeScript — PASS. До финала исправлены устаревшее ожидание warehouse deep link и гонка fixture (ожидался запрос, а не ответ preview); отдельно точный продукт 999999999999.999999999 × 0.000000001 и 10^-18 — PASS.
+
+**TESTED — реальные API.** `python scripts/verify_pilot_browser.py --suite operations --case supplier_order --channel chrome --report .cache/warehouse-role-menu-live-dec06.json` — 1/1, 210,03 с: warehouse меню, чтение банкетов, прямой HTTP 403 на управленческую закупку, обычная приёмка. `verify_pilot_browser.run_case('manual_supplier_entry', which('node'), 'chrome', fresh_folder)` через .cache/diag_manual_supplier_dec06.py — 1/1 REAL/TEST; .cache/manual-supplier-browser-diagnostic-dec06.json. Поставщик 00081, kg/L предложения, 313.75/735.3 ₸ за пакет, min/max, lead0/2, replay без дублирования, склад/закупки не изменены. Первый CLI live отказал на test locator; исправленный обычный runner прошёл. Время успешного supplier live не измерялось. Case зарегистрирован для `--suite pilot --case manual_supplier_entry`.
+
+**NOT TESTED.** PostgreSQL, физическое устройство, облако. **IN PROGRESS.** Сравнение полной стоимости предложений и явное обновление сохранённой цены. **BLOCKED.** Нет.
+
 ## Предложения поставщиков: проверка источника и пакетная загрузка
 
 **DONE.** /suppliers читает предложения одним запросом для поставщиков текущей страницы и проверяет data_origin вложенных строк. Прежде на странице 200 поставщиков выполнялся 211 SELECT, а предложение REAL могло появиться в SYNTHETIC-ответе. Теперь число запросов не растёт с числом строк страницы, смешанный источник отклоняется. Пагинация supplier/ingredient стабильна по строковым ID. При конфликте справочника импорт больше не предлагает недоступный для этого вида correction; код ошибки и атомарность сохранены.

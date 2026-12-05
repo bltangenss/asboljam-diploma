@@ -115,6 +115,11 @@ test('changing units preserves separate drafts and rejects invalid limits before
 for(const role of ['manager','analyst','warehouse']){
  test(role+' cannot enter organization ingredient master data through a manual-entry deep link',async({page})=>{
   const state=fixture(role);await install(page,state);await page.goto(path);
+  if(role==='warehouse'){
+   await expect(page.getByRole('region',{name:'Ингредиенттерді қолмен енгізу'})).toHaveCount(0);
+   await page.getByRole('button',{name:'Қалдықтарды импорттау'}).click();
+   await expect(page.locator('.import-builder select').first()).toHaveValue('inventory_lots');
+  }
   await expect(page.locator('.import-builder')).toBeVisible();await expect(page.getByRole('region',{name:'Ингредиенттерді қолмен енгізу'})).toHaveCount(0);
   await expect(page.locator('.import-builder select').first().locator('option[value="ingredients"]')).toHaveCount(0);
   expect(state.requests.filter(r=>r.method!=='GET')).toEqual([]);

@@ -81,7 +81,8 @@ function StockWorkspace(c:StockProps) {
  const [recipeLocked,setRecipeLocked]=useState(false),[anchorLocked,setAnchorLocked]=useState(false);
  const [expectationLocked,setExpectationLocked]=useState(false);
  const [task,setTask]=useState<StockTask>(()=>taskFromUrl(c.route));
- const flowQuery=new URLSearchParams(c.route.split('?')[1]||''),forecastId=flowQuery.get('forecast')||'',productionId=flowQuery.get('production_plan_id')||'';
+ const flowQuery=new URLSearchParams(c.route.split('?')[1]||''),forecastId=c.user.role==='warehouse'?'':flowQuery.get('forecast')||'';
+ const productionId=c.user.role==='warehouse'?'':flowQuery.get('production_plan_id')||'';
  const production=useProductionPlan(c,forecastId,productionId),productionSuffix=productionQuery(productionId),productionBlocked=!!productionId&&!production.ready;
  // A URL is only a request to recover context. Never use it as proof of branch/date/readiness.
  const forecast=useData(forecastId?`/forecasts/${encodeURIComponent(forecastId)}?branch_id=${scope}`:null,c.revision);

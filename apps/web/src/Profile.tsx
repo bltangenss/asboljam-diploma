@@ -50,6 +50,6 @@ export default function Profile(c:Context&{cities:Record<string,Row>}){
    <summary><Sparkles size={18} aria-hidden="true"/><span><strong>{copy('Болжам нені ескереді','Что учитывает прогноз')}</strong><small>{copy('Мерекелер, Ораза, мектеп демалысы, күн бату, ауа райы — автоматты түрде. Қосымша ақпарат.','Праздники, Рамадан, каникулы, закат, погода — автоматически. Дополнительная информация.')}</small></span></summary>
    <FactorCatalogue {...c}/>
   </details>}
-  <p className="profile-audit"><ShieldCheck size={16} aria-hidden="true"/>{copy('Барлық шешімдер мен өзгерістер журналда сақталады.','Все решения и изменения сохраняются в журнале.')} <button className="text-button" onClick={()=>go('/audit')}>{copy('Әрекеттер журналы','Журнал действий')}<ArrowRight size={14}/></button></p>
+  {user.role!=='warehouse'&&<p className="profile-audit"><ShieldCheck size={16} aria-hidden="true"/>{copy('Барлық шешімдер мен өзгерістер журналда сақталады.','Все решения и изменения сохраняются в журнале.')} <button className="text-button" onClick={()=>go('/audit')}>{copy('Әрекеттер журналы','Журнал действий')}<ArrowRight size={14}/></button></p>}
  </div>;
 }

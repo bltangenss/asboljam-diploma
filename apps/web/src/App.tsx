@@ -8,6 +8,7 @@ import {BRAND,Logo} from './Logo';
 import {api,words,items,date,shiftDate,workspaceData,ErrorBox,type Lang,type Row,type Context,type WorkspaceSettings,type WorkspaceDataContext} from './shared';
 import Dashboard from './Dashboard';
 import {workdaySections,managementSection,sectionGroup,SectionNavigation} from './WorkdayNavigation';
+import {canOpenSection} from './roleNavigation';
 import Onboarding from './Onboarding';
 import {usePlanningScrollRestoration} from './planningNavigation';
 import {NavigationGuardDialog,useGuardedNavigation} from './navigationGuard';
@@ -163,8 +164,17 @@ export default function App() {
  const kk=lang==='kk';
  const unscoped=section==='settings'||section==='profile'||section==='audit';
  const canBootstrap=operations&&user.role==='admin'&&workspace?.onboarding.can_import_branches===true;
+ const sections=workdaySections.filter(group=>canOpenSection(user.role,group.key));
+ const kind=new URLSearchParams(route.split('?')[1]).get('kind');
+ const forbiddenImport=user.role==='warehouse'&&section==='imports'&&!!kind&&kind!=='inventory_lots';
  let content;
- if(section==='settings'||section==='profile')content=<Profile {...ctx} cities={cities}/>;
+ if(!canOpenSection(user.role,section)||forbiddenImport)content=<section className="alert info" role="status" data-testid="role-route-unavailable">
+  <p>{forbiddenImport?(kk?'Қойма қызметкері саналған қалдықтарды импорттай алады.':'Сотрудник склада может импортировать посчитанные остатки.'):
+   (kk?'Бұл бөлім рөліңізге қолжетімсіз.':'Этот раздел недоступен для вашей роли.')}</p>
+  <button type="button" className="text-button" onClick={()=>go(forbiddenImport?'/imports?kind=inventory_lots':'/dashboard')}>
+   {forbiddenImport?(kk?'Қалдықтарды импорттау':'Открыть импорт остатков'):(kk?'«Бүгін» бөліміне өту':'Перейти на «Сегодня»')}</button>
+ </section>;
+ else if(section==='settings'||section==='profile')content=<Profile {...ctx} cities={cities}/>;
  else if(unscoped)content=<Reference {...ctx} section={section}/>;
  else if(!workspace&&(workspaceLoading||!workspaceError))content=<div className="alert info" role="status"><span className="spinner"/>{t('workspaceLoading')}</div>;
  // Keep import receipts mounted when a post-commit refresh fails. Metadata errors
@@ -179,7 +189,7 @@ export default function App() {
  else content=section==='dashboard'?<Dashboard {...ctx}/>:section==='day-close'?<DayClose {...ctx}/>:section==='kitchen-losses'?<KitchenLosses {...ctx}/>:section==='cost-insights'?<CostInsights {...ctx}/>:section==='expiry-actions'?<ExpiryActions {...ctx}/>:section==='data'?<DataWorkspace {...ctx}/>:section==='sales'?<Sales {...ctx}/>:section==='forecasts'?<Forecasts {...ctx} id={id}/>:section==='procurement'?<Procurement {...ctx} id={id}/>:section==='imports'?<Imports {...ctx}/>:section==='reports'?<Reports {...ctx}/>:<Reference {...ctx} section={section}/>;
  const city=cities[branch],cityName=city?.name?.[kk?'kk':'ru'];
  const modeText=workspace?t(globalContext?.usage_mode==='TEST'?'testDataContext':globalContext?.usage_mode==='PILOT'?'pilotDataContext':synthetic?'syntheticOnly':globalContext?.data_origin==='REAL'?'realOnly':'dataSetupPending'):t('workspaceLoading');
- const activeGroup=sectionGroup(section)?.key;
+ const activeGroup=sectionGroup(section,user.role)?.key;
  const profileLabel=managementSection.label[kk?0:1];
  return <div className="app" key={user.organization_id+':'+user.id}>
   <a className="skip-link" href="#main">{kk?'Негізгі мазмұнға өту':'Перейти к содержимому'}</a>
@@ -188,7 +198,7 @@ export default function App() {
   <aside ref={drawerRef} id="workspace-navigation" inert={compact&&!drawer?true:undefined} aria-hidden={compact&&!drawer?true:undefined} role={drawer?'dialog':undefined} aria-modal={drawer?true:undefined} aria-label={kk?'Жұмыс мәзірі':'Рабочее меню'} className={'sidebar '+(drawer?'open':'')}>
    {drawer&&<button className="icon-button drawer-close" aria-label={kk?'Мәзірді жабу':'Закрыть меню'} onClick={()=>setDrawer(false)}><X/></button>}
    <a className="brand" href="/dashboard" aria-label={BRAND} onClick={event=>{event.preventDefault();drawerGo('/dashboard')}}><Logo size={30}/></a>
-   <nav aria-label={kk?'Бөлімдер':'Разделы'}>{workdaySections.map(({key,label,icon:Icon})=><button key={key} aria-current={activeGroup===key?'page':undefined} className={'nav-item '+(activeGroup===key?'active':'')} onClick={()=>drawerGo('/'+key)}><Icon size={19}/><span>{label[kk?0:1]}</span></button>)}
+   <nav aria-label={kk?'Бөлімдер':'Разделы'}>{sections.map(({key,label,icon:Icon})=><button key={key} aria-current={activeGroup===key?'page':undefined} className={'nav-item '+(activeGroup===key?'active':'')} onClick={()=>drawerGo('/'+key)}><Icon size={19}/><span>{label[kk?0:1]}</span></button>)}
     <button aria-current={activeGroup==='settings'?'page':undefined} className={'nav-item '+(activeGroup==='settings'?'active':'')} onClick={()=>drawerGo('/profile')}><UserRound size={19}/><span>{profileLabel}</span></button></nav>
    <div className="sidebar-bottom">
     <div className="sidebar-note"><strong>{branchName||organization?.name||'—'}</strong><span>{cityName||organization?.name||t('workspaceLoading')}</span></div>
@@ -202,7 +212,7 @@ export default function App() {
     <button className="icon-button mobile-menu" aria-label={kk?'Мәзірді ашу':'Открыть меню'} aria-expanded={drawer} aria-controls="workspace-navigation" onClick={()=>setDrawer(true)}><Menu/></button>
     <a className="brand header-brand" href="/dashboard" aria-label={BRAND} onClick={event=>{event.preventDefault();go('/dashboard')}}><Logo size={28}/></a>
     {/* Five plain sections in the order of the working day. */}
-    <nav className="app-nav" aria-label={kk?'Жұмыс күні':'Рабочий день'}>{workdaySections.map(({key,label,icon:Icon})=>{const active=activeGroup===key;return <button key={key} aria-current={active?'page':undefined} className={'app-nav-item'+(active?' active':'')} onClick={()=>go('/'+key)}><Icon size={17} aria-hidden="true"/><span>{label[kk?0:1]}</span></button>})}</nav>
+    <nav className="app-nav" aria-label={kk?'Жұмыс күні':'Рабочий день'}>{sections.map(({key,label,icon:Icon})=>{const active=activeGroup===key;return <button key={key} aria-current={active?'page':undefined} className={'app-nav-item'+(active?' active':'')} onClick={()=>go('/'+key)}><Icon size={17} aria-hidden="true"/><span>{label[kk?0:1]}</span></button>})}</nav>
     <div className="app-tools">
      <button className="command-trigger" aria-label={kk?'Іздеу және командалар':'Поиск и команды'} title="Ctrl K" onClick={()=>setPalette(true)}><Search size={17}/></button>
      {/* Each establishment works in its own cabinet. Its account sees only its name here;
@@ -233,7 +243,7 @@ export default function App() {
      home={()=>go('/dashboard')} reload={()=>navigation.request(()=>window.location.reload())}>{content}</RouteModule>
     <footer><span>{BRAND}<span className="footer-dot">·</span>{kk?'Ертеңгі сұранысты бүгін біліңіз':'Знайте завтрашний спрос сегодня'}</span><span>{!online&&<><WifiOff size={14}/>{kk?'Желі жоқ':'Нет сети'}<span className="footer-dot">·</span></>}{globalContext?.data_origin??'—'}</span></footer>
    </main>
-   <nav className="bottom-nav" aria-label={kk?'Жылдам навигация':'Быстрая навигация'}>{workdaySections.filter(({key})=>key!=='data').map(({key,label,icon:Icon})=><button aria-current={activeGroup===key?'page':undefined} className={activeGroup===key?'active':''} key={key} onClick={()=>go('/'+key)}><Icon size={20}/><span>{label[kk?0:1]}</span></button>)}<button onClick={()=>setDrawer(true)}><Menu size={20}/><span>{kk?'Тағы':'Ещё'}</span></button></nav>
+   <nav className="bottom-nav" aria-label={kk?'Жылдам навигация':'Быстрая навигация'}>{sections.filter(({key})=>key!=='data'||user.role==='warehouse').map(({key,label,icon:Icon})=><button aria-current={activeGroup===key?'page':undefined} className={activeGroup===key?'active':''} key={key} onClick={()=>go('/'+key)}><Icon size={20}/><span>{label[kk?0:1]}</span></button>)}<button onClick={()=>setDrawer(true)}><Menu size={20}/><span>{kk?'Тағы':'Ещё'}</span></button></nav>
   </div>
   <CommandPalette open={palette} close={()=>setPalette(false)} go={go} lang={lang} setLang={setLang} role={user.role}/>
   {navigation.prompt&&<NavigationGuardDialog prompt={navigation.prompt} lang={lang} close={navigation.close} discard={navigation.discard}/>}

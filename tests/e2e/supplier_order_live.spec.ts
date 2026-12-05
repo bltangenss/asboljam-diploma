@@ -127,6 +127,14 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   await w.goto('/dashboard');
   const warehouseHome=w.getByTestId('warehouse-today');
   await expect(warehouseHome.getByRole('button',{name:'Оформить приход'})).toBeVisible();
+  await expect(w.getByRole('navigation',{name:'Рабочий день',exact:true}).getByRole('button')).toHaveText(['Сегодня','Склад','Данные']);
+  await w.getByRole('navigation',{name:'Навигация раздела'}).getByRole('link',{name:'Банкеты и заказы'}).click();
+  await expect.poll(()=>warehouseReads.includes('/api/v1/meal-reservations')).toBe(true);
+  await w.goto('/procurement/'+planId);
+  await expect(w.getByTestId('role-route-unavailable')).toContainText('Этот раздел недоступен для вашей роли.');
+  expect(warehouseReads).not.toContain('/api/v1/plans/'+planId);
+  expect((await w.request.get('/api/v1/plans/'+planId)).status()).toBe(403);
+  await w.getByRole('button',{name:'Перейти на «Сегодня»'}).click();
   await warehouseHome.getByRole('button',{name:/Заявки к проверке/}).click();
   expect(warehouseReads).not.toContain('/api/v1/dashboard');
   expect(warehouseReads).toContain('/api/v1/stock/order-receipt-register');

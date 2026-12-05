@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef,useState} from 'react';
-import {importDecimal,type ManualImportProps} from './manualImport';
+import {catalogId,importCount,importDecimal,manualCatalogAllowed,type ManualImportProps} from './manualImport';
 
 type Unit='kg'|'L';
 type Measures={price:string;capacity:string};
@@ -7,12 +7,6 @@ type Entry={key:string;id:string;name:string;unit:Unit|'';days:string;percent:st
 const blank=():Entry=>({key:crypto.randomUUID(),id:'',name:'',unit:'',days:'',percent:'',
  measures:{kg:{price:'',capacity:''},L:{price:'',capacity:''}}});
 const header='ingredient_id,ingredient_name,unit,reference_cost_kzt,shelf_life_days,yield_factor,storage_capacity,data_origin';
-const allowedId=/^[A-Za-z0-9_-]{1,64}$/;
-
-function shelfDays(value:string){
- const digits=value.trim().replace(/^0+(?=\d)/,'');
- return /^\d{1,10}$/.test(digits)&&(digits.length<10||digits<='1000000000')?digits:null;
-}
 function yieldFactor(value:string){
  const percent=importDecimal(value.trim());
  if(percent===null)return null;
@@ -26,9 +20,9 @@ function yieldFactor(value:string){
 }
 function check(row:Entry){
  const amounts=row.unit?row.measures[row.unit]:null;
- return {id:allowedId.test(row.id.trim()),name:!!row.name.trim()&&Array.from(row.name.trim()).length<=255,
+ return {id:catalogId.test(row.id.trim()),name:!!row.name.trim()&&Array.from(row.name.trim()).length<=255,
   price:amounts&&importDecimal(amounts.price.trim()),capacity:amounts&&importDecimal(amounts.capacity.trim()),
-  days:shelfDays(row.days),factor:yieldFactor(row.percent)};
+  days:importCount(row.days),factor:yieldFactor(row.percent)};
 }
 
 export default function IngredientEntry({c,disabled,confirmed,onControl,onInvalidate,onPreview,onNew}:ManualImportProps){
@@ -60,11 +54,7 @@ export default function IngredientEntry({c,disabled,confirmed,onControl,onInvali
   const remaining=rows.filter((_,i)=>i!==index);
   focusKey.current=remaining[Math.min(index,remaining.length-1)].key;change(remaining);
  }
- const dc=c.dataContext,origin=dc?.data_origin,source=dc?.source;
- const allowed=c.user?.role==='admin'&&dc?.operations_enabled===true&&dc.branch_id===c.branch&&
-  (origin==='SYNTHETIC'&&dc.usage_mode==='DEMO'&&source===null||
-  origin==='REAL'&&source?.branch_id===c.branch&&!!source.source_id&&!!source.mapping_version&&
-  (dc.usage_mode==='TEST'&&source.purpose==='test_fixture'||dc.usage_mode==='PILOT'&&source.purpose==='pilot'));
+ const dc=c.dataContext,origin=dc?.data_origin,allowed=manualCatalogAllowed(c);
  const checked=rows.map(check);
  const ids=rows.map(row=>row.id.trim()).filter(Boolean);
  const duplicate=ids.length!==new Set(ids).size;

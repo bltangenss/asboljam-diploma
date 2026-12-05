@@ -1,0 +1,102 @@
+import {expect, test} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {navigate, ru} from './ownerPriceNavigation';
+
+test.skip(!process.env.PREDAS_SUPPLIER_ENTRY_FIXTURE, 'Requires a new artificial REAL/TEST kitchen');
+
+test('admin checks and saves a supplier and two exact offers without placing an order or changing stock', async ({page}) => {
+  const fixture = JSON.parse(readFileSync(process.env.PREDAS_SUPPLIER_ENTRY_FIXTURE!, 'utf8'));
+  expect(path.resolve(fixture.database).startsWith(path.resolve('.cache') + path.sep)).toBe(true);
+  expect([fixture.data_origin, fixture.usage_mode]).toEqual(['REAL', 'TEST']);
+  await page.setViewportSize({width: 390, height: 844});
+  await page.addInitScript(() => localStorage.setItem('asboljam-language', 'ru'));
+  await page.goto('/');
+  await page.locator('input[type=email]').fill(fixture.email);
+  await page.locator('input[type=password]').fill(fixture.password);
+  await page.getByRole('button', {name: 'Войти в систему', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Сегодня', exact: true})).toBeVisible();
+  const branch = encodeURIComponent(fixture.branch_id);
+  async function getRows(kind: string) {
+    const response = await page.request.get('/api/v1/' + kind + '?branch_id=' + branch + '&limit=200');
+    expect(response.status(), kind).toBe(200);
+    const result = await response.json();
+    expect(result.next_cursor).toBeNull();
+    return result.items as Record<string, unknown>[];
+  }
+  const snapshot = await getRows('inventory');
+  const purchases = await getRows('plans');
+  const supplierId = '00081';
+  const newSuppliers = async () => (await getRows('suppliers')).filter(row => row.supplier_id === supplierId);
+  const newOffers = async () => (await getRows('supplier_offers')).filter(row => row.supplier_id === supplierId);
+  expect(await newSuppliers()).toEqual([]);
+  const review = page.locator('.import-review');
+  async function preview(button: string, kind: string) {
+    const sent = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/imports/preview' && r.request().method() === 'POST');
+    await page.getByRole('button', {name: button, exact: true}).click();
+    const response = await sent;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON().source).toMatchObject(fixture.source);
+    const result = await response.json();
+    expect(result).toMatchObject({kind, valid: true, can_commit: true, counts: {new: 1}});
+    return result.id as string;
+  }
+  async function commit(batch: string) {
+    const route = '/api/v1/imports/' + batch + '/commit';
+    const saved = page.waitForResponse(r => new URL(r.url()).pathname === route && r.request().method() === 'POST');
+    await review.getByRole('button', {name: 'Импортировать', exact: true}).click();
+    const response = await saved;
+    expect(response.status()).toBe(200);
+    const receipt = await response.json();
+    expect(receipt).toMatchObject({id: batch, inserted_rows: 1, updated_rows: 0, status: 'committed'});
+    await expect(review.getByRole('heading', {name: 'Данные сохранены'})).toBeVisible();
+    const headers = await response.request().allHeaders();
+    const replay = await page.request.post(route, {headers: {Origin: new URL(page.url()).origin,
+      'X-CSRF-Token': headers['x-csrf-token'], 'Idempotency-Key': headers['idempotency-key']}});
+    expect(replay.status()).toBe(200);
+    expect(await replay.json()).toEqual(receipt);
+  }
+  await navigate(page, ru, 'data');
+  await page.getByText('Справочники и первая загрузка', {exact: true}).click();
+  await page.locator('a[href="/imports?kind=suppliers&entry=suppliers"]').click();
+  const supplier = page.getByRole('region', {name: 'Ручной ввод поставщика', exact: true});
+  await supplier.getByLabel('Код поставщика').fill(supplierId);
+  await supplier.getByLabel('Название поставщика').fill('Сынақ, "Поставка"');
+  await supplier.getByLabel('Срок поставки по умолчанию, дней').fill('2');
+  const supplierBatch = await preview('Проверить поставщика', 'suppliers');
+  expect(await newSuppliers()).toEqual([]);
+  await commit(supplierBatch);
+  expect(await newSuppliers()).toEqual([expect.objectContaining({supplier_name: 'Сынақ, "Поставка"', lead_time_days: 2, offers: []})]);
+  await review.getByRole('button', {name: 'Добавить предложение поставщика', exact: true}).click();
+  const entries = [
+    {id: fixture.ingredient_id, unit: 'kg', quantity: '2.5', price: '125.50', packCost: '313.75', lead: 0},
+    {id: fixture.supplier_order.extra_ingredient_id, unit: 'L', quantity: '0.75', price: '980.40', packCost: '735.3', lead: 2},
+  ];
+  for (const [index, entry] of entries.entries()) {
+    if (index) await page.goto('/imports?kind=supplier_offers&entry=supplier-offers');
+    const form = page.getByRole('region', {name: 'Ручной ввод предложения', exact: true});
+    await expect(form).toBeVisible();
+    await expect(form.getByRole('combobox')).toHaveCount(2);
+    await form.getByRole('combobox', {name: /^Поставщик/}).selectOption(supplierId);
+    await form.getByRole('combobox', {name: /^Ингредиент/}).selectOption(entry.id);
+    await form.getByLabel('Количество в упаковке, ' + entry.unit).fill(entry.quantity.replace('.', ','));
+    await form.getByLabel('Цена за 1 ' + entry.unit + ', ₸').fill(entry.price.replace('.', ','));
+    await form.getByLabel('Минимум упаковок').fill('2');
+    await form.getByLabel('Максимум упаковок').fill('8');
+    await form.getByLabel('Срок по предложению, дней').fill(String(entry.lead));
+    await expect(form.getByTestId('supplier-pack-cost')).toHaveText(entry.packCost + ' ₸');
+    const batch = await preview('Проверить предложение', 'supplier_offers');
+    expect(await newOffers()).toHaveLength(index);
+    await commit(batch);
+    const offers = await newOffers();
+    expect(offers).toHaveLength(index + 1);
+    const offer = offers.find(row => row.ingredient_id === entry.id);
+    expect(offer).toMatchObject({supplier_id: supplierId, ingredient_id: entry.id, data_origin: 'REAL',
+      pack_qty: entry.quantity, min_packs: 2, max_packs: 8, lead_time_days: entry.lead, unit: entry.unit});
+    expect(typeof offer?.unit_cost_kzt).toBe('string');
+    expect(String(offer?.unit_cost_kzt).replace(/0+$/, '')).toBe(entry.price.replace(/0+$/, ''));
+  }
+  expect((await newSuppliers())[0].offers).toHaveLength(2);
+  expect(await getRows('inventory')).toEqual(snapshot);
+  expect(await getRows('plans')).toEqual(purchases);
+});

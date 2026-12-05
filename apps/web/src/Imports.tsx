@@ -7,6 +7,8 @@ import PosImportWizard from './PosImportWizard';
 import StockCountEntry from './StockCountEntry';
 import MenuEntry from './MenuEntry';
 import IngredientEntry from './IngredientEntry';
+import SupplierEntry from './SupplierEntry';
+import SupplierOfferEntry from './SupplierOfferEntry';
 import BranchEntry,{firstBranchScope,matchesBranchImportSource,matchesFirstBranchPreview} from './BranchEntry';
 import {type ManualImportControl} from './manualImport';
 
@@ -20,6 +22,11 @@ const manualForms={
  ingredients:{kind:'ingredients',Form:IngredientEntry,step:['Ингредиенттерді енгізу','Ввод ингредиентов'],filename:['Қолмен енгізілген ингредиенттер','Ингредиенты, введённые вручную'],
   title:['Ингредиенттерді қолмен қосу','Добавить ингредиенты вручную'],hint:['Шикізаттың бірлігін, сақтау шарттары мен шығымын енгізіп, сақтау алдында тексеріңіз.','Укажите единицы учёта, условия хранения и выход сырья. Проверьте строки перед сохранением.'],
   source:'manual_ingredients'},
+ suppliers:{kind:'suppliers',Form:SupplierEntry,step:['Жеткізушіні енгізу','Ввод поставщика'],filename:['Қолмен енгізілген жеткізуші','Поставщик, введённый вручную'],
+  title:['Жеткізуші қосу','Добавить поставщика'],hint:['Жеткізушінің коды мен әдеттегі жеткізу мерзімін тексеріңіз.','Проверьте код и обычный срок доставки поставщика.'],source:'manual_suppliers'},
+ 'supplier-offers':{kind:'supplier_offers',Form:SupplierOfferEntry,step:['Ұсынысты енгізу','Ввод предложения'],filename:['Қолмен енгізілген ұсыныс','Предложение, введённое вручную'],
+  title:['Жеткізуші ұсынысын қосу','Добавить предложение поставщика'],hint:['Қаптаманы, бірлік бағасын және жеткізу мерзімін сақтар алдында тексеріңіз.',
+   'Проверьте упаковку, цену за единицу и срок поставки перед сохранением.'],source:'manual_supplier_offers'},
  count:{kind:'inventory_lots',Form:StockCountEntry,step:['Қалдықтарды енгізу','Ввод остатков'],filename:['Қолмен саналған қалдықтар','Ручной пересчёт остатков'],
   title:null,hint:['Өлшенген қалдықтарды енгізіңіз. Жолдарды тексеріп, сақтауды растаңыз.','Введите измеренные остатки. Проверьте строки, затем подтвердите сохранение.'],
   source:null},
@@ -61,10 +68,10 @@ export default function Imports(c:Context) {
  const {t,lang,branch,user,online}=c;
  const kk=lang==='kk',copy=(kkText:string,ruText:string)=>kk?kkText:ruText;
  const returnQuery=new URLSearchParams(c.route.split('?')[1]||''),returnSection=returnQuery.get('return');
- const returnAllowed=returnQuery.get('return_branch')===branch&&['inventory','forecasts'].includes(returnSection||'');
+ const returnAllowed=returnQuery.get('return_branch')===branch&&(returnSection==='inventory'||returnSection==='forecasts'&&user?.role!=='warehouse');
  const returnForecast=returnQuery.get('forecast')||'';
  const returnProduction=returnQuery.get('production_plan_id')||'';
- const validReturnForecast=/^[A-Za-z0-9_-]{1,128}$/.test(returnForecast);
+ const validReturnForecast=user?.role!=='warehouse'&&/^[A-Za-z0-9_-]{1,128}$/.test(returnForecast);
  const returnPlanQuery=validReturnForecast&&/^[A-Za-z0-9_-]{1,128}$/.test(returnProduction)?'&production_plan_id='+encodeURIComponent(returnProduction):'';
  const returnPath=returnAllowed?'/'+returnSection+(returnSection==='inventory'&&validReturnForecast?'?forecast='+encodeURIComponent(returnForecast)+returnPlanQuery:''):null;
  const kindName=(value:string)=>schemaCopy[value]?.name[kk?0:1]||value;
@@ -95,6 +102,8 @@ export default function Imports(c:Context) {
   if(kind==='branches'&&bootstrap&&returnQuery.get('entry')==='first-branch')return 'first-branch';
   if(kind==='inventory_lots'&&returnQuery.get('entry')==='count')return 'count';
   if(kind==='ingredients'&&user?.role==='admin'&&returnQuery.get('entry')==='ingredients')return 'ingredients';
+  if(kind==='suppliers'&&user?.role==='admin'&&returnQuery.get('entry')==='suppliers')return 'suppliers';
+  if(kind==='supplier_offers'&&user?.role==='admin'&&returnQuery.get('entry')==='supplier-offers')return 'supplier-offers';
   if(kind==='meals'&&user?.role==='admin'&&(returnQuery.get('entry')==='menu'||
      (c.workspace?.onboarding.needs_menu&&!returnQuery.has('entry')&&!returnQuery.has('kind'))))return 'menu';
   return null;
@@ -102,7 +111,7 @@ export default function Imports(c:Context) {
  const countMode=manualEntry==='count',menuMode=manualEntry==='menu',ingredientMode=manualEntry==='ingredients';
  const firstBranchMode=manualEntry==='first-branch';
  const manual=manualEntry&&manualForms[manualEntry],ManualForm=manual?.Form;
- const catalogEntry=kind==='meals'?'menu':kind==='ingredients'?'ingredients':null;
+ const catalogEntry=kind==='meals'?'menu':kind==='ingredients'?'ingredients':kind==='suppliers'?'suppliers':kind==='supplier_offers'?'supplier-offers':null;
  const manualControl=useRef<ManualImportControl>({dirty:()=>false,discard:()=>{},saved:()=>{}}),manualConfirmed=useRef(false),enteringManual=useRef(false);
  const setManualControl=useCallback((value:ManualImportControl)=>{manualControl.current=value},[]);
  const history=useData(`/imports?limit=20&cursor=${cursor||'0'}`,historyRevision+c.revision);
@@ -194,7 +203,10 @@ export default function Imports(c:Context) {
  function errorGuidance(row:Row) {
   if(row.code==='UNKNOWN_REFERENCE')return copy('Кодты тиісті анықтамалықтан тексеріңіз. Қажетті жазбаны алдымен импорттаңыз.','Проверьте код в соответствующем справочнике. Сначала импортируйте недостающую запись.');
   if(row.code==='INVALID_COLUMNS'||row.code==='EXTRA_COLUMNS')return copy('Осы дерек түрінің CSV үлгісін жүктеп, барлық баған атауын дәл сақтаңыз.','Скачайте шаблон выбранного типа данных и сохраните точные названия всех колонок.');
-  if(row.code==='DUPLICATE_KEY'||row.code==='DUPLICATE_CONFLICT')return copy('Бір кілті бар қайталанған жолдарды тексеріңіз. Бар мәнді өзгерту үшін түзету режимін қолданыңыз.','Проверьте строки с одинаковым ключом. Для изменения сохранённых значений используйте режим исправления.');
+  if(row.code==='DUPLICATE_KEY'||row.code==='DUPLICATE_CONFLICT')return correctionKinds.includes(preview?.kind||kind)?
+   copy('Бір кілті бар қайталанған жолдарды тексеріңіз. Бар мәнді өзгерту үшін түзету режимін қолданыңыз.','Проверьте строки с одинаковым ключом. Для изменения сохранённых значений используйте режим исправления.'):
+   copy('Бірдей коды немесе кодтар жұбы бар жолдарды анықтамалықтағы жазбамен салыстырыңыз. Жаңа жазбаға бірегей кілт керек.',
+    'Сверьте одинаковые коды или пары кодов с записью в справочнике. Для новой записи нужен уникальный ключ.');
   if(row.code==='UNIT_MISMATCH')return copy('Өлшем бірлігі ингредиент анықтамалығымен дәл сәйкес болуы керек: kg немесе L.','Единица должна совпадать со справочником ингредиентов: kg или L.');
   if(row.code==='SALES_EXCEED_AVAILABLE')return copy('Сатылған порция саны қолжетімді порциядан аспауы керек.','Проданных порций не может быть больше доступных.');
   if(row.code==='BRANCH_FORBIDDEN')return copy('Осы бөлімшеге рұқсатты әкімшіден сұраңыз.','Запросите у администратора доступ к этому филиалу.');
@@ -212,7 +224,7 @@ export default function Imports(c:Context) {
   if(!canImport||!types.includes(kind)||!csvText||pending.current||!online||manualEntry&&c.workspaceBlocked)return;
   requestManualFocus();
   const effectiveSource=!real&&manual?.source?manual.source:sourceId;
-  const effectiveMapping=(ingredientMode||firstBranchMode)&&!real?'canonical-v1':mappingVersion;
+  const effectiveMapping=(ingredientMode||firstBranchMode||manualEntry==='suppliers'||manualEntry==='supplier-offers')&&!real?'canonical-v1':mappingVersion;
   if(!sourceCode.test(effectiveSource)||!sourceCode.test(effectiveMapping)||(declaredHash&&!/^[a-fA-F0-9]{64}$/.test(declaredHash))){setError(t('importSourceInvalid'));return}
   if(real&&(!configuredSource||sourceId!==configuredSource.source_id||mappingVersion!==configuredSource.mapping_version)){setError(t('importSourceInvalid'));return}
   if(mode==='correction'&&(!correctionKinds.includes(kind)||reason.trim().length<3)){setError(t('importReasonRequired'));return}
@@ -291,7 +303,7 @@ export default function Imports(c:Context) {
  const steps=[copy('Дерек түрі','Тип данных'),manual?.step[kk?0:1]||copy('CSV файлы','Файл CSV'),copy('Тексеру','Проверка'),copy('Сақтау','Сохранение')];
  const currentStep=done?4:readyToSave?3:preview?2:text?2:1;
  const nextRoute:Record<string,string>={daily_sales:'/sales',inventory_lots:'/inventory',recipes:'/recipes',supplier_offers:'/suppliers',suppliers:'/suppliers',branches:'/dashboard',meals:menuMode?'/day-close':'/sales',ingredients:ingredientMode?'/recipes':'/inventory',calendar:'/dashboard',day_factors:'/data'};
- const nextLabel:Record<string,string>={...(menuMode&&{meals:copy('Ауысымды толтыруға өту','Перейти к заполнению смены')}),...(ingredientMode&&{ingredients:copy('Рецепттерге өту','Перейти к рецептам')}),daily_sales:copy('Сатылымды қарау','Посмотреть продажи'),inventory_lots:copy('Қалдықтарды қарау','Посмотреть остатки'),recipes:copy('Рецепттерді қарау','Посмотреть рецепты'),supplier_offers:copy('Ұсыныстарды қарау','Посмотреть предложения'),suppliers:copy('Жеткізушілерді қарау','Посмотреть поставщиков'),day_factors:copy('Факторларды қарау','Посмотреть факторы')};
+ const nextLabel:Record<string,string>={...(menuMode&&{meals:copy('Ауысымды толтыруға өту','Перейти к заполнению смены')}),...(ingredientMode&&{ingredients:copy('Рецепттерге өту','Перейти к рецептам')}),daily_sales:copy('Сатылымды қарау','Посмотреть продажи'),inventory_lots:copy('Қалдықтарды қарау','Посмотреть остатки'),recipes:copy('Рецепттерді қарау','Посмотреть рецепты'),supplier_offers:copy('Ұсыныстарды қарау','Посмотреть предложения'),suppliers:manualEntry==='suppliers'?copy('Жеткізуші ұсынысын қосу','Добавить предложение поставщика'):copy('Жеткізушілерді қарау','Посмотреть поставщиков'),day_factors:copy('Факторларды қарау','Посмотреть факторы')};
  const savedReturnPath=ingredientMode||firstBranchMode?null:returnPath;
  const importedBranch=firstBranchMode&&done&&preview?.kind==='branches'&&preview.branch_ids?.length===1?preview.branch_ids[0]:null;
  const firstBranchReady=Boolean(importedBranch&&branch===importedBranch&&user?.role==='admin'&&user.branch_ids.includes(importedBranch)&&
@@ -309,6 +321,10 @@ export default function Imports(c:Context) {
   try{await c.refreshWorkspace()}catch(error){if(current())setError(explain(error))}finally{finish(current)}
  }
  function openImportedData(){
+  if(manualEntry==='suppliers'&&done&&preview?.kind==='suppliers'&&!savedReturnPath){
+   manualControl.current.discard();resetPreview();setText('');setFilename('');setFileSize(null);setDeclaredHash('');setCorrectsBatch('');
+   setKind('supplier_offers');setManualEntry('supplier-offers');c.go('/imports?kind=supplier_offers&entry=supplier-offers');return;
+  }
   if(firstBranchMode){
    if(!firstBranchReady)return;
    manualControl.current.discard();resetPreview();setText('');setFilename('');setFileSize(null);setDeclaredHash('');setCorrectsBatch('');
@@ -337,7 +353,8 @@ export default function Imports(c:Context) {
    {canImport&&mode==='correction'&&<><div className="alert info">{t('importCorrectionHint')}{correctsBatch&&<span> · {t('importCorrects')}: {correctsBatch}</span>}</div><label>{t('importCorrectionReason')}<input aria-label={t('importCorrectionReason')} minLength={3} maxLength={1000} value={reason} disabled={locked} onChange={event=>{resetPreview();setReason(event.target.value)}}/></label>{reason.trim().length<3&&<p className="muted">{t('importReasonRequired')}</p>}</>}
    <div className="import-section-heading"><span className="import-section-number">02</span><div><h2>{menuMode?copy('Мәзірдегі тағамдар','Блюда в меню'):countMode?copy('Бастапқы қалдықты енгізіңіз','Введите начальные остатки'):manual?.step[kk?0:1]||copy('Файлды таңдаңыз','Выберите файл')}</h2><p>{copy('Тексеру деректерді сақтамайды. Нәтижесін алдымен көресіз.','Проверка ещё не сохраняет данные. Сначала вы увидите результат.')}</p></div></div>
    {canImport&&catalogEntry&&user?.role==='admin'&&mode==='append'&&<div className="pos-mode" role="group"
-    aria-label={catalogEntry==='menu'?copy('Мәзірді енгізу тәсілі','Способ ввода меню'):copy('Ингредиенттерді енгізу тәсілі','Способ ввода ингредиентов')}>
+    aria-label={catalogEntry==='menu'?copy('Мәзірді енгізу тәсілі','Способ ввода меню'):catalogEntry==='ingredients'?copy('Ингредиенттерді енгізу тәсілі','Способ ввода ингредиентов'):
+     catalogEntry==='suppliers'?copy('Жеткізушілерді енгізу тәсілі','Способ ввода поставщиков'):copy('Ұсыныстарды енгізу тәсілі','Способ ввода предложений')}>
     <button className="button secondary" disabled={locked} aria-pressed={manualEntry===catalogEntry} onClick={()=>chooseManual(catalogEntry)}>{copy('Қолмен енгізу','Ввести вручную')}</button>
     <button className="button secondary" disabled={locked} aria-pressed={manualEntry!==catalogEntry} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button></div>}
    {canImport&&kind==='inventory_lots'&&mode==='append'&&<div className="pos-mode" role="group" aria-label={copy('Қалдықтарды енгізу тәсілі','Способ ввода остатков')}><button className="button secondary" disabled={locked} aria-pressed={!countMode} onClick={()=>chooseManual(null)}>{copy('CSV файлы','Файл CSV')}</button><button className="button secondary" disabled={locked} aria-pressed={countMode} onClick={()=>chooseManual('count')}>{copy('Қолмен енгізу','Ввести вручную')}</button></div>}
