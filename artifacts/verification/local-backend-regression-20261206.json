@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "scope": "Local Windows Python regression; no deployment, PostgreSQL or physical device validation",
+  "started_at": "2026-12-06T01:03:20+05:00",
+  "finished_at": "2026-12-06T01:28:31+05:00",
+  "full_run": {
+    "command": "python -X utf8 -m unittest discover -s tests -p \"test_*.py\" -v",
+    "exit_code": 1,
+    "tests": 1269,
+    "passed": 1266,
+    "failures": 1,
+    "errors": 0,
+    "skipped": 2,
+    "reported_seconds": 1492.179,
+    "wall_seconds": 1510.722,
+    "local_log": ".cache/dec06-backend-regression.log"
+  },
+  "failure": {
+    "test": "test_ui_copy.UiCopyTests.test_general_api_refusals_have_kazakh_and_russian_copy",
+    "cause": "Missing shared KK/RU message for SUPPLIER_OFFER_PRICE_ONLY",
+    "fix": "Added the error message to apps/web/src/shared.tsx"
+  },
+  "focused_rerun": {
+    "command": "PYTHONPATH=tests python -X utf8 -m unittest -v test_ui_copy",
+    "tests": 2,
+    "passed": 2,
+    "exit_code": 0,
+    "reported_seconds": 0.104,
+    "local_log": ".cache/dec06-backend-regression-ui-copy.log"
+  },
+  "skipped": [
+    {
+      "test": "test_local_startup.LocalShutdownTests.test_lifetime_receipt_rejects_another_identity_then_stops_the_correct_process",
+      "reason": "Linux process identity"
+    },
+    {
+      "test": "test_worker_shutdown.WorkerShutdownTests.test_real_sigterm_drains_child_process_and_keeps_heartbeat_until_publication",
+      "reason": "Real SIGTERM drain uses POSIX; Windows termination forcibly kills the process"
+    }
+  ],
+  "limitations": [
+    "Full run was not repeated after the localized-copy fix.",
+    "Supplier offer price history registration was added after this run; it requires separate focused verification.",
+    "Synthetic and isolated REAL/TEST fixtures are not production enterprise evidence."
+  ]
+}
