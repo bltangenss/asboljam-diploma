@@ -1,5 +1,15 @@
 # AsBoljam — журнал прогресса
 
+## 2026-12-06 · исправление ошибочного количества партии без CSV
+
+DONE: CTA партии в полке/таблице и ручная форма inventory_lots correction, только количество существующего exact-date key. Причина, before/after review и commit остаются явными. Роли admin/manager/warehouse; полный набор строк среза проверяется по пагинации/датам/ключам/origin, cap10000/timeout30s и максимум100 видимых вариантов с поиском. Значения decimal exact, кг/литры раздельно, исходные нули кодов сохранены. Повреждённый/чужой preview или receipt, изменённый before, лишнее legacy-поле, пропуск/дубликат блокируют запись. Повтор после потери ответа сверяет тот же receipt; переход в другой филиал не уносит старые значения. Обычный price correction workflow сохранён. Движения, основания и утверждённая история не меняются. До preview сверяются видимые значения; API hash+revision CAS/ABA защищает интервал preview→commit.
+
+TESTED: Chrome stock_count_correction + stock_count_entry + supplier_offer_price — 26/26, 1.9 min; финальные 7/7 correction после дополнительных branch/legacy проверок — 48.2 s. `node node_modules/typescript/bin/tsc --noEmit` PASS. `.cache/stock-count-correction-390-dec06.png` просмотрен: точный ввод, срок и кнопка доступны на390px.
+
+TESTED live: изолированный REAL/TEST local API+Chrome, stock_count_entry 1/1 62.94s (.cache/stock-count-correction-live-dec06.json); stock_count_entry_first_date 1/1 81.34s (.cache/stock-count-correction-first-date-final-dec06.json); `.venv\Scripts\python.exe -X utf8 scripts/verify_pilot_browser.py --suite isolated --case stock_count_entry --production-web --channel chrome --report .cache/stock-count-correction-production-web-dec06.json` — 1/1 51.16s, skipped0. Количество0.123456789kg→0.000000001kg, одна новая ревизия, повтор с тем же ключом без второго изменения; планы/движения/основания/задачи прежние. Первый срез и возврат к его точной дате также проверены.
+
+NOT TESTED: физический телефон, PostgreSQL, deployment. Исходный GET /inventory не является атомарным версионным снимком; не заявлена ABA-защита до формирования preview. Печатный лист пересчёта подготовлен отдельным изменением и в этот commit не входит.
+
 ## 2026-12-06 · история предложения поставщика по подтверждённым ревизиям
 
 DONE: read-only price-history API одной пары supplier/ingredient, org/branch/roles/source, повторяемый snapshot, keyset/head cursor. Проверены текущий хеш, цепочка и границы ревизий, автор/причина/источник импорта; история не читает raw rows/summary ImportBatch. REAL legacy без доказательства цены/единицы сообщает unverified; первоначальная дата SYNTHETIC seed не выдумывается. Интерфейс KK/RU открывается без количества либо из строки сравнения, проверяет ответы, показывает автора, причину и время записи, раскрывает длинную причину и возвращает фокус после закрытия. Изменившаяся история требует обновить head. Ни новый заказ, ни приход не создаются. OpenAPI +4 общих локализованных отказа обновлены.

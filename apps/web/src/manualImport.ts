@@ -1,14 +1,16 @@
 import type {Context} from './shared';
 import type {OfferPriceBasis} from './supplierOfferPriceBasis';
+import type {StockCountBasis} from './stockCountCorrectionBasis';
 import {useLayoutEffect,useRef,useState} from 'react';
 
 export type ManualImportControl = {dirty: () => boolean; discard: () => void; saved: () => void};
+export type ManualCorrectionBasis=OfferPriceBasis|StockCountBasis;
 export type ManualImportProps = {
   c: Context;
   disabled: boolean;
   confirmed: boolean;
   onInvalidate: () => void;
-  onPreview: (csv: string,basis?:OfferPriceBasis) => Promise<void>;
+  onPreview: (csv: string,basis?:ManualCorrectionBasis) => Promise<void>;
   reason?:string;
   onControl: (control: ManualImportControl) => void;
   onNew: () => void;

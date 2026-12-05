@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {LayoutGrid,Table2} from 'lucide-react';
 import {type Lang,type Row,Badge,Empty,date,name,shiftDate,Table} from './shared';
 
@@ -31,7 +31,7 @@ function readView(){try{return localStorage.getItem(viewKey)==='table'?'table':'
 
 // Counted stock as a shelf: one card per ingredient and unit (kg and L never merge), lots as
 // chips ordered by expiry. The raw lot table stays one click away.
-export default function StockShelf({rows,columns,day,t,lang}:{rows:Row[];columns:any[];day:string;t:(key:string)=>string;lang:Lang}){
+export default function StockShelf({rows,columns,day,t,lang,renderLotAction}:{rows:Row[];columns:any[];day:string;t:(key:string)=>string;lang:Lang;renderLotAction?:(row:Row)=>ReactNode}){
  const kk=lang==='kk';
  const[view,setView]=useState<'shelf'|'table'>(readView);
  const[filter,setFilter]=useState<Status|'all'>('all');
@@ -69,7 +69,7 @@ export default function StockShelf({rows,columns,day,t,lang}:{rows:Row[];columns
     <ul className="stock-shelf-lots" aria-label={kk?'Партиялар':'Партии'}>{card.lots.map(lot=>{const status=lotStatus(lot.expiry_date,day);return <li key={String(lot.lot_id)} className={'is-'+status}>
      <span className="stock-shelf-lot-qty">{lot.on_hand_qty??'—'} {lot.unit||''}</span>
      <span className="stock-shelf-lot-date">{lot.expiry_date?(kk?date(lot.expiry_date)+' дейін':'до '+date(lot.expiry_date)):(kk?'мерзімсіз':'без срока')}</span>
-     <small>{lot.lot_id}</small>
+     <small>{lot.lot_id}</small>{renderLotAction?.(lot)}
     </li>})}</ul>
    </li>)}
   </ul>}

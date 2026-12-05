@@ -1,6 +1,7 @@
 import {packCost} from './supplierPackCost';
 import SupplierOfferComparison from './SupplierOfferComparison';
 import {manualCatalogAllowed} from './manualImport';
+import {countCorrectionAllowed,countedDay,countLot} from './stockCountCorrectionBasis';
 import UserAdmin from './UserAdmin';
 import AccountSecurity from './AccountSecurity';
 import StockShelf from './StockShelf';
@@ -94,6 +95,17 @@ export function Reference(c:Context & {section:string}){
  const linkedForecast=user.role==='warehouse'?null:new URLSearchParams(c.route.split('?')[1]||'').get('forecast');
  if(linkedForecast&&/^[A-Za-z0-9_-]{1,128}$/.test(linkedForecast)){stockImportQuery.set('forecast',linkedForecast);const productionId=new URLSearchParams(c.route.split('?')[1]||'').get('production_plan_id');if(productionId&&/^[A-Za-z0-9_-]{1,128}$/.test(productionId))stockImportQuery.set('production_plan_id',productionId);}
  const stockCountQuery=new URLSearchParams(stockImportQuery);stockCountQuery.set('entry','count');
+ const mayCorrect=section==='inventory'&&countCorrectionAllowed(c)&&countedDay(c,c.inventoryDate)&&
+  state.data?.data_origin===c.dataContext?.data_origin&&state.data?.usage_mode===c.dataContext?.usage_mode;
+ const lotAction=mayCorrect?(r:Row)=>{
+  const lot=countLot(r,branch,c.inventoryDate,c.dataContext?.data_origin);if(!lot)return null;
+  const query=new URLSearchParams(stockImportQuery);query.set('entry','count-quantity');query.set('mode','correction');
+  query.set('count_branch',branch);query.set('count_date',lot.snapshot_date);query.set('ingredient_id',lot.ingredient_id);query.set('lot_id',lot.lot_id);
+  const href='/imports?'+query,label=kk?'Мөлшерін түзету':'Исправить количество';
+  return <a className="text-button stock-lot-correct" href={href} aria-label={label+' · '+lot.ingredient_id+' · '+lot.lot_id}
+   onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){e.preventDefault();go(href)}}}>{label}</a>;
+ }:undefined;
+ if(lotAction)columns.push({key:'correct_quantity',label:kk?'Түзету':'Исправление',render:lotAction});
  const stockContext=c.dataContext,stockSource=stockContext?.source,stockDay=stockContext?.business_date;
  const priceDay=stockContext?.data_origin==='SYNTHETIC'?stockContext.target_date:stockDay;
  const comparePrices=section==='suppliers'&&!!stockContext?.operations_enabled&&stockContext.branch_id===branch&&
@@ -120,7 +132,7 @@ export function Reference(c:Context & {section:string}){
    :section==='suppliers'&&rows.length?<section className="panel reference-journal supplier-board"><ul className="supplier-grid">{rows.map(supplier=>{const offers=supplier.offers||[],names=offers.map((r:Row)=>name(items(catalog.data).find(i=>String(i.ingredient_id)===String(r.ingredient_id))?.ingredient_name||r.ingredient_id));return <li className="reference-supplier supplier-card" key={supplier.supplier_id}><div className="supplier-card-head"><h2>{supplier.supplier_name}</h2><span className="supplier-lead">{Number(supplier.lead_time_days)===0?(kk?'Сол күні':'В тот же день'):supplier.lead_time_days==null?'—':(kk?supplier.lead_time_days+' күнде':'через '+supplier.lead_time_days+' дн.')}</span></div>{!offers.length?<p className="reference-footnote">{kk?'Жеткізушінің ұсыныстары жоқ. Сатып алу үшін «Деректер» бөлімінде ұсыныс қосыңыз.':'У поставщика нет предложений. Для расчёта закупки добавьте предложение в разделе «Данные».'}</p>:<><p className="supplier-count"><strong>{offers.length}</strong> {kk?'ұсыныс':'предложений'}</p><p className="supplier-items">{names.slice(0,5).join(' · ')}{names.length>5?(kk?` және тағы ${names.length-5}`:` и ещё ${names.length-5}`):''}</p><SheetDetails className="supplier-offers" lang={lang} summary={<>{kk?'Бағалар мен қаптамалар':'Цены и упаковки'}<ArrowRight size={14}/></>}><h2>{supplier.supplier_name}</h2><p className="reference-footnote">{kk?'Жеткізу':'Поставка'}: {supplier.lead_time_days??'—'} {kk?'күн':'дн.'}</p><Table t={t} rows={offers} columns={[{key:'ingredient_id',label:t('ingredient'),render:r=>name(items(catalog.data).find(i=>String(i.ingredient_id)===String(r.ingredient_id))?.ingredient_name||r.ingredient_id)},{key:'pack_qty',label:t('pack'),numeric:true,render:r=>`${r.pack_qty??'—'} ${items(catalog.data).find(i=>String(i.ingredient_id)===String(r.ingredient_id))?.unit||(kk?'өлшемі белгісіз':'ед. неизвестна')}`},{key:'unit_cost_kzt',label:t('unitCost'),numeric:true,render:r=>r.unit_cost_kzt??'—'},{key:'pack_cost',label:kk?'Қаптама бағасы':'Стоимость упаковки',numeric:true,render:r=>packCost(r.pack_qty,r.unit_cost_kzt)},{key:'min_packs',label:kk?'Ең аз қаптама':'Мин. упаковок',numeric:true},{key:'max_packs',label:kk?'Ең көп қаптама':'Макс. упаковок',numeric:true},{key:'lead_time_days',label:kk?'Жеткізу күні':'Дней доставки',numeric:true}]}/></SheetDetails></>}</li>})}</ul><Pagination data={state.data} cursor={cursor} setCursor={setCursor}/></section>
    :<section className="panel reference-journal">{section==='inventory'&&<div className="stock-counted-heading"><h2>{s('counted')}</h2><p>{s('countedHint')}</p><p>{kk?'Жоқ жол — белгісіз қалдық. Нөлдік қалдық бөлек көрсетілуі керек.':'Отсутствующая строка — неизвестный остаток. Нулевой остаток указывается явно.'}</p></div>}<Table t={t} rows={rows} columns={columns}/><Pagination data={state.data} cursor={cursor} setCursor={setCursor}/></section>}
   </DataState>}
-  {section==='inventory'&&<StockLedger {...c} countedStock={<DataState state={state} t={t} retry={refresh}><section className="panel reference-journal"><div className="stock-counted-heading"><h2>{s('counted')}</h2><p>{s('countedHint')}</p><p>{kk?'Жоқ жол — белгісіз қалдық. Нөлдік қалдық бөлек көрсетілуі керек.':'Отсутствующая строка — неизвестный остаток. Нулевой остаток указывается явно.'}</p></div><StockShelf rows={rows} columns={columns} day={c.inventoryDate} t={t} lang={lang}/><Pagination data={state.data} cursor={cursor} setCursor={setCursor}/></section></DataState>}/>}
+  {section==='inventory'&&<StockLedger {...c} countedStock={<DataState state={state} t={t} retry={refresh}><section className="panel reference-journal"><div className="stock-counted-heading"><h2>{s('counted')}</h2><p>{s('countedHint')}</p><p>{kk?'Жоқ жол — белгісіз қалдық. Нөлдік қалдық бөлек көрсетілуі керек.':'Отсутствующая строка — неизвестный остаток. Нулевой остаток указывается явно.'}</p></div><StockShelf renderLotAction={lotAction} rows={rows} columns={columns} day={c.inventoryDate} t={t} lang={lang}/><Pagination data={state.data} cursor={cursor} setCursor={setCursor}/></section></DataState>}/>}
   {section==='settings'&&<><section className="panel reference-security"><AccountSecurity {...c}/></section>{user?.role==='admin'&&<section className="panel reference-profiles"><BranchProfiles {...c}/></section>}{user?.role==='admin'&&<section className="panel reference-access"><UserAdmin {...c}/></section>}</>}
  </div>;
 }
