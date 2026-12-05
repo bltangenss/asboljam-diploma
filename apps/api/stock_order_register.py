@@ -11,9 +11,10 @@ from sqlalchemy import Text, and_, cast, func, or_, select, tuple_
 from sqlalchemy.orm import aliased
 
 from .db import Audit, Plan, StockMovement, StockReceiptPrice
+from .order_expectations import ExpectationView, latest_decisions, matches_order, view as expectation_view
 from .forecast_review import _instant
 from .procurement_overlap import MAX_DATE_KEYS, HistoricalPlan, PublicSource, canonical_date, source_state
-from .stock import MAX_LINES, StockError, decimal_text, identifier, quantity, reject
+from .stock import MAX_LINES, StockError, decimal_text, fingerprint, identifier, quantity, reject
 from .stock_order_model import StockReceiptOrder
 from .stock_order_receipts import order_lines, receipt_date
 from .stock_service import _actor, _ledger, public_context
@@ -54,6 +55,7 @@ class OrderRegisterItem(BaseModel):
     open_line_count: int
     extra_line_count: int
     remaining: RemainingUnits
+    expectation: ExpectationView | None
 
 
 class RegisterCoverage(BaseModel):
@@ -296,7 +298,14 @@ def receipt_register(db, user, branch, as_of, days):
         decimal_context.prec = 64
         orders = select_orders(db, actor.organization_id, branch, start, as_of, context, coverage)
         apply_linked_receipts(db, orders, actor, branch, as_of, context, coverage)
-        items = [balance.view() for balance in orders.values() if balance.verified]
+        source_hash = fingerprint(context)
+        decisions = latest_decisions(db, actor.organization_id, branch, as_of, orders.keys())
+        items = []
+        for key, balance in orders.items():
+            decision = decisions.get(key)
+            if balance.verified:
+                expectation = expectation_view(decision) if matches_order(decision, source_hash, balance.digest) else None
+                items.append(dict(balance.view(), expectation=expectation))
         coverage['unverified_orders'] += sum(not balance.verified for balance in orders.values())
     coverage['complete'] = not any(coverage[key] for key in ('limit_reached', 'unverified_plans', 'unverified_orders'))
     items.sort(key=lambda r: (r['status'] == 'covered', r['target_date'], r['supplier_name'], r['plan_id'], r['supplier_id']))

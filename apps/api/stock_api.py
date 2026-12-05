@@ -2,12 +2,13 @@
 from typing import Annotated, Literal
 
 from fastapi import Depends, Header, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 
 from .data_policy import ensure_rows, metadata, policy_context
 from .importing import rows_for
 from .stock import StockError
+from .meal_reservations import CommandKey, clean_text
 
 
 SourceId = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,64}$')]
@@ -64,6 +65,16 @@ class PurchaseOrderLink(StockInput):
     supplier_id: SourceId
 
 
+class OrderExpectationInput(PurchaseOrderLink):
+    branch_id: SourceId
+    as_of: BusinessDate
+    expected_version: Version
+    expected_basis: Fingerprint
+    state: Literal['stopped', 'resumed']
+    reason: str = Field(min_length=3, max_length=1000)
+    _reason = field_validator('reason', mode='before')(clean_text)
+
+
 class StockMovementInput(StockInput):
     branch_id: SourceId
     expected_version: Annotated[int, Field(strict=True, ge=1)]
@@ -114,6 +125,7 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
     from . import stock_recipes as recipes
     from . import purchase_prices
     from . import stock_order_receipts as orders
+    from .order_expectations import record_expectation
     from .stock_order_register import OrderReceiptRegister, receipt_register
     from .supplier_price_comparison import SupplierPriceComparison, compare_suppliers
     from .receipt_impact import receipt_impact
@@ -171,6 +183,12 @@ def register_stock_routes(app, *, current, get_db, roles, branch_access):
                           db=Depends(read_snapshot), user=Depends(current)):
         access(request, db, user, branch_id)
         return receipt_register(db, user, branch_id, as_of, days)
+
+    @app.post('/api/v1/stock/order-expectation', status_code=201)
+    def set_expectation(data: OrderExpectationInput, request: Request, key: CommandKey,
+                        user=Depends(current), db=Depends(get_db)):
+        access(request, db, user, data.branch_id, write=True, elevated=True)
+        return commit(db, record_expectation, user, data, key)
 
     @app.get('/api/v1/stock/ledger')
     def position(request: Request, branch_id: SourceId, opening_date: BusinessDate,

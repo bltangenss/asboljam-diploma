@@ -191,6 +191,26 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   const first=await receive('00042/А','800.32',false);
   await checkRow(w,f.ingredient_id,['2','1.25','0.75','0']);
   const partial=await reports();
+  async function changeExpectation(action:string,reason:string,state:string,version:number){
+   await openFromApproved(m,'manager');
+   const decision=m.getByTestId('delivery-expectation');
+   await decision.getByRole('button',{name:action,exact:true}).click();
+   await decision.getByLabel('Причина решения').fill(reason);
+   const saved=m.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/stock/order-expectation'&&response.request().method()==='POST');
+   await decision.getByRole('button',{name:/Сохранить решение/}).click();
+   expect((await saved).status()).toBe(201);
+   await expect(decision).toContainText(reason);
+   expect((await reports()).expectation).toMatchObject({state,version,reason,business_date:f.baseline_date});
+  }
+  await changeExpectation('Больше не ждём поставку','Поставщик подтвердил отказ от довоза','stopped',1);
+  expect((await reports()).rows[0].short_qty).toBe('0.75');
+  expect((await read(w,historyPath)).total).toBe(1);
+  await w.getByRole('button',{name:'Вернуться к списку заявок'}).click();
+  await expect(registerRow(w)).toHaveCount(0);
+  await w.getByTestId('stock-order-register').getByLabel('Показать').selectOption('stopped');
+  await expect(registerRow(w)).toContainText('0,75');
+  await registerRow(w).getByRole('button').click();
+  await expect(w.getByTestId('delivery-expectation')).toContainText('Поставку больше не ждём');
   expect(partial.totals).toMatchObject({known_cost_kzt:'1000.4',actual_cost_kzt:'1000.4',unpriced_line_count:0});
   expect(partial.price_comparison).toMatchObject({status:'complete',approved_cost_kzt:'1250',invoice_cost_kzt:'1000.4',difference_kzt:'-249.6'});
   const invoiceComparison=evidence.locator('.stock-price-comparison');
@@ -222,6 +242,9 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
    status:'reversed',supplier_invoice_number:'00042/А',reversal_id:reversal.movement_id,reversal_reference:reverse.source_reference});
   expect(final.totals).toMatchObject({known_cost_kzt:'1375',actual_cost_kzt:null,unpriced_line_count:1});
   expect(final.price_comparison.difference_kzt).toBe('125');
+  expect(final.expectation).toMatchObject({state:'stopped',version:1});
+  await changeExpectation('Снова ждём поставку','Поставщик и управляющий договорились о довозе','resumed',2);
+  expect((await read(w,historyPath)).total).toBe(3);
   await openFromApproved(a,'analyst');
   await checkRow(a,f.ingredient_id,['2','1.25','0.75','0']);
   await checkRow(a,oil,['0','0.375','0','0.375']);

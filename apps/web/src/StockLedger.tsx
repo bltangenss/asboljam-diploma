@@ -79,6 +79,7 @@ function StockWorkspace(c:StockProps) {
  const [action,setAction]=useState(''),[error,setError]=useState(''),[done,setDone]=useState(false),[rowErrors,setRowErrors]=useState<number[]>([]);
  const [countDate,setCountDate]=useState(initialDate),[reconciliation,setReconciliation]=useState<Row|null>(null),[countError,setCountError]=useState('');
  const [recipeLocked,setRecipeLocked]=useState(false),[anchorLocked,setAnchorLocked]=useState(false);
+ const [expectationLocked,setExpectationLocked]=useState(false);
  const [task,setTask]=useState<StockTask>(()=>taskFromUrl(c.route));
  const flowQuery=new URLSearchParams(c.route.split('?')[1]||''),forecastId=flowQuery.get('forecast')||'',productionId=flowQuery.get('production_plan_id')||'';
  const production=useProductionPlan(c,forecastId,productionId),productionSuffix=productionQuery(productionId),productionBlocked=!!productionId&&!production.ready;
@@ -88,7 +89,8 @@ function StockWorkspace(c:StockProps) {
  const forecastTarget=forecastMatches?(forecast.data.result?.target_date||forecast.data.target_date||''):'';
  const flowReady=forecastMatches&&day.test(forecastTarget)&&!forecast.loading&&!forecast.error;
  const mounted=useRef(true),generation=useRef(0),pending=useRef(false),reading=useRef(0),postAttempted=useRef(false);
- const busy=Boolean(action),locked=busy||uncertain||recipeLocked||anchorLocked,stale=position?.ledger&&((position.effective_freshness??position.baseline_freshness)!=='unchanged'||position.context_freshness!=='unchanged');
+ const busy=Boolean(action),documentLocked=busy||uncertain||recipeLocked||anchorLocked,locked=documentLocked||expectationLocked;
+ const stale=position?.ledger&&((position.effective_freshness??position.baseline_freshness)!=='unchanged'||position.context_freshness!=='unchanged');
  const ingredients:Row[]=catalog.ingredients||[],meals:Row[]=catalog.meals||[];
  const ingredientName=(id:string)=>name(ingredients.find(item=>item.ingredient_id===id)?.ingredient_name||id);
  const contextKey=JSON.stringify([c.user?.role,c.dataContext?.source,c.dataContext?.data_origin,c.dataContext?.usage_mode]);
@@ -292,7 +294,8 @@ function StockWorkspace(c:StockProps) {
    {stockTasks.filter(value=>!['receipt','consumption'].includes(value)||canWrite).map(value=><button key={value} type="button" data-stock-task={value} aria-pressed={task===value} disabled={locked} onClick={()=>selectTask(value)}>{taskLabels[value][c.lang==='kk'?0:1]}</button>)}
   </nav>
   <div className="stock-task-description"><strong>{taskLabels[task][c.lang==='kk'?0:1]}</strong><p>{task==='orders'?w('Жеткізуші бойынша тапсырыс пен жеткізілген мөлшерді қараңыз.','Посмотрите, что заказали у поставщика, что приняли и сколько осталось получить.'):task==='balance'?w('Алдымен саналған қор, содан кейін өткізілген құжаттар бойынша есеп. Бұлар — бөлек дерек көздері.','Сначала посчитанный запас, затем расчёт по проведённым документам. Это разные источники.'):task==='receipt'?w('Тауарды алғаннан кейін ғана құжат енгізіңіз. Сатып алуды бекіту кіріс жасамайды.','Запишите документ после фактического получения товара. Утверждение закупки не создаёт приход.'):task==='consumption'?w('Дайындалған нақты порцияларды, есептен шығаруды немесе түзетуді енгізіңіз. Болжам қорды автоматты түрде азайтпайды.','Укажите фактически приготовленные порции, списание или корректировку. Прогноз не списывает склад автоматически.'):task==='reconciliation'?w('Журналды нақты саналған кесіндімен салыстырыңыз. Қажет болса, жаңа қалдықты бөлек растаңыз.','Сравните журнал с фактически посчитанным срезом. При необходимости отдельно подтвердите новую основу остатка.'):task==='prices'?w('Жеткізушінің бағасы қалай өзгергенін кіріс құжаттары бойынша тексеріңіз.','Сравните цены одного поставщика по приходным документам.'):task==='history'?w('Өткізілген құжаттарды тексеріңіз. Қате құжатқа рұқсат болғанда кері жазба қосылады.','Проверьте проведённые документы. Для ошибочного документа при наличии права создаётся обратная запись.'):w('Нақты күннен бастап қолданылатын толық рецепттер. Өзгеріс бұрынғы құжаттарды қайта жазбайды.','Полные рецептуры, действующие с указанной даты. Изменение не переписывает прошлые документы.')}</p></div>
-  {(task==='orders'||task==='receipt')&&<StockOrderFulfillment key={contextKey+c.route} context={c} revision={refresh} listOpen={task==='orders'} earliestReceipt={documentStart} receiptDate={businessDate} locked={locked} hasLedger={!!position?.ledger} canAttach={canWrite&&!stale&&!loadError&&c.online&&!loading} catalog={ingredients} emptyDraft={emptyReceiptDraft} linked={linkedOrder} onAttach={attachOrder}/>}
+  {(task==='orders'||task==='receipt')&&<StockOrderFulfillment key={contextKey+c.route} context={c} revision={refresh} listOpen={task==='orders'} earliestReceipt={documentStart} receiptDate={businessDate} locked={locked} hasLedger={!!position?.ledger} canAttach={canWrite&&!stale&&!loadError&&c.online&&!loading} catalog={ingredients} emptyDraft={emptyReceiptDraft} linked={linkedOrder} onAttach={attachOrder}
+   decisionDisabled={documentLocked} onDecisionLock={setExpectationLocked}/>}
   {task==='prices'&&<StockPurchasePrices key={contextKey} context={c} ingredients={ingredients} initialDay={c.dataContext?.business_date||position?.latest?.through_business_date||initialDate} revision={refresh}/>}
   <div hidden={task!=='balance'} className="stock-counted-task">{c.countedStock}</div>
   {task==='balance'&&<KitchenPicklist context={c}/>}

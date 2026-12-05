@@ -256,6 +256,54 @@
         }
       }
     },
+    "/api/v1/stock/order-expectation": {
+      "post": {
+        "summary": "Set Expectation",
+        "operationId": "set_expectation_api_v1_stock_order_expectation_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderExpectationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/ledger": {
       "get": {
         "summary": "Position",
@@ -10351,6 +10399,77 @@
         ],
         "title": "Exclusions"
       },
+      "ExpectationView": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "unmarked",
+              "stopped",
+              "resumed"
+            ],
+            "title": "State"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded At"
+          },
+          "business_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "version",
+          "reason",
+          "actor_id",
+          "recorded_at",
+          "business_date"
+        ],
+        "title": "ExpectationView"
+      },
       "FactorFillInput": {
         "properties": {
           "branch_id": {
@@ -12031,6 +12150,73 @@
         ],
         "title": "OnboardingView"
       },
+      "OrderExpectationInput": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Plan Id"
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Plan Version"
+          },
+          "supplier_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Supplier Id"
+          },
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Branch Id"
+          },
+          "as_of": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "As Of"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "expected_basis": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Expected Basis"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "stopped",
+              "resumed"
+            ],
+            "title": "State"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id",
+          "plan_version",
+          "supplier_id",
+          "branch_id",
+          "as_of",
+          "expected_version",
+          "expected_basis",
+          "state",
+          "reason"
+        ],
+        "title": "OrderExpectationInput"
+      },
       "OrderReceiptRegister": {
         "properties": {
           "branch_id": {
@@ -12131,6 +12317,16 @@
           },
           "remaining": {
             "$ref": "#/components/schemas/RemainingUnits"
+          },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpectationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -12146,7 +12342,8 @@
           "ordered_line_count",
           "open_line_count",
           "extra_line_count",
-          "remaining"
+          "remaining",
+          "expectation"
         ],
         "title": "OrderRegisterItem"
       },

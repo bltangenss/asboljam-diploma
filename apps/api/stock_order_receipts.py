@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased
 
 from .data_policy import DEMO_TARGET
 from .db import Plan, StockMovement, StockReceiptPrice
+from .order_expectations import detail_fields
 from .order_price_variance import order_price_variance
 from .purchase_prices import _price_map
 from .stock import StockError, day, decimal_text, fingerprint, identifier, quantity, reject
@@ -234,7 +235,12 @@ class LineTotals:
 def order_reconciliation(db, user, branch_id, as_of, link):
     actor, context = _actor(db, user, branch_id)
     receipt_date(context, as_of)
-    order, ordered, digest, plan = load_order(db, actor, branch_id, context, link, as_of)
+    loaded = load_order(db, actor, branch_id, context, link, as_of)
+    return reconcile_loaded_order(db, actor, context, branch_id, as_of, loaded)
+
+
+def reconcile_loaded_order(db, actor, context, branch_id, as_of, loaded):
+    order, ordered, digest, plan = loaded
     names = {r['ingredient_id']: r.get('ingredient_name') for r in plan.result.get('requirements', [])
              if isinstance(r, dict) and 'ingredient_id' in r}
     receipts = list(linked_documents(db, actor, branch_id, context, order, digest, as_of))
@@ -271,6 +277,7 @@ def order_reconciliation(db, user, branch_id, as_of, link):
                              actual_cost_kzt=None if item.unpriced else decimal_text(item.known_cost)))
         totals = dict(known_cost_kzt=decimal_text(known_total), actual_cost_kzt=None if unpriced_lines else decimal_text(known_total),
                       unpriced_line_count=unpriced_lines)
-    return dict(branch_id=branch_id, order=order, as_of=as_of, public_context=public_context(context),
+    report = dict(branch_id=branch_id, order=order, as_of=as_of, public_context=public_context(context),
                 rows=rows, receipts=receipts, totals=totals,
                 price_comparison=order_price_variance(plan.result['lines'], order['supplier_id'], rows))
+    return dict(report, **detail_fields(db, actor, context, plan, digest, report))

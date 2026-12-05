@@ -3,6 +3,7 @@ import {type Context,type Row,date,name,shiftDate} from './shared';
 import {useWorkdayData} from './workdayData';
 import OrderPriceComparison from './OrderPriceComparison';
 import OrderReceiptDiscrepancy from './OrderReceiptDiscrepancy';
+import OrderDeliveryExpectation from './OrderDeliveryExpectation';
 import {receiptUnits as nanounits,receiptAmount as displayUnits,receiptLineBalance} from './receiptDecimals';
 import StockOrderRegister from './StockOrderRegister';
 import {matchesWorkspaceSource} from './workspaceSource';
@@ -96,8 +97,9 @@ export function stockOrderError(code:string,w:W){
 }
 
 type Props={context:Context;revision:number;listOpen:boolean;locked:boolean;canAttach:boolean;hasLedger:boolean;earliestReceipt?:string;receiptDate:string;
- catalog:Row[];emptyDraft:boolean;linked:ReceiptOrder|null;onAttach:(order:ReceiptOrder,day:string,items?:OutstandingItem[])=>void};
-export default function StockOrderFulfillment({context:c,revision,listOpen,locked,canAttach,hasLedger,earliestReceipt,receiptDate,catalog,emptyDraft,linked,onAttach}:Props){
+ catalog:Row[];emptyDraft:boolean;linked:ReceiptOrder|null;onAttach:(order:ReceiptOrder,day:string,items?:OutstandingItem[])=>void;
+ decisionDisabled:boolean;onDecisionLock:(value:boolean)=>void};
+export default function StockOrderFulfillment({context:c,revision,listOpen,locked,canAttach,hasLedger,earliestReceipt,receiptDate,catalog,emptyDraft,linked,onAttach,decisionDisabled,onDecisionLock}:Props){
  const w:W=(kk,ru)=>c.lang==='kk'?kk:ru;
  const params=new URLSearchParams(c.route.split('?')[1]||'');
  const address={plan_id:params.get('receipt_plan')||'',plan_version:Number(params.get('receipt_version')),supplier_id:params.get('receipt_supplier')||''};
@@ -162,6 +164,7 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
     <OrderPriceComparison report={report} w={w}/>
     {report.receipts.length>0&&<ReceiptBreakdown context={c} report={report}/>}
     {report.receipts.length>0&&<OrderReceiptDiscrepancy key={JSON.stringify([orderId(report.order),asOf,c.lang])} context={c} report={report}/>}
+    <OrderDeliveryExpectation context={c} report={report} disabled={decisionDisabled} onLock={onDecisionLock} onRefresh={()=>setRetry(n=>n+1)}/>
     {!!items?.length&&<div><button type="button" className="text-button" data-testid="prepare-outstanding-lines"
      disabled={locked||!emptyDraft||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf,items)}}>
      {w('Қалған позициялардан жүкқұжат дайындау','Подготовить накладную по оставшимся позициям')} ({items.length})</button>
