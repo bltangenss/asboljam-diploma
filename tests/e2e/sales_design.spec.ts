@@ -16,7 +16,7 @@ async function install(page:Page,rows:Sale[],intercept?:(route:Route,url:URL)=>P
   if(path==='/session/me'){await route.fulfill({json:{user:{id:'sales-review',email:'sales@example.invalid',organization_id:'sales-fixture',role:'analyst',branch_ids:['001','002']},csrf_token:'fabricated-sales-csrf'}});return}
   if(path==='/settings'){await route.fulfill({json:{organization:{id:'sales-fixture',name:'Synthetic sales fixture',timezone:'Asia/Qyzylorda',currency:'KZT',status:'active',data_policy:'synthetic_only'},onboarding:{branch_count:2,can_import_branches:false,data_policy:'synthetic_only'}}});return}
   if(path==='/branches'){await route.fulfill({json:{...empty,items:[{branch_id:'001',branch_name:'First branch'},{branch_id:'002',branch_name:'Second branch'}],total:2}});return}
-  if(path==='/meals'){await route.fulfill({json:{...empty,items:mealIds.map(meal_id=>({meal_id,meal_name:'Dish '+meal_id})),total:mealIds.length}});return}
+  if(path==='/meals'){await route.fulfill({json:{...empty,usage_mode:'DEMO',items:mealIds.map(meal_id=>({meal_id,meal_name:'Dish '+meal_id,data_origin:'SYNTHETIC'})),total:mealIds.length}});return}
   if(path==='/sales'){
    const params=url.searchParams,limit=Number(params.get('limit')),cursor=Number(params.get('cursor'));
    const selected=rows.filter(row=>row.branch_id===params.get('branch_id')&&(!params.get('meal_id')||row.meal_id===params.get('meal_id'))&&row.date>=(params.get('date_from')||'')&&row.date<=(params.get('date_to')||'9999-12-31')).sort((a,b)=>b.date.localeCompare(a.date)||b.meal_id.localeCompare(a.meal_id));

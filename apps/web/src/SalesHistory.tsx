@@ -63,8 +63,8 @@ export default function SalesHistory({context:c,from,to,meal,meals,mode}:Props){
   if(meal)dishes.set(meal,{id:meal,label:name(names.get(meal)||meal),days:new Set(),sold:0});
   const byDate=new Map<string,{sold:number;meals:Set<string>}>();let sold=0;
   for(const row of loaded.rows){
-   const dish=dishes.get(row.meal_id)||{id:row.meal_id,label:name(row.meal_name||names.get(row.meal_id)||row.meal_id),days:new Set<string>(),sold:0};
-   if(row.meal_name) dish.label=name(row.meal_name);
+   const dish=dishes.get(row.meal_id)||{id:row.meal_id,label:name(names.get(row.meal_id)||row.meal_name||row.meal_id),days:new Set<string>(),sold:0};
+   if(row.meal_name&&!names.has(row.meal_id)) dish.label=name(row.meal_name);
    dish.days.add(row.date);dish.sold+=Number(row.units_sold);dishes.set(row.meal_id,dish);
    const day=byDate.get(row.date)||{sold:0,meals:new Set<string>()};day.sold+=Number(row.units_sold);day.meals.add(row.meal_id);byDate.set(row.date,day);sold+=Number(row.units_sold);
   }
