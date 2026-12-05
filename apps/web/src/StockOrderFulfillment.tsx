@@ -144,10 +144,37 @@ export default function StockOrderFulfillment({context:c,revision,listOpen,locke
     </tbody></table></div>
     <p>{report.totals.actual_cost_kzt==null?w(`Бағасы көрсетілген тауарлар сомасы ${decimalText(report.totals.known_cost_kzt)} ₸. Бағасыз жолдар саны — ${report.totals.unpriced_line_count}. Толық құны белгісіз.`,`По позициям с ценой получено на ${decimalText(report.totals.known_cost_kzt)} ₸. Строк без цены — ${report.totals.unpriced_line_count}. Полная стоимость неизвестна.`):w(`Тіркелген кірістер сомасы ${decimalText(report.totals.actual_cost_kzt)} ₸.`,`Сумма связанных приходов ${decimalText(report.totals.actual_cost_kzt)} ₸.`)}</p>
     <OrderPriceComparison report={report} w={w}/>
-    {report.receipts.length>0&&<details><summary>{w('Байланысқан жүкқұжаттар','Связанные накладные')} ({report.receipts.length})</summary><ul>{report.receipts.map((row:Row)=> <li key={row.movement_id}>{date(row.business_date)} · {row.supplier_invoice_number??row.source_reference}{row.status==='reversed'&&` · ${w('Кері жазба','Сторно')} ${date(row.reversal_date)}`}</li>)}</ul></details>}
+    {report.receipts.length>0&&<ReceiptBreakdown context={c} report={report}/>}
     {canAttach&&hasLedger&&!attached&&<><button type="button" className="button secondary" data-testid="attach-stock-order" disabled={locked||Boolean(earliestReceipt&&asOf<earliestReceipt)} onClick={()=>{setExpanded(true);onAttach(report.order,asOf)}}>{w('Осы өтінімге кіріс енгізу','Записать приход по этой заявке')} · {date(asOf)}</button>{earliestReceipt&&asOf<earliestReceipt&&<p className="stock-help">{w('Жаңа кірісті енгізу үшін кейінгі күнді таңдаңыз. Ең ерте күн','Для нового прихода выберите более позднюю дату. Первый доступный день')} · {date(earliestReceipt)}</p>}</>}
     {canAttach&&!hasLedger&&<p className="stock-help">{w('Кірісті енгізу үшін алдымен қойма журналын ашыңыз.','Для записи прихода сначала откройте складской журнал.')}</p>}
    </div>)}
   </>}
  </section>;
+}
+
+function ReceiptBreakdown({context:c,report}:{context:Context;report:Row}){
+ const w:W=(kk,ru)=>c.lang==='kk'?kk:ru;
+ const names=new Map(report.rows.map((row:Row)=>[row.ingredient_id,row.ingredient_name] as const));
+ return <details><summary>{w('Байланысқан жүкқұжаттар','Связанные накладные')} ({report.receipts.length})</summary>
+  {report.receipts.map((doc:Row)=>{
+   const reversed=doc.status==='reversed';
+   const number=doc.supplier_invoice_number??doc.source_reference??doc.movement_id;
+   const status=reversed?w('Кері жазба','Сторно'):doc.status==='active'?w('Қабылданды','Принята'):w('Күйі белгісіз','Статус неизвестен');
+   return <details key={doc.movement_id}>
+    <summary>{number} · {date(doc.business_date)} · {status}</summary>
+    {reversed&&<p className="stock-help">{w('Кері жазба бойынша бұл жүкқұжаттың мөлшері қабылданған көлемнен шегерілді.',
+      'После сторно количество по этой накладной исключено из принятого по заявке.')}
+      {' '}{[doc.reversal_reference,doc.reversal_date&&date(doc.reversal_date)].filter(Boolean).join(' · ')}</p>}
+    {Array.isArray(doc.lines)&&doc.lines.length>0?<div className="stock-table" role="region" tabIndex={0}
+     aria-label={w('Жүкқұжат жолдары','Строки накладной')+' '+number}><table>
+     <thead><tr><th scope="col">{c.t('ingredient')}</th><th scope="col">{c.t('lot')}</th>
+      <th scope="col">{w('Жүкқұжаттағы мөлшер','Количество по накладной')}</th></tr></thead>
+     <tbody>{doc.lines.map((line:Row,index:number)=><tr key={index}>
+      <th scope="row">{name(names.get(line.ingredient_id)||line.ingredient_id)}</th><td>{line.lot_id}</td>
+      <td>{line.qty==null?'—':decimalText(line.qty)} {line.unit}</td>
+     </tr>)}</tbody>
+    </table></div>:<p className="stock-help">{w('Жүкқұжат жолдары қолжетімсіз.','Строки накладной недоступны.')}</p>}
+   </details>;
+  })}
+ </details>;
 }

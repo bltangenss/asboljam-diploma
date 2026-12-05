@@ -22,7 +22,7 @@ def _order_amount(value):
 
 
 def _approved_rates(lines, supplier_id):
-    rates = {}
+    quantities_by_rate = {}
     for line in lines:
         if not isinstance(line, dict) or line.get('supplier_id') != supplier_id:
             continue
@@ -30,12 +30,13 @@ def _approved_rates(lines, supplier_id):
         rate = _order_amount(line.get('unit_cost_kzt'))
         extended = _order_amount(line.get('line_cost_kzt'))
         qty = _order_amount(line.get('purchased_qty'))
-        if rate is None or qty is None or extended != rate * qty:
-            rate = None
-        if key in rates and rates[key] != rate:
-            rate = None
-        rates[key] = rate
-    return rates
+        if rate is None or qty is None or qty <= 0 or extended != rate * qty:
+            quantities_by_rate[key] = None
+            continue
+        rates = quantities_by_rate.setdefault(key, {})
+        if rates is not None:
+            rates[rate] = rates.get(rate, Decimal(0)) + qty
+    return quantities_by_rate
 
 
 def order_price_variance(lines, supplier_id, receipt_rows):
@@ -45,18 +46,34 @@ def order_price_variance(lines, supplier_id, receipt_rows):
     covered = incomplete = 0
     with localcontext() as ctx:
         ctx.prec = 96
-        rates = _approved_rates(lines, supplier_id)
+        order = _approved_rates(lines, supplier_id)
         for row in receipt_rows:
             received = Decimal(row['received_qty'])
             if received == 0:
                 continue
             key = row['ingredient_id'], row['unit']
-            rate = rates.get(key)
+            rates = order.get(key)
+            rate = next(iter(rates)) if rates and len(rates) == 1 else None
             without_price = Decimal(row['unpriced_qty'])
-            qty = received - without_price if rate is not None else Decimal(0)
+            qty = Decimal(0)
+            approved = invoice = difference = None
+            breakdown = None
+            if rate is not None:
+                qty = received - without_price
+                if qty:
+                    approved = rate * qty
+            elif (rates and not without_price and not row['extra_item']
+                  and _order_amount(row.get('ordered_qty')) == received == sum(rates.values())):
+                # Reconciliation covers all posted, non-reversed invoices. At exact
+                # coverage the total is known even when individual lots cannot be
+                # matched to prices. A single-invoice preview has no ordered_qty.
+                qty = received
+                approved = sum(units * price for price, units in rates.items())
+                breakdown = [dict(qty=decimal_text(units), unit_cost_kzt=decimal_text(price))
+                             for price, units in sorted(rates.items())]
             if row['extra_item']:
                 status = 'outside_order'
-            elif rate is None:
+            elif rate is None and breakdown is None:
                 status = 'order_price_unknown'
             elif qty == 0:
                 status = 'invoice_price_unknown'
@@ -64,9 +81,7 @@ def order_price_variance(lines, supplier_id, receipt_rows):
                 status = 'partial'
             else:
                 status = 'comparable'
-            approved = invoice = difference = None
             if qty > 0:
-                approved = rate * qty
                 invoice = Decimal(row['known_cost_kzt'])
                 difference = invoice - approved
                 invoice_total += invoice
@@ -74,12 +89,15 @@ def order_price_variance(lines, supplier_id, receipt_rows):
                 covered += 1
             if qty < received:
                 incomplete += 1
-            rows.append(dict(ingredient_id=key[0], unit=key[1], status=status,
+            comparison = dict(ingredient_id=key[0], unit=key[1], status=status,
                              compared_qty=decimal_text(qty), uncovered_qty=decimal_text(received - qty),
                              approved_unit_cost_kzt=decimal_text(rate) if rate is not None else None,
                              approved_cost_kzt=decimal_text(approved) if approved is not None else None,
                              invoice_cost_kzt=decimal_text(invoice) if invoice is not None else None,
-                             difference_kzt=decimal_text(difference) if difference is not None else None))
+                             difference_kzt=decimal_text(difference) if difference is not None else None)
+            if breakdown:
+                comparison['approved_price_breakdown'] = breakdown
+            rows.append(comparison)
         status = 'complete' if covered and not incomplete else 'partial' if covered else 'unavailable' if rows else 'no_receipts'
         return dict(method='received_quantity_at_approved_rate_v1', status=status, rows=rows,
                     approved_cost_kzt=decimal_text(approved_total) if covered else None,

@@ -13,6 +13,26 @@ function exact(value:unknown):bigint|null{
  return BigInt(whole+part.padEnd(27,'0'))*(value.startsWith('-')?-1n:1n);
 }
 
+function matchesApprovedCost(line:Row,physical:Row,compared:bigint,reference:bigint){
+ const parts=line.approved_price_breakdown;
+ if(parts===undefined){
+  const rate=exact(line.approved_unit_cost_kzt);
+  return rate!==null&&compared*rate===reference*scale;
+ }
+ if(line.approved_unit_cost_kzt!==null||!Array.isArray(parts)||parts.length<2||
+    exact(physical.ordered_qty)!==compared||exact(physical.received_qty)!==compared||
+    exact(physical.unpriced_qty)!==0n||physical.extra_item!==false||
+    exact(physical.known_cost_kzt)!==exact(line.invoice_cost_kzt))return false;
+ let totalQty=0n,totalCost=0n;
+ const rates=new Set<bigint>();
+ for(const part of parts){
+  const qty=exact(part?.qty),rate=exact(part?.unit_cost_kzt);
+  if(qty===null||qty<=0n||rate===null||rate<0n||rates.has(rate))return false;
+  rates.add(rate);totalQty+=qty;totalCost+=qty*rate;
+ }
+ return totalQty===compared&&totalCost===reference*scale;
+}
+
 function verifiedAmounts(doc:Row,physical:Map<string,Row>){
  let billed=0n,approved=0n,covered=false,missing=false;
  const ids=new Set<string>();
@@ -23,13 +43,13 @@ function verifiedAmounts(doc:Row,physical:Map<string,Row>){
   ids.add(line.ingredient_id);
   if(uncovered>0n)missing=true;
   if(compared===0n){
-   if(!['outside_order','order_price_unknown','invoice_price_unknown'].includes(line.status)||
+   if(line.approved_price_breakdown!==undefined||!['outside_order','order_price_unknown','invoice_price_unknown'].includes(line.status)||
       line.approved_cost_kzt!==null||line.invoice_cost_kzt!==null||line.difference_kzt!==null)return false;
    continue;
   }
-  const invoice=exact(line.invoice_cost_kzt),reference=exact(line.approved_cost_kzt),rate=exact(line.approved_unit_cost_kzt);
-  if(line.status!==(uncovered>0n?'partial':'comparable')||invoice===null||reference===null||rate===null||
-     compared*rate!==reference*scale||invoice-reference!==exact(line.difference_kzt))return false;
+  const invoice=exact(line.invoice_cost_kzt),reference=exact(line.approved_cost_kzt);
+  if(line.status!==(uncovered>0n?'partial':'comparable')||invoice===null||reference===null||
+     !matchesApprovedCost(line,saved,compared,reference)||invoice-reference!==exact(line.difference_kzt))return false;
   approved+=reference;billed+=invoice;covered=true;
  }
  for(const [id,row] of physical){
@@ -69,7 +89,10 @@ export default function OrderPriceComparison({report,w,draft=false}:{report:Row;
      w('Шикізат','Ингредиент'),w('Салыстырылды','Сопоставлено'),w('Салыстырудан тыс','Вне сравнения'),w('Өтінім бағасы','Цена заявки'),
      w('Айырма, ₸','Разница, ₸'),w('Негіз','Основание')].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
     {comparison.rows.map((r:Row)=><tr key={r.ingredient_id}><th scope="row">{name(physical.get(r.ingredient_id)?.ingredient_name||r.ingredient_id)}</th>
-     <td>{show(r.compared_qty)} {r.unit}</td><td>{show(r.uncovered_qty)} {r.unit}</td><td>{r.approved_unit_cost_kzt===null?'—':show(r.approved_unit_cost_kzt)+' ₸/'+r.unit}</td>
+     <td>{show(r.compared_qty)} {r.unit}</td><td>{show(r.uncovered_qty)} {r.unit}</td>
+     <td>{r.approved_price_breakdown?<>{w('Толық жеткізілім','Полная поставка')}<ul>{r.approved_price_breakdown.map((part:Row)=>
+      <li key={part.unit_cost_kzt}>{show(part.qty)} {r.unit} × {show(part.unit_cost_kzt)} ₸/{r.unit}</li>)}</ul></>:
+      r.approved_unit_cost_kzt===null?'—':show(r.approved_unit_cost_kzt)+' ₸/'+r.unit}</td>
      <td>{r.difference_kzt===null?'—':change(r.difference_kzt)}</td><td>{statuses[r.status]}</td></tr>)}
    </tbody></table></div></>}
  </details></>;

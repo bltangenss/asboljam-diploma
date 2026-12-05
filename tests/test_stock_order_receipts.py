@@ -148,6 +148,40 @@ class StockOrderReceiptTests(unittest.TestCase):
             summary=order_price_variance([broken], 's01',report['rows'])
             self.assertIsNone(summary['difference_kzt'])
 
+    def test_different_pack_rates_compare_exact_full_quantity_and_storno_restores_unknown(self):
+        base = dict(ingredient_id='0007', unit='kg', supplier_id='s01', supplier_name='Vendor s01')
+        self.plan(lines=[
+            base | dict(packs=2, pack_qty='1', purchased_qty='2', unit_cost_kzt='11', line_cost_kzt='22'),
+            base | dict(packs=1, pack_qty='3', purchased_qty='3', unit_cost_kzt='17', line_cost_kzt='51'),
+        ])
+        self.open()
+        first = self.linked('invoice-A', 1, '2', '12')
+        self.post_preview('/stock/movements', first, 'mixed-first')
+        partial = self.summary().json()
+        self.assertEqual(partial['rows'][0]['short_qty'], '3')
+        self.assertIsNone(partial['price_comparison']['difference_kzt'])
+        # A single invoice for five more kg would exceed the original order.
+        # Only the posted total can establish exact coverage for mixed rates.
+        ambiguous = self.preview(self.linked('invoice-extra', 2, '5', '20')).json()
+        self.assertIsNone(ambiguous['price_comparison']['difference_kzt'])
+        second = self.post_preview('/stock/movements', self.linked('invoice-B', 2, '3', '20'), 'mixed-last')
+        full = self.summary().json()
+        self.assertEqual(full['rows'][0]['short_qty'], '0')
+        comparison = full['price_comparison']
+        self.assertEqual(comparison['status'], 'complete')
+        self.assertEqual((comparison['approved_cost_kzt'], comparison['invoice_cost_kzt'], comparison['difference_kzt']),
+                         ('73', '84', '11'))
+        line, = comparison['rows']
+        self.assertIsNone(line['approved_unit_cost_kzt'])
+        self.assertEqual(line['approved_price_breakdown'], [
+            dict(qty='2', unit_cost_kzt='11'), dict(qty='3', unit_cost_kzt='17')])
+        undo = self.movement(kind='reversal', expected_version=3, business_date=self.day, lines=None,
+                             reverses_id=second['movement_id'], source_reference='cancel-mixed')
+        self.post_preview('/stock/movements', undo, 'mixed-undo')
+        revised = self.summary().json()
+        self.assertEqual(revised['rows'][0]['short_qty'], '3')
+        self.assertIsNone(revised['price_comparison']['difference_kzt'])
+
     def test_branch_org_version_status_source_dates_and_invalid_goods(self):
         self.open()
         for ident, attrs in [('foreign', {'org':'B'}),('elsewhere',{'branch':'002'}),('draft',{'status':'ready'}),
