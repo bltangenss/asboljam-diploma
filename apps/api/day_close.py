@@ -21,12 +21,11 @@ from sqlalchemy import String, cast, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .data_policy import DEMO_TARGET, DataPolicyError, business_clock, policy_context
-from .db import DayClosure, DayFinalization, Forecast, Idempotency, ProductionPlan, Record, User, WorkingPlanSelection, now
+from .db import DayClosure, DayFinalization, Idempotency, Record, User, now
 from .import_service import ImportProblem, commit_import, preview_import
 from .importing import SCHEMAS, parse_csv, rows_for
 from .lineage import row_digest
-from .production import forecast_context
-from .working_plan import selected_freshness
+from .working_plan import current_plan_reference
 from .day_finalization import (FinalizationError, current_finalization, finish_finalization,
                                make_day_close_import_permit, prepare_finalization, revoke_finalization, sales_digest)
 
@@ -422,39 +421,8 @@ def _closed_zero_sales(db, closure, finalization, closing_sales):
 
 
 def _working_plan_reference(db, organization_id, branch_id, target_date):
-    """Read the current explicit choice in the caller's snapshot. No choice implies no quantity."""
-    reference = dict(selection_id=None, selection_version=None, production_plan_id=None, plan_name=None,
-                     freshness='unknown', reason='no_working_plan')
-    choice = db.scalar(select(WorkingPlanSelection).filter_by(
-        organization_id=organization_id, branch_id=branch_id, target_date=target_date
-    ).order_by(WorkingPlanSelection.version.desc()).limit(1))
-    if choice is None:
-        return reference, {}
-    reference.update(selection_id=choice.id, selection_version=choice.version, reason='plan_unverified')
-    documents = db.execute(select(ProductionPlan, Forecast).join(Forecast, Forecast.id == ProductionPlan.forecast_id).where(
-        ProductionPlan.id == choice.production_plan_id, Forecast.id == choice.forecast_id,
-        ProductionPlan.organization_id == organization_id, Forecast.organization_id == organization_id,
-        ProductionPlan.branch_id == branch_id, Forecast.branch_id == branch_id, ProductionPlan.target_date == target_date
-    )).one_or_none()
-    if documents is None:
-        return reference, {}
-    plan, forecast = documents
-    try:
-        context = forecast_context(db, organization_id, forecast)
-        if (forecast.result.get('execution_context') != context or plan.document.get('execution_context') != context
-                or any(plan.document.get(key) != context[key] or getattr(choice, key) != context[key]
-                       for key in ('data_origin', 'usage_mode'))):
-            return reference, {}
-        freshness = selected_freshness(db, organization_id, branch_id, target_date,
-                                       {'forecast_id': forecast.id, 'production_plan_id': plan.id})
-    except (HTTPException, DataPolicyError, ValueError, TypeError, KeyError, AttributeError):
-        # A broken selection must never prevent entering or viewing actual sales.
-        return reference, {}
-    if freshness == 'unknown':
-        return reference, {}
-    reference.update(production_plan_id=plan.id, plan_name=plan.document.get('name'), freshness=freshness,
-                     reason='plan_changed' if freshness == 'changed' else None)
-    quantities = {row['meal_id']: row['portions'] for row in plan.document['portions']} if freshness == 'unchanged' else {}
+    reference, plan, _ = current_plan_reference(db, organization_id, branch_id, target_date)
+    quantities = {row['meal_id']: row['portions'] for row in plan.document['portions']} if reference['freshness'] == 'unchanged' else {}
     return reference, quantities
 
 

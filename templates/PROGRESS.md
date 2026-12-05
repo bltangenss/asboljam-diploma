@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## Основание Today: выбранный рабочий план и согласованное чтение
+
+**DONE.** Необязательный planning_target_date в /dashboard возвращает отдельный planning_basis. Явно выбранный вариант имеет приоритет над новым непринятым прогнозом; закупка ищется по дате, прогнозу и immutable evidence за пределами пяти последних документов. До первой закупки доступны выбранные порции, включая ноль. Устаревший или непроверенный выбор не заменяется другим вариантом. Исторические latest_* остаются историей. /working-plan, закрытие дня и dashboard используют общий проверенный reader с source/timezone binding; чтение согласовано snapshot. OpenAPI обновлён.
+
+**TESTED.** PYTHONPATH=tests; python -X utf8 -m unittest -v test_dashboard_planning_basis test_day_close_working_reference test_working_plan test_kitchen_picklist test_import_lineage.ImportLineageTests.test_dashboard_shares_selector_state_and_never_keeps_it_between_requests test_tenant_isolation.TenantIsolationTests.test_dashboard_reports_settings_and_audit_use_current_tenant test_api.ApiTests.test_dashboard_warning_counts_follow_branch_snapshot — 32/32, 72,532 с. Лог .cache/dashboard-working-planning-final-dec06.log. До исправления воспроизведено расхождение source freshness (.cache/working-source-before.log).
+
+**IN PROGRESS.** UI Today и настоящий переход к закупке для выбранного варианта. **NOT TESTED.** PostgreSQL и облако. **BLOCKED.** Нет.
+
 ## Сверка готовки, быстрые отметки времени и передача смены
 
 **DONE.** На закрытии дня по запросу показываются выбранный рабочий план, отметки кухни и отдельно введённые фактические порции с разницей. Неизмеренное не заменяется готовностью, разные варианты не складываются. Смена выбранной версии видна, stale/unknown не дают сравнение. Добавлена копируемая сводка закрытого дня из сохранённых строк, с явными пробелами и происхождением; неизвестный исторический режим подписан. Текущая REAL-смена получила явные кнопки времени stockout/refill по часам устройства в часовом поясе филиала. Они не появляются в SYNTHETIC/прошлой дате, не перезаписывают введённое и не отправляют запрос сами.

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from .data_policy import DataPolicyError
 from .db import Audit, Forecast, Idempotency, ProductionPlan, WorkingPlanSelection, now
 from .lineage import input_freshness
 from .production import SourceId, digest, forecast_context, reject, require_fresh, validate_production_binding
@@ -47,35 +48,66 @@ def serialize_selection(row):
 
 
 def working_plan_view(db, organization_id, branch_id, target_date):
-    history = [serialize_selection(row) for row in working_plan_history(db, organization_id, branch_id, target_date)]
+    decisions = working_plan_history(db, organization_id, branch_id, target_date)
+    history = [serialize_selection(row) for row in decisions]
     result = {'version': history[0]['version'] if history else 0,
               'selection': history[0] if history else None, 'history': history}
     if history:
         # A current read annotation; immutable selections and idempotency receipts are untouched.
-        result['selection_freshness'] = selected_freshness(db, organization_id, branch_id, target_date, history[0])
+        reference, _, _ = _selection_reference(db, decisions[0])
+        result['selection_freshness'] = reference['freshness']
     return result
 
 
-def selected_freshness(db, organization_id, branch_id, target_date, selection):
-    forecast = db.get(Forecast, selection['forecast_id'])
-    production = db.get(ProductionPlan, selection['production_plan_id'])
-    if (forecast is None or production is None or forecast.organization_id != organization_id
-            or production.organization_id != organization_id or forecast.branch_id != branch_id
-            or production.branch_id != branch_id or production.target_date != target_date):
-        return 'unknown'
+def current_plan_reference(db, organization_id, branch_id, target_date, *, state_cache=None):
+    """Resolve the latest explicit decision, even when it has become unusable. Never fall back."""
+    choice = db.scalar(select(WorkingPlanSelection).filter_by(
+        organization_id=organization_id, branch_id=branch_id, target_date=target_date
+    ).order_by(WorkingPlanSelection.version.desc()).limit(1))
+    return _selection_reference(db, choice, state_cache)
+
+
+def _selection_reference(db, choice, state_cache=None):
+    reference = dict(selection_id=None, selection_version=None, production_plan_id=None, plan_name=None,
+                     freshness='unknown', reason='no_working_plan')
+    if choice is None:
+        return reference, None, None
+    organization_id, branch_id, target_date = choice.organization_id, choice.branch_id, choice.target_date
+    reference.update(selection_id=choice.id, selection_version=choice.version, reason='plan_unverified')
+    documents = db.execute(select(ProductionPlan, Forecast).join(Forecast, Forecast.id == ProductionPlan.forecast_id).where(
+        ProductionPlan.id == choice.production_plan_id, Forecast.id == choice.forecast_id,
+        ProductionPlan.organization_id == organization_id, Forecast.organization_id == organization_id,
+        ProductionPlan.branch_id == branch_id, Forecast.branch_id == branch_id, ProductionPlan.target_date == target_date
+    )).one_or_none()
+    if documents is None:
+        return reference, None, None
+    plan, forecast = documents
     try:
-        validate_production_binding(production, forecast, branch_id)
-    except (HTTPException, ValueError, TypeError, KeyError):
-        return 'unknown'
-    cache = {}
-    states = [input_freshness(db, organization_id, forecast.result.get('input_lineage'), state_cache=cache),
-              input_freshness(db, organization_id, production.input_lineage, state_cache=cache)]
-    return 'changed' if 'changed' in states else 'unchanged' if all(state == 'unchanged' for state in states) else 'unknown'
+        validate_production_binding(plan, forecast, branch_id)
+        context = forecast_context(db, organization_id, forecast)
+        if (forecast.result.get('execution_context') != context or plan.document.get('execution_context') != context
+                or any(plan.document.get(key) != context[key] or getattr(choice, key) != context[key]
+                       for key in ('data_origin', 'usage_mode'))):
+            return reference, None, None
+        cache = state_cache if state_cache is not None else {}
+        states = [input_freshness(db, organization_id, lineage, state_cache=cache)
+                  for lineage in (forecast.result.get('input_lineage'), plan.input_lineage)]
+        freshness = 'changed' if 'changed' in states else 'unchanged' if all(state == 'unchanged' for state in states) else 'unknown'
+    except (HTTPException, DataPolicyError, ValueError, TypeError, KeyError, AttributeError):
+        return reference, None, None
+    if freshness == 'unknown':
+        return reference, None, None
+    reference.update(production_plan_id=plan.id, plan_name=plan.document.get('name'), freshness=freshness,
+                     reason='plan_changed' if freshness == 'changed' else None)
+    return reference, plan, forecast
 
 
 def register_working_plan_routes(app, *, current, get_db, roles, branch_access, scoped):
+    from .kitchen_losses import kitchen_report_snapshot
+    read_snapshot = kitchen_report_snapshot(get_db)
+
     @app.get('/api/v1/working-plan')
-    def get_working_plan(branch_id: str, target_date: date, user=Depends(current), db=Depends(get_db)):
+    def get_working_plan(branch_id: str, target_date: date, db=Depends(read_snapshot), user=Depends(current)):
         roles(user, 'admin', 'manager', 'analyst', 'warehouse')
         branch_access(db, user, branch_id)
         return working_plan_view(db, user.organization_id, branch_id, target_date.isoformat())

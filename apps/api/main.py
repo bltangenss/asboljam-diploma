@@ -26,6 +26,7 @@ from .db import AuthSession, Audit, Forecast, Idempotency, ImportBatch, Job, Log
 from .places_api import register_place_routes
 from .demo_data import cabinet_has_data, register_demo_routes
 from .day_close import register_day_close_routes
+from .dashboard_planning import planning_basis
 from .cash_day import register_cash_day_routes
 from .cash_drawer import register_cash_drawer
 from .platform_settlements import register_settlement_routes
@@ -37,7 +38,7 @@ from .procurement_lead_times import register_procurement_lead_times
 from .procurement_overlap import register_procurement_overlap
 from .day_close_transfer import register_day_close_transfer_routes
 from .poster_day_close import register_poster_day_routes
-from .kitchen_losses import register_kitchen_loss_routes
+from .kitchen_losses import kitchen_report_snapshot, register_kitchen_loss_routes
 from .unserved_report import register_unserved_report
 from .kitchen_loss_valuation import register_kitchen_loss_valuation
 from .kitchen_loss_comparison import register_loss_comparison
@@ -525,8 +526,11 @@ def create_app(database_url=None, *, migrate_on_startup=False):
     for name,kind in aliases.items():
         app.add_api_route('/api/v1/'+name,list_endpoint(kind),methods=['GET'],response_model=CollectionResponse)
 
+    dashboard_snapshot = kitchen_report_snapshot(get_db)
+
     @app.get('/api/v1/dashboard')
-    def dashboard(branch_id:str,inventory_date:date|None=None,user=Depends(current),db=Depends(get_db)):
+    def dashboard(branch_id:str,inventory_date:date|None=None,planning_target_date:date|None=None,
+                  db=Depends(dashboard_snapshot),user=Depends(current)):
         branch_access(db,user,branch_id)
         roles(user,'admin','manager','analyst')
         sales=visible_rows(db,user,'daily_sales',branch_id)
@@ -540,8 +544,8 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         for r in latest:
             item=top[r['meal_id']]
             item['units_sold']+=r['units_sold'];item['revenue']+=Decimal(r['price_kzt'])*r['units_sold']
-        plans=list(db.scalars(select(Plan).where(Plan.organization_id==user.organization_id,Plan.branch_id==branch_id).order_by(Plan.created_at.desc()).limit(5)))
-        forecasts=list(db.scalars(select(Forecast).where(Forecast.organization_id==user.organization_id,Forecast.branch_id==branch_id).order_by(Forecast.created_at.desc()).limit(1)))
+        plans=list(db.scalars(select(Plan).where(Plan.organization_id==user.organization_id,Plan.branch_id==branch_id).order_by(Plan.created_at.desc(),Plan.id.desc()).limit(5)))
+        forecasts=list(db.scalars(select(Forecast).where(Forecast.organization_id==user.organization_id,Forecast.branch_id==branch_id).order_by(Forecast.created_at.desc(),Forecast.id.desc()).limit(1)))
         dates=workspace_context(db,user.organization_id,branch_id)
         snapshot_date=inventory_date.isoformat() if inventory_date else dates['inventory_date']
         lots=[r for r in visible_rows(db,user,'inventory_lots',branch_id) if r['snapshot_date']==snapshot_date]
@@ -558,7 +562,9 @@ def create_app(database_url=None, *, migrate_on_startup=False):
         last_plan=plans[0] if plans else None
         # One request-scoped state per selector: plans and the forecast share their sales rows.
         freshness_cache={}
-        return {**metadata(db,user.organization_id),'branch_id':branch_id,'inventory_date':snapshot_date,'inventory_known':bool(lots),'as_of':last_date,'sold_portions':sum(r['units_sold'] for r in latest),'revenue':str(sum((Decimal(r['price_kzt'])*r['units_sold'] for r in latest),Decimal(0))),'total_shortages':last_plan.result.get('shortage_count',0) if last_plan else None,'procurement_cost':last_plan.result.get('total_cost') if last_plan else None,'history':[{'date':d,'units_sold':history[d]} for d in sorted(history)[-28:]],'top_meals':[{'meal_id':k,'meal_name':names.get(k,k),'units_sold':v['units_sold'],'revenue':str(v['revenue'])} for k,v in sorted(top.items(),key=lambda item:-item[1]['units_sold'])],'warnings':warnings,'latest_plans':[plan_json(p,freshness_cache) for p in plans],'latest_forecast':forecast_json(forecasts[0],freshness_cache) if forecasts else None}
+        basis = planning_basis(db, user.organization_id, branch_id, planning_target_date.isoformat(), dates,
+                               freshness_cache, forecast_json, plan_json) if planning_target_date else None
+        return {**metadata(db,user.organization_id),'branch_id':branch_id,'inventory_date':snapshot_date,'inventory_known':bool(lots),'as_of':last_date,'sold_portions':sum(r['units_sold'] for r in latest),'revenue':str(sum((Decimal(r['price_kzt'])*r['units_sold'] for r in latest),Decimal(0))),'total_shortages':last_plan.result.get('shortage_count',0) if last_plan else None,'procurement_cost':last_plan.result.get('total_cost') if last_plan else None,'history':[{'date':d,'units_sold':history[d]} for d in sorted(history)[-28:]],'top_meals':[{'meal_id':k,'meal_name':names.get(k,k),'units_sold':v['units_sold'],'revenue':str(v['revenue'])} for k,v in sorted(top.items(),key=lambda item:-item[1]['units_sold'])],'warnings':warnings,'latest_plans':[plan_json(p,freshness_cache) for p in plans],'latest_forecast':forecast_json(forecasts[0],freshness_cache) if forecasts else None,'planning_basis':basis}
 
     @app.get('/api/v1/imports/template/{kind}')
     def import_template(kind:str,user=Depends(current)):

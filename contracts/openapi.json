@@ -6818,6 +6818,23 @@
               ],
               "title": "Inventory Date"
             }
+          },
+          {
+            "name": "planning_target_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planning Target Date"
+            }
           }
         ],
         "responses": {

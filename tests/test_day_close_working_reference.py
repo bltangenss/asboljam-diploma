@@ -150,13 +150,13 @@ class DayCloseWorkingReferenceTests(unittest.TestCase):
         alternative = self.variant('Lunch B', 9)
         self.client('Aanalyst')
         entered, resume = Event(), Event()
-        original_freshness = day_close.selected_freshness
+        original_reference = day_close.current_plan_reference
         def pause(*args):
             entered.set()
             if not resume.wait(15):
                 raise RuntimeError('Concurrent selection did not finish')
-            return original_freshness(*args)
-        with patch.object(day_close, 'selected_freshness', side_effect=pause), ThreadPoolExecutor() as pool:
+            return original_reference(*args)
+        with patch.object(day_close, 'current_plan_reference', side_effect=pause), ThreadPoolExecutor() as pool:
             pending = pool.submit(self.read, 'Aanalyst')
             try:
                 self.assertTrue(entered.wait(15))
