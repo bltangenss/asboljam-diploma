@@ -1,5 +1,13 @@
 # AsBoljam — журнал прогресса
 
+## Today по выбранным порциям и отдельный день кладовщика
+
+**DONE.** Экран Today использует новый planning_basis, проверяет организацию, филиал, дату, источник и связанный документ. Выбранные порции отображаются до первой закупки, включая 0. Неизбранный вариант не подменяет рабочий; непроверенный выбор не переключается на прогноз. Ссылки сохраняют production_plan_id. Для warehouse отдельный экран с ожидаемыми поставками, приходом, остатками, сроками и очередью кухни без запроса к запрещённой управленческой сводке.
+
+**TESTED.** Chrome planning_basis+first_week+workday_review — 34/34. today_outstanding_deliveries.spec.ts today_purchase_prices.spec.ts today_workflow.spec.ts — 42/42. Дополнительные роли/ссылки/RU/KK — 5/5. Live `python scripts/verify_pilot_browser.py --suite operations --case supplier_order --channel chrome --report .cache/warehouse-today-live-dec06.json` — 1/1, 111,36 с: warehouse login, отсутствие GET /dashboard, поставки, частичная приёмка и сторно. Live `python scripts/verify_pilot_browser.py --suite operations --case cooking_queue --channel chrome --report .cache/today-manual-planning-live-dec06.json` — 1/1, 50,42 с: selected30 после unselected99, переход Today → закупка с выбранным id, закрытие дня. `npm run build` — PASS, 1939 modules; `python scripts/generate_contracts.py` — PASS.
+
+**NOT TESTED.** PostgreSQL, физическое мобильное устройство, облако. **IN PROGRESS.** Меню по ролям, ручной ввод поставщиков и предложений. **BLOCKED.** Нет.
+
 ## Основание Today: выбранный рабочий план и согласованное чтение
 
 **DONE.** Необязательный planning_target_date в /dashboard возвращает отдельный planning_basis. Явно выбранный вариант имеет приоритет над новым непринятым прогнозом; закупка ищется по дате, прогнозу и immutable evidence за пределами пяти последних документов. До первой закупки доступны выбранные порции, включая ноль. Устаревший или непроверенный выбор не заменяется другим вариантом. Исторические latest_* остаются историей. /working-plan, закрытие дня и dashboard используют общий проверенный reader с source/timezone binding; чтение согласовано snapshot. OpenAPI обновлён.

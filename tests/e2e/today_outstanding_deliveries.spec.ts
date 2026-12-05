@@ -72,13 +72,31 @@ test('partial register without verified rows still discloses its limit and omiss
 });
 test('warehouse can review in Kazakh on a phone and changing branch removes the previous result',async({page})=>{
  await page.setViewportSize({width:390,height:844});
- const {queries}=await mount(page,{lang:'kk',role:'warehouse'});
+ const {queries,state}=await mount(page,{lang:'kk',role:'warehouse'});
+ await expect(page.getByTestId('warehouse-today')).toContainText('Оқу күні · 01.01.2026');
  await expect(panel(page)).toContainText('Аяқталмаған жеткізілімдерді тексеру');
  await expect(panel(page)).toContainText('Күту туралы шешімі расталмаған өтінімдер · 2');
  expect(await panel(page).evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
  await page.getByLabel('Бөлімше',{exact:true}).selectOption('B-2');
  await expect.poll(()=>queries.at(-1)?.get('branch_id')).toBe('B-2');
  await expect(panel(page)).toHaveCount(0);
+ expect(state.requests.filter(r=>['/dashboard','/workday-tasks','/forecast-review','/workday/purchase-price-rises'].includes(r.path))).toHaveLength(0);
+});
+test('warehouse can open receiving, balances, business-day expiry and cooking without reading finance or writing stock',async({page})=>{
+ const {state}=await mount(page,{role:'warehouse',real:true,body:p=>({...p,items:[]})});
+ const home=page.getByTestId('warehouse-today');
+ await expect(home).toContainText('Дата смены · 17.04.2026');
+ await expect(home).toContainText('TEST · тестовые данные.');
+ for(const [label,path] of [
+  ['Оформить приход','/inventory?task=receipt'],['Проверить остатки','/inventory?task=balance'],
+  ['Проверить сроки годности','/expiry-actions?branch_id=B-1&snapshot_date=2026-04-17'],['Открыть очередь готовки','/cooking']
+ ]){
+  await home.getByRole('button',{name:label,exact:true}).click();
+  await expect.poll(()=>{const u=new URL(page.url());return u.pathname+u.search}).toBe(path);
+  await page.goto('/dashboard');
+  await expect(home).toBeVisible();
+ }
+ expect(state.requests.filter(r=>r.path==='/dashboard'||r.method!=='GET')).toHaveLength(0);
 });
 test('workspace business date determines the entire window regardless of inventory and forecast dates',async({page})=>{
  const {queries}=await mount(page,{real:true,role:'analyst',body:p=>({...p,items:[{...item('REAL-1',unmarked),target_date:'2026-04-11'}]})});

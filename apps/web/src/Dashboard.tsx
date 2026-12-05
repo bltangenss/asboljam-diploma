@@ -9,32 +9,37 @@ import {useWorkdayData} from './workdayData';
 import FirstWeekActions from './FirstWeekActions';
 import TodayPurchasePrices from './TodayPurchasePrices';
 import TodayOutstandingDeliveries from './TodayOutstandingDeliveries';
+import {todayPlanningBasis} from './todayPlanningBasis';
+import WarehouseToday from './WarehouseToday';
 
 export default function Dashboard(c:Context){
+ const Screen=c.user.role==='warehouse'?WarehouseToday:PlanningDashboard;
+ return <Screen key={JSON.stringify([c.dataContext?.data_origin,c.dataContext?.usage_mode,c.dataContext?.source])} {...c}/>;
+}
+function PlanningDashboard(c:Context){
  const {t,branch,branchName,go,refresh,lang}=c;
  const copy=(kk:string,ru:string)=>lang==='kk'?kk:ru;
- const state=useWorkdayData(c,`/dashboard?branch_id=${encodeURIComponent(branch)}${c.inventoryDate?'&inventory_date='+c.inventoryDate:''}`);
+ const target=shiftDate(c.forecastOrigin,1),query=new URLSearchParams({branch_id:branch});
+ if(c.inventoryDate)query.set('inventory_date',c.inventoryDate);
+ if(target)query.set('planning_target_date',target);
+ const state=useWorkdayData(c,'/dashboard?'+query);
  const [taskAvailability,setTaskAvailability]=useState<TaskAvailability|null>(null);
  const tasksAvailable=taskAvailability?.scope===workdayTaskScope(c)&&taskAvailability.available;
- const d=state.data||{},hasSales=Boolean(d.as_of),history:Row[]=d.history||[],forecast=d.latest_forecast;
- const target=shiftDate(c.forecastOrigin,1),plans:Row[]=d.latest_plans||[];
- const plan=plans.find(p=>p.target_date===target&&p.forecast_id===forecast?.id);
- const forecastCurrent=Boolean(target&&forecast?.target_date===target&&forecast?.input_freshness==='unchanged');
- const planCurrent=forecastCurrent&&plan&&plan.input_freshness==='unchanged';
- // A stale purchase may still have a valid, immutable cooking basis. Preserve it
- // for recalculation, but never infer a missing/foreign basis from the forecast.
- const manualBasis=Boolean(plan&&(plan.demand_basis==='production_plan'||plan.production_plan_id||plan.production_plan_evidence));
- const evidence=plan?.production_plan_evidence;
- const production=manualBasis&&plan?.demand_basis==='production_plan'&&typeof plan.production_plan_id==='string'&&plan.production_plan_id&&evidence?.id===plan.production_plan_id&&evidence.basis==='manual_portions'&&String(plan.branch_id)===branch&&String(forecast?.branch_id)===branch&&String(evidence.branch_id)===branch&&evidence.forecast_id===forecast?.id&&evidence.target_date===target?evidence:null;
- const invalidProduction=manualBasis&&!production;
- const productionSuffix=production?'&production_plan_id='+encodeURIComponent(production.id):'';
- const procurementUrl=invalidProduction?'/procurement/'+encodeURIComponent(plan!.id):'/procurement?forecast='+encodeURIComponent(forecast?.id||'')+productionSuffix;
+ const d=state.data||{},hasSales=Boolean(d.as_of),history:Row[]=d.history||[],plans:Row[]=d.latest_plans||[];
+ const basis=todayPlanningBasis(d,c,target),forecast=basis.forecast,plan=basis.purchase;
+ const forecastCurrent=!!forecast,planCurrent=!!plan&&plan.input_freshness==='unchanged';
+ const invalidProduction=Boolean(target&&(basis.reason==='plan_unverified'||basis.selected&&basis.reason==='plan_changed'));
+ const reviewUrl=basis.inspectPurchase?'/procurement/'+encodeURIComponent(basis.inspectPurchase):'/forecasts';
+ const productionSuffix=basis.productionId?'&production_plan_id='+encodeURIComponent(basis.productionId):'';
+ const forecastUrl=forecast?'/forecasts/'+encodeURIComponent(forecast.id)+(basis.productionId?'?production_plan_id='+encodeURIComponent(basis.productionId):''):'/forecasts';
+ const procurementUrl=invalidProduction?reviewUrl:forecast?'/procurement?forecast='+encodeURIComponent(forecast.id)+productionSuffix:'/procurement';
  const stockMatches=Boolean(target&&(c.dataContext?.inventory_dates.includes(target)||(d.inventory_known&&d.inventory_date===target)));
  const canOperate=c.dataContext?.operations_enabled===true&&['admin','manager'].includes(c.user.role);
- const source=d.data_origin??c.dataContext?.data_origin,synthetic=source==='SYNTHETIC',usage=c.dataContext?.usage_mode;
+ const source=c.dataContext?.data_origin,synthetic=source==='SYNTHETIC',usage=c.dataContext?.usage_mode;
  const today=c.dataContext?.business_date;
  const todayCloseUrl=source==='REAL'&&today?'/day-close?date='+encodeURIComponent(today):'/day-close';
- const firstHistory=canOperate&&source==='REAL'&&today&&!forecast&&tasksAvailable?taskAvailability?.firstHistory:undefined;
+ const firstHistory=canOperate&&source==='REAL'&&today&&!d.latest_forecast&&!d.planning_basis?.selection_id&&
+  (!target||basis.reason==='no_forecast'||!c.dataContext?.source)&&tasksAvailable?taskAvailability?.firstHistory:undefined;
  const stockUrl=invalidProduction?procurementUrl:forecastCurrent?'/inventory?forecast='+encodeURIComponent(forecast.id)+productionSuffix:'/inventory';
  const stockImportUrl=invalidProduction?procurementUrl:forecastCurrent?'/imports?kind=inventory_lots&return=inventory&return_branch='+encodeURIComponent(branch)+'&forecast='+encodeURIComponent(forecast.id)+productionSuffix:'/imports?kind=inventory_lots';
  const predictions:Row[]=forecastCurrent&&Array.isArray(forecast?.predictions)?forecast.predictions:[];
@@ -43,30 +48,35 @@ export default function Dashboard(c:Context){
  let next={step:'01',title:copy('Сатылым тарихын қосыңыз','Начните с истории продаж'),body:t('salesHistoryNeeded'),label:t('imports'),url:'/imports',icon:Database};
  if(hasSales)next={step:'02',title:copy('Қанша сатылатынын есептеңіз','Узнайте, сколько продастся'),body:copy('Кезеңді тексеріп, болжамды іске қосыңыз. Жүйе әр тағамға қатарынан кемінде 84 күн барын тексереді.','Проверьте период и запустите прогноз. Система проверит наличие хотя бы 84 дней подряд для каждого блюда.'),label:t('newForecast'),url:'/forecasts',icon:TrendingUp};
  if(forecastCurrent&&!stockMatches)next={step:'03',title:copy('Болжам күніне қор қажет','Нужны остатки на дату прогноза'),body:copy(`${date(target)} күнгі қор кесіндісін қосыңыз. Басқа күнгі қалдық сатып алуға қолданылмайды.`,`Добавьте срез на ${date(target)}. Остатки за другую дату не используются для этой закупки.`),label:copy('Қор деректерін қосу','Добавить остатки'),url:stockImportUrl,icon:Package};
- if(forecastCurrent&&stockMatches)next={step:'03',title:copy('Қажетті сатып алуды есептеңіз','Рассчитайте закупку'),body:copy('Болжамды рецепттермен және қормен салыстырыңыз. Бюджет пен қаптама шарттары есептеуде ескеріледі.','Сопоставьте прогноз с рецептами и остатками. Расчёт учитывает бюджет и условия упаковки.'),label:copy('Сатып алуға өту','Перейти к закупке'),url:procurementUrl,icon:ShoppingBasket};
+ if(forecastCurrent&&stockMatches)next={step:'03',title:copy('Қажетті сатып алуды есептеңіз','Рассчитайте закупку'),body:basis.productionId?copy('Рецепттер мен қоймадағы қорды ескеріп, таңдалған порциялар үшін сатып алуды есептеңіз.','Рассчитайте закупку для выбранного количества порций с учётом рецептов и остатков.'):copy('Болжамды рецепттермен және қормен салыстырыңыз. Бюджет пен қаптама шарттары есептеуде ескеріледі.','Сопоставьте прогноз с рецептами и остатками. Расчёт учитывает бюджет и условия упаковки.'),label:copy('Сатып алуға өту','Перейти к закупке'),url:procurementUrl,icon:ShoppingBasket};
  if(planCurrent)next={step:'04',title:plan!.status==='approved'?copy('Жоспар бекітілді','План утверждён'):copy('Жоспарды қарап, шешім қабылдаңыз','Проверьте план и примите решение'),body:plan!.status==='approved'?t('internalOnly'):copy('Құнын, жеткізушілерді және тапшылықты тексеріңіз. Бекіту шешімі өзіңізде.','Проверьте стоимость, поставщиков и дефицит. Решение об утверждении принимаете вы.'),label:copy('Жоспарды ашу','Открыть план'),url:'/procurement/'+plan!.id,icon:ClipboardCheck};
  if(planCurrent&&plan!.status==='rejected')next={step:'03',title:copy('Алдыңғы жоспар қабылданбады','Предыдущий план отклонён'),body:copy('Шарттарды өзгертіп, жаңа есептеу жасаңыз. Алдыңғы шешім тарихта сақталады.','Измените условия и создайте новый расчёт. Прежнее решение останется в истории.'),label:copy('Жаңа жоспарды есептеу','Рассчитать новый план'),url:procurementUrl,icon:ShoppingBasket};
- if(forecastCurrent&&invalidProduction)next={step:'03',title:copy('Дайындау негізін тексеріңіз','Проверьте основание приготовления'),body:copy('Сатып алу жоспарындағы дайындау нұсқасы расталмады. Болжамға автоматты ауыстыру жасалмайды. Алдыңғы сатып алу есебін ашып, негізін тексеріңіз.','Вариант приготовления в закупке не подтверждён. Автоматической замены прогнозом нет. Откройте исходную закупку и проверьте основание.'),label:copy('Бастапқы сатып алуды тексеру','Проверить исходную закупку'),url:procurementUrl,icon:ShoppingBasket};
- if(!canOperate)next={step:'↗',title:copy('Бөлімшенің нәтижелерін қараңыз','Посмотрите результаты филиала'),body:t('readOnlyPlanning'),label:t('forecasts'),url:'/forecasts',icon:TrendingUp};
+ const basisIssue=basis.reason==='plan_changed'?copy('Жұмыс жоспарының бастапқы деректері өзгерді.','Исходные данные рабочего плана изменились.'):copy('Дайындау негізі расталмады.','Основание приготовления не подтверждено.');
+ if(invalidProduction)next={step:'02',title:copy('Дайындау негізін тексеріңіз','Проверьте основание приготовления'),
+  body:[basis.name&&basis.name+' · v'+basis.version,basisIssue,copy('Есептеуден бұрын осы күнге арналған нұсқаны тексеріңіз.','Проверьте вариант на эту дату перед расчётом.')].filter(Boolean).join(' '),
+  label:basis.inspectPurchase?copy('Бастапқы сатып алуды тексеру','Проверить исходную закупку'):copy('Жоспарды тексеруге өту','Перейти к проверке плана'),url:reviewUrl,icon:ClipboardCheck};
+ if(!canOperate&&!invalidProduction)next={step:'↗',title:copy('Бөлімшенің нәтижелерін қараңыз','Посмотрите результаты филиала'),body:t('readOnlyPlanning'),label:t('forecasts'),url:forecastUrl,icon:TrendingUp};
  const NextIcon=next.icon,warnings:Row[]=d.warnings||[];
  const warningText=(w:Row)=>typeof w==='string'?w:w.code==='EXPIRED_LOTS'?`${t('expired')}: ${w.count}`:w.code==='EXPIRING_LOTS'?`${t('soon')}: ${w.count}`:t('error_'+w.code)!=='error_'+w.code?t('error_'+w.code):w.message||w.code;
  type Task={key:string;title:string;body:string;label:string;url:string;warning?:boolean};
  const tasks:Task[]=[];
  if(!hasSales)tasks.push({key:'sales',title:copy('Сатылым тарихын қосыңыз','Добавьте историю продаж'),body:t('salesHistoryNeeded'),label:copy('Деректерді қосу','Добавить данные'),url:'/imports',warning:true});
  if(hasSales&&!target)tasks.push({key:'date',title:copy('Есептеу күнін таңдаңыз','Выберите день для расчёта'),body:copy('Күн жоспары үшін аяқталған сатылым күнін көрсетіңіз.','Для плана дня укажите завершённый день продаж.'),label:copy('Күн жоспарын ашу','Открыть план дня'),url:'/forecasts',warning:true});
- if(hasSales&&target&&!forecastCurrent)tasks.push({key:'forecast',title:forecast?.target_date===target?copy('Болжамның өзектілігін тексеріңіз','Проверьте актуальность прогноза'):copy('Осы күнге болжам қажет','Нужен прогноз на этот день'),body:forecast?.target_date===target?copy('Бастапқы деректер өзгерген немесе олардың өзектілігі белгісіз. Сатып алуға дейін болжамды қайта есептеңіз.','Исходные данные изменились или их актуальность неизвестна. Пересчитайте прогноз перед закупкой.'):copy(`${date(target)} күніне порция болжамын есептеңіз.`, `Рассчитайте прогноз порций на ${date(target)}.`),label:copy('Болжамға өту','Перейти к прогнозу'),url:'/forecasts',warning:Boolean(forecast)});
+ if(hasSales&&target&&!forecastCurrent&&!invalidProduction)tasks.push({key:'forecast',title:basis.reason==='plan_changed'?copy('Болжамның өзектілігін тексеріңіз','Проверьте актуальность прогноза'):copy('Осы күнге болжам қажет','Нужен прогноз на этот день'),body:basis.reason==='plan_changed'?copy('Бастапқы деректер өзгерді. Сатып алуға дейін болжамды қайта есептеңіз.','Исходные данные изменились. Пересчитайте прогноз перед закупкой.'):copy(`${date(target)} күніне порция болжамын есептеңіз.`, `Рассчитайте прогноз порций на ${date(target)}.`),label:copy('Болжамға өту','Перейти к прогнозу'),url:'/forecasts',warning:basis.reason==='plan_changed'});
  if(target&&!stockMatches)tasks.push({key:'stock',title:copy('Есептеу күніне қалдықтар жоқ','Нет остатков на день расчёта'),body:copy(`${date(target)} күніне саналған қор қажет. Бұл болжамға емес, сатып алуды есептеуге керек.`,`Нужен посчитанный срез на ${date(target)}. Это необходимо для расчёта закупки; прогноз можно подготовить отдельно.`),label:copy('Қалдықтарды қосу','Добавить остатки'),url:stockImportUrl,warning:true});
  warnings.forEach((warning,index)=>tasks.push({key:'warning-'+index,title:warningText(warning),body:copy(`${date(d.inventory_date)} күнгі қор кесіндісі бойынша. Партияларды қарап, жарамдылық мерзімін тексеріңіз.`,`По срезу на ${date(d.inventory_date)}. Проверьте партии и сроки годности.`),label:copy('Қалдықтарды тексеру','Проверить остатки'),url:stockUrl,warning:true}));
  if(plan&&forecastCurrent&&!planCurrent)tasks.push({key:'plan-stale',title:copy('Сатып алу есебін жаңарту қажет','Расчёт закупки нужно обновить'),body:copy('Жоспар деректері өзгерген немесе өзектілігі белгісіз. Бекіту алдында жаңа есептеу қажет.','Данные плана изменились или их актуальность неизвестна. Перед утверждением нужен новый расчёт.'),label:copy('Қайта есептеу','Пересчитать закупку'),url:procurementUrl,warning:true});
- if(forecastCurrent&&invalidProduction)tasks.push({key:'production-basis',title:copy('Дайындау негізі расталмады','Основание приготовления не подтверждено'),body:copy('Сақталған нұсқа жоқ немесе бөлімше, болжам не күн сәйкес емес. Болжам бойынша есептеуге үнсіз ауыспаймыз.','Сохранённый вариант отсутствует либо не совпадают филиал, прогноз или дата. Расчёт не будет незаметно переключён на прогноз.'),label:copy('Бастапқы сатып алуды ашу','Открыть исходную закупку'),url:procurementUrl,warning:true});
  if(planCurrent&&Number(plan.shortage_count)>0)tasks.push({key:'shortage',title:copy(`Тапшылық бар: ${fmt(plan.shortage_count)} позиция`,`Есть дефицит: ${fmt(plan.shortage_count)} позиций`),body:copy('Есептеу барлық қажеттілікті жаппайды. Себептерін қарап, шешім қабылдаңыз.','Расчёт не покрывает всю потребность. Проверьте причины перед решением.'),label:copy('Тапшылықты қарау','Посмотреть дефицит'),url:'/procurement/'+plan.id,warning:true});
  if(planCurrent&&plan.status==='ready')tasks.push({key:'decision',title:copy('Сатып алу шешімді күтеді','Закупка ждёт решения'),body:copy('Құны, жеткізушілер мен тапшылықты тексеріңіз. Жоспар автоматты түрде бекітілмейді.','Проверьте стоимость, поставщиков и дефицит. План не утверждается автоматически.'),label:copy('Жоспарды тексеру','Проверить план'),url:'/procurement/'+plan.id});
  // Order of the page: what needs attention now (one focus step plus the remaining tasks),
  // then the day as four steps with their state, then the last known day.
  const steps=[
-  {key:'forecast',title:copy('Қанша дайындау керек','Сколько готовить'),value:forecastCurrent?portionTotal===null?copy('Болжам есептелген','Прогноз рассчитан'):fmt(portionTotal,1)+' '+copy('порция күтіледі','порций ожидается'):copy('Болжам қажет','Нужен прогноз'),note:copy('Болжам — өндіріс тапсырмасы емес.','Прогноз не является производственным заданием.'),action:forecastCurrent?copy('Тағамдар бойынша қарау','Посмотреть по блюдам'):copy('Болжамды дайындау','Подготовить прогноз'),url:forecastCurrent?'/forecasts/'+forecast.id:'/forecasts',done:forecastCurrent,warning:false},
+  {key:'forecast',title:copy('Қанша дайындау керек','Сколько готовить'),
+   value:basis.productionId?fmt(basis.portions)+' '+copy('порция жоспарланған','порций по плану'):forecastCurrent?portionTotal===null?copy('Болжам есептелген','Прогноз рассчитан'):fmt(portionTotal,1)+' '+copy('порция күтіледі','порций ожидается'):invalidProduction?copy('Жоспарды тексеру қажет','Нужно проверить план'):copy('Болжам қажет','Нужен прогноз'),
+   note:basis.productionId?basis.name||copy('Порцияларды басқарушы таңдаған.','Количество порций выбрал управляющий.'):invalidProduction?basisIssue:copy('Болжам — өндіріс тапсырмасы емес.','Прогноз не является производственным заданием.'),
+   action:invalidProduction?copy('Негізді тексеру','Проверить основание'):forecastCurrent?copy('Тағамдар бойынша қарау','Посмотреть по блюдам'):copy('Болжамды дайындау','Подготовить прогноз'),url:invalidProduction?reviewUrl:forecastUrl,done:forecastCurrent,warning:invalidProduction},
   {key:'stock',title:copy('Қоймада не бар','Что есть в запасе'),value:stockMatches?copy('Күнге арналған кесінді бар','Срез на нужную дату есть'):copy('Күнге арналған кесінді жоқ','Нет среза на нужную дату'),note:copy('Кесіндінің болуы барлық ингредиенттің толық екенін білдірмейді.','Наличие среза ещё не означает, что в нём есть все ингредиенты.'),action:copy('Қалдықтарды тексеру','Проверить остатки'),url:stockUrl,done:stockMatches,warning:false},
-  {key:'purchase',title:copy('Не сатып алу керек','Что нужно закупить'),value:planCurrent?money(plan!.total_cost):copy('Өзекті есептеу қажет','Нужен актуальный расчёт'),note:planCurrent?t('budget')+' '+money(plan!.budget)+' · '+t('shortages')+': '+fmt(plan!.shortage_count):copy('Осы күнге өзекті сатып алу жоспары жоқ.','Актуального плана закупки на этот день нет.'),action:planCurrent?copy('Сатып алуды қарау','Посмотреть закупку'):copy('Сатып алуға өту','Перейти к закупке'),url:planCurrent?'/procurement/'+plan!.id:forecastCurrent?procurementUrl:'/procurement',done:Boolean(planCurrent&&plan!.status!=='rejected'&&!invalidProduction),warning:Boolean(planCurrent&&Number(plan!.shortage_count)>0)},
+  {key:'purchase',title:copy('Не сатып алу керек','Что нужно закупить'),value:planCurrent?money(plan!.total_cost):copy('Өзекті есептеу қажет','Нужен актуальный расчёт'),note:planCurrent?t('budget')+' '+money(plan!.budget)+' · '+t('shortages')+': '+fmt(plan!.shortage_count):copy('Осы күнге өзекті сатып алу жоспары жоқ.','Актуального плана закупки на этот день нет.'),action:invalidProduction?copy('Негізді тексеру','Проверить основание'):planCurrent?copy('Сатып алуды қарау','Посмотреть закупку'):copy('Сатып алуға өту','Перейти к закупке'),url:planCurrent?'/procurement/'+plan!.id:procurementUrl,done:Boolean(planCurrent&&plan!.status!=='rejected'),warning:Boolean(planCurrent&&Number(plan!.shortage_count)>0)},
   {key:'decision',title:copy('Шешім','Решение'),value:planCurrent?t(plan!.status):'—',note:t('internalOnly'),action:'',url:'',done:Boolean(planCurrent&&plan!.status==='approved'),warning:false},
  ];
  const current=!canOperate?0:!forecastCurrent?1:!stockMatches?2:(!planCurrent||plan!.status==='rejected'||invalidProduction)?3:plan!.status==='approved'?5:4;
@@ -93,11 +103,11 @@ export default function Dashboard(c:Context){
     <TodayPurchasePrices key={JSON.stringify([c.branch,c.dataContext?.business_date,c.dataContext?.source])} {...c}/>
     {!firstHistory&&<section className="next-action day-focus" aria-labelledby="next-action-title">
      <div className="day-focus-copy"><span className="eyebrow">{current===5?copy('КҮН ДАЙЫН','ДЕНЬ ГОТОВ'):copy('КЕЛЕСІ ҚАДАМ','СЛЕДУЮЩИЙ ШАГ')} · {next.step}</span><h2 id="next-action-title">{next.title}</h2><p>{next.body}</p>
-      {planCurrent&&production&&<p className="day-basis" data-testid="today-production-basis">{copy('Дайындау жоспары бойынша','По плану приготовления')}: <strong>{production.name||'—'}</strong>. {copy('Мөлшерді басқарушы таңдаған.','Объёмы выбраны управляющим.')} <button className="text-button" onClick={()=>go('/forecasts/'+encodeURIComponent(production.forecast_id)+'?production_plan_id='+encodeURIComponent(production.id))}>{copy('Порцияларды қарау','Посмотреть порции')}<ArrowRight size={15}/></button></p>}
+      {basis.productionId&&<p className="day-basis" data-testid="today-production-basis">{copy('Дайындау жоспары бойынша','По плану приготовления')} · <strong>{basis.name||basis.productionId}</strong> · v{basis.version}. {copy('Мөлшерді басқарушы таңдаған.','Объёмы выбраны управляющим.')} <button className="text-button" onClick={()=>go(forecastUrl)}>{copy('Порцияларды қарау','Посмотреть порции')}<ArrowRight size={15}/></button></p>}
      </div>
      <div className="day-focus-action"><Button onClick={()=>go(next.url)}><NextIcon size={18}/>{next.label}<ArrowRight size={17}/></Button><span className="next-action-foot">{copy('Соңғы шешімді адам қабылдайды.','Последнее решение принимает человек.')}</span></div>
     </section>}
-    {(c.user.role==='warehouse'||!tasksAvailable)&&listed.length>0&&<ul className="day-task-list">{listed.map(task=><li key={task.key} className={task.warning?'day-task is-warning':'day-task'}><span className="day-task-icon" aria-hidden="true">{task.warning?<AlertTriangle size={16}/>:<ClipboardCheck size={16}/>}</span><div><h3>{task.title}</h3><p>{task.body}</p></div><button className="text-button" onClick={()=>go(task.url)}>{task.label}<ArrowRight size={15}/></button></li>)}</ul>}
+    {!tasksAvailable&&listed.length>0&&<ul className="day-task-list">{listed.map(task=><li key={task.key} className={task.warning?'day-task is-warning':'day-task'}><span className="day-task-icon" aria-hidden="true">{task.warning?<AlertTriangle size={16}/>:<ClipboardCheck size={16}/>}</span><div><h3>{task.title}</h3><p>{task.body}</p></div><button className="text-button" onClick={()=>go(task.url)}>{task.label}<ArrowRight size={15}/></button></li>)}</ul>}
    </section>
    {!firstHistory&&<section className="day-work" aria-labelledby="day-work-title">
     <h2 id="day-work-title" className="day-section-title">{copy('Дайындаудан сатып алуға дейін','От приготовления к закупке')}<span>{date(target)}</span></h2>
@@ -109,7 +119,7 @@ export default function Dashboard(c:Context){
       {step.action&&<button className="text-button" onClick={()=>go(step.url)}>{step.action}<ArrowRight size={14}/></button>}
      </li>})}
     </ol>
-    <dl className="day-data-dates"><div><dt>{copy('Соңғы сатылым','Последние продажи')}</dt><dd>{hasSales?date(d.as_of):t('noSalesHistory')}</dd></div><div><dt>{copy('Қаралатын қор кесіндісі','Просматриваемый срез остатков')}</dt><dd>{d.inventory_known?date(d.inventory_date):t('snapshotMissing')}</dd></div><div><dt>{copy('Соңғы болжам күні','Дата последнего прогноза')}</dt><dd>{date(forecast?.target_date)}</dd></div></dl>
+    <dl className="day-data-dates"><div><dt>{copy('Соңғы сатылым','Последние продажи')}</dt><dd>{hasSales?date(d.as_of):t('noSalesHistory')}</dd></div><div><dt>{copy('Қаралатын қор кесіндісі','Просматриваемый срез остатков')}</dt><dd>{d.inventory_known?date(d.inventory_date):t('snapshotMissing')}</dd></div><div><dt>{copy('Соңғы болжам күні','Дата последнего прогноза')}</dt><dd>{date(d.latest_forecast?.target_date)}</dd></div></dl>
    </section>}
    <ForecastReview {...c}/>
    <section className="day-recap" aria-labelledby="today-analytics-title">

@@ -1,10 +1,11 @@
 import {test,expect,type Page} from '@playwright/test';
+import {planningFixture} from './todayPlanningFixture';
 
 type Scenario={source?:'REAL'|'SYNTHETIC';sales?:boolean;forecast?:boolean;stale?:boolean;stock?:boolean;plan?:boolean;deficit?:number;forecastDate?:string;role?:'admin'|'analyst';planStatus?:'ready'|'rejected';planStale?:boolean;manual?:boolean;invalidManual?:'missing'|'foreign'};
 // UI-only fixtures. The historical date must stay visible even when the computer date changes.
 async function install(page:Page,scenario:Scenario={}){
  const synthetic=scenario.source!=='REAL';
- const context={version:1,mode:synthetic?'synthetic_fixed':'real_business',data_origin:synthetic?'SYNTHETIC':'REAL',usage_mode:synthetic?'DEMO':'TEST',timezone:'Asia/Almaty',currency:'KZT',branch_id:'test',history_start:'2025-09-01',history_end:'2025-12-31',forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2025-12-30',inventory_dates:scenario.stock===false?['2025-12-30']:['2025-12-30','2026-01-01'],dates_editable:!synthetic,operations_enabled:true,business_date:'2026-10-14',source:null};
+ const context={version:1,mode:synthetic?'synthetic_fixed':'real_business',data_origin:synthetic?'SYNTHETIC':'REAL',usage_mode:synthetic?'DEMO':'TEST',timezone:'Asia/Almaty',currency:'KZT',branch_id:'test',history_start:'2025-09-01',history_end:'2025-12-31',forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2025-12-30',inventory_dates:scenario.stock===false?['2025-12-30']:['2025-12-30','2026-01-01'],dates_editable:!synthetic,operations_enabled:true,business_date:'2026-10-14',source:synthetic?null:{source_id:'generated',mapping_version:'v1',purpose:'test_fixture',version:1,branch_id:'test'}};
  const forecast={id:'day-forecast',branch_id:'test',target_date:scenario.forecastDate||'2026-01-01',input_freshness:scenario.stale?'changed':'unchanged',predictions:[{meal_id:'meal',point_forecast:123,p10:null,p50:null,p90:null}]};
  const production={id:'saved-cooking',branch_id:scenario.invalidManual==='foreign'?'another-branch':'test',forecast_id:forecast.id,target_date:forecast.target_date,basis:'manual_portions',name:'Ручной обед',reason:'Порции выбраны управляющим',input_freshness:'unchanged',portions:[{meal_id:'meal',forecast_point:123,portions:70}],data_origin:context.data_origin,usage_mode:context.usage_mode};
  const plan={id:'day-purchase',branch_id:'test',forecast_id:forecast.id,target_date:forecast.target_date,status:scenario.planStatus||'ready',version:1,input_freshness:scenario.planStale?'changed':'unchanged',total_cost:'45000',budget:'50000',shortage_count:scenario.deficit||0,...(scenario.manual?{demand_basis:'production_plan',production_plan_id:production.id,production_plan_evidence:scenario.invalidManual==='missing'?null:production}:{})};
@@ -20,6 +21,7 @@ async function install(page:Page,scenario:Scenario={}){
   if(path==='/settings')json={organization:{id:'today',name:'Тестовая столовая',timezone:'Asia/Almaty',currency:'KZT',status:'active',data_policy:synthetic?'synthetic_only':'real_only',provenance:'fixture'},onboarding:{branch_count:1,can_import_branches:true,data_policy:synthetic?'synthetic_only':'real_only'},data_context:{...context,branch_id:url.searchParams.has('branch_id')?'test':null}};
   if(path==='/branches')json={items:[{branch_id:'test',branch_name:'Столовая · Алматы'}],total:1};
   if(path==='/dashboard')json={as_of:scenario.sales===false?null:'2025-12-31',sold_portions:186,revenue:'325500',data_origin:context.data_origin,inventory_known:true,inventory_date:'2025-12-30',warnings:[{code:'EXPIRING_LOTS',count:2}],history:[],top_meals:[],latest_forecast:scenario.forecast?forecast:null,latest_plans:scenario.plan?[plan]:[],total_shortages:scenario.plan?plan.shortage_count:null,procurement_cost:scenario.plan?plan.total_cost:null};
+  if(path==='/dashboard')Object.assign(json,{branch_id:context.branch_id,usage_mode:context.usage_mode,planning_basis:planningFixture(context,'today',json.latest_forecast,json.latest_plans[0],scenario.manual?production:null)});
   if(path==='/forecasts')json={items:[forecast],total:1};
   if(path==='/forecasts/day-forecast')json=forecast;
   if(path==='/production-plans')json={items:scenario.manual?[production]:[],total:scenario.manual?1:0};
@@ -136,7 +138,7 @@ test('rejected manual purchase keeps the saved cooking variant when calculating 
 test('inventory-staled manual purchase preserves its cooking basis on task and next-step recalculation',async({page})=>{
  await install(page,{forecast:true,plan:true,manual:true,planStale:true});
  await expect(page.locator('.day-attention')).toContainText('Расчёт закупки нужно обновить');
- await expect(page.locator('.day-pipeline')).toContainText('123 порций ожидается');
+ await expect(page.locator('.day-pipeline')).toContainText('70 порций по плану');
  await page.locator('.day-attention').getByRole('button',{name:'Пересчитать закупку',exact:true}).click();
  await expect(page).toHaveURL(/\/procurement\?forecast=day-forecast&production_plan_id=saved-cooking$/);
  await expect(page.getByLabel('Основание потребности',{exact:true})).toHaveValue('saved-cooking');

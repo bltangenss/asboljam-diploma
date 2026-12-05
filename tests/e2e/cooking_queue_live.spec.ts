@@ -47,6 +47,7 @@ test('two kitchen users see the same progress and revisit completed work before 
     name:'План на '+portions+' порций',reason:'Количество выбрано кухней на эту смену'},201);
    await post('/working-plan',{branch_id:branch,production_plan_id:plan.id,expected_version:version,
     reason_code:'other',reason:'Проверен действующий вариант'},201);
+   return plan.id;
   }
   await page.goto('/dashboard');await page.getByRole('navigation',{name:'Навигация раздела'}).getByRole('link',{name:'Очередь готовки'}).click();
   const area=page.getByTestId('cooking-queue'),other=worker.getByTestId('cooking-queue');
@@ -57,7 +58,7 @@ test('two kitchen users see the same progress and revisit completed work before 
   await expect(other).toContainText('Дайындалып жатыр');await expect(other).toContainText('Басқа қызметкер');
   await expect(other.getByRole('button',{name:'Дайын деп белгілеу'})).toHaveCount(0);
   await area.getByRole('button',{name:'Отметить готовым'}).click();await expect(area).toContainText('Статус сохранён · Готово');
-  await select(30,1);await area.getByRole('button',{name:'Обновить очередь'}).click();
+  const selectedId=await select(30,1);await area.getByRole('button',{name:'Обновить очередь'}).click();
   await expect(area).toContainText('25 порц. по плану');await expect(area).toContainText('30 порц.');
   await area.getByRole('button',{name:'Начать готовить'}).click();
   await expect(area.getByRole('button',{name:'Подтвердить изменение'})).toBeDisabled();
@@ -71,6 +72,13 @@ test('two kitchen users see the same progress and revisit completed work before 
   await post('/production-plans',{branch_id:branch,forecast_id:forecastId,
    portions:forecast.predictions.map((dish:{meal_id:string})=>({meal_id:dish.meal_id,portions:dish.meal_id===f.meal_id?99:0})),
    name:'Невыбранный вариант',reason:'Отдельный вариант для сравнения'},201);
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('today-production-basis')).toContainText('План на 30 порций');
+  await expect(page.locator('.day-step-forecast')).toContainText('30 порций по плану');
+  await page.locator('.day-step-purchase').getByRole('button').click();
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({forecast:forecastId,production_plan_id:selectedId});
+  await expect(page.getByLabel('Основание потребности',{exact:true})).toHaveValue(selectedId);
+  await expect(page.getByTestId('production-saved')).toContainText('План на 30 порций');
   await page.goto('/day-close');
   const comparison=page.getByTestId('day-close-cooking'),meal=page.locator('[data-menu-meal="'+f.meal_id+'"]');
   await expect(page.getByText('Выбранный рабочий план для справки',{exact:false})).toContainText('План на 30 порций');

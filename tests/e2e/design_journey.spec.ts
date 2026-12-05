@@ -1,9 +1,10 @@
 import {test,expect,type Page} from '@playwright/test';
 import fs from 'node:fs';
+import {planningFixture} from './todayPlanningFixture';
 const screenshots='.cache/design-visual';fs.mkdirSync(screenshots,{recursive:true});
 // Artificial UI fixtures; visual references are not evidence of business savings.
 async function install(page:Page,options:{sales?:boolean;forecast?:boolean;rejected?:boolean;stale?:boolean}={}){
- const context={version:1,mode:'real_business',data_origin:'REAL',usage_mode:'TEST',timezone:'Asia/Almaty',currency:'KZT',branch_id:'test',history_start:'2025-09-01',history_end:'2025-12-31',forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2025-12-30',inventory_dates:['2025-12-30','2026-01-01'],dates_editable:true,operations_enabled:true,business_date:'2026-01-01',source:null};
+ const context={version:1,mode:'real_business',data_origin:'REAL',usage_mode:'TEST',timezone:'Asia/Almaty',currency:'KZT',branch_id:'test',history_start:'2025-09-01',history_end:'2025-12-31',forecast_origin:'2025-12-31',target_date:'2026-01-01',inventory_date:'2025-12-30',inventory_dates:['2025-12-30','2026-01-01'],dates_editable:true,operations_enabled:true,business_date:'2026-01-01',source:{source_id:'design-fixture',mapping_version:'v1',branch_id:'test',purpose:'test_fixture',version:1}};
  await page.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname.replace('/api/v1','');
   const forecast={id:'saved-forecast',branch_id:'test',model:'seasonal_naive_7',target_date:'2026-01-01',input_freshness:options.stale?'changed':'unchanged',predictions:[{meal_id:'doner',point_forecast:42,p10:null,p50:null,p90:null}]};
@@ -12,6 +13,7 @@ async function install(page:Page,options:{sales?:boolean;forecast?:boolean;rejec
   if(path==='/settings')json={organization:{id:'design',name:'Бауырдақ · тест',timezone:'Asia/Almaty',currency:'KZT',status:'active',data_policy:'real_only',provenance:'fixture'},onboarding:{branch_count:1,can_import_branches:true,data_policy:'real_only'},data_context:{...context,branch_id:new URL(route.request().url()).searchParams.has('branch_id')?'test':null}};
   if(path==='/branches')json={items:[{branch_id:'test',branch_name:'Бауырдақ · Алматы'}],total:1};
   if(path==='/dashboard')json={as_of:options.sales===false?null:'2025-12-31',sold_portions:186,revenue:'325500',data_origin:'REAL',inventory_known:true,inventory_date:'2025-12-30',history:options.sales===false?[]:Array.from({length:28},(_,i)=>({date:'2025-12-'+String(i+4).padStart(2,'0'),units_sold:130+(i*17)%80})),top_meals:[{meal_name:'Бауырдақ',units_sold:98,revenue:'196000'},{meal_name:'Донер',units_sold:88,revenue:'129500'}],warnings:[{code:'EXPIRING_LOTS',count:2}],latest_forecast:options.forecast?forecast:null,latest_plans:options.rejected?[{id:'rejected-plan',forecast_id:forecast.id,target_date:forecast.target_date,status:'rejected',version:2,input_freshness:'unchanged',total_cost:'45000'}]:[]};
+  if(path==='/dashboard')Object.assign(json,{branch_id:'test',usage_mode:context.usage_mode,planning_basis:planningFixture(context,'design',json.latest_forecast,json.latest_plans[0])});
   if(path==='/forecasts')json={items:[forecast],total:1};
   if(path==='/forecasts/'+forecast.id)json=forecast;
   await route.fulfill({json});

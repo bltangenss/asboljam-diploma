@@ -1,5 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import {mkdir} from 'node:fs/promises';
+import {planningFixture} from './todayPlanningFixture';
 
 // Generated REAL/TEST responses only. Never an enterprise history or measured benefit.
 const today='2026-11-11',yesterday='2026-11-10';
@@ -16,12 +17,13 @@ async function install(page:Page,options:Options={}){
   const context={version:1,mode:synthetic?'synthetic_fixed':'real_business',...metadata,currency:'KZT',branch_id:branch,
    history_start:days?'2026-11-04':null,history_end:days?origin:null,forecast_origin:days?origin:null,target_date:days?reference:null,
    inventory_date:yesterday,inventory_dates:options.stock?[yesterday,today]:[yesterday],dates_editable:!synthetic,operations_enabled:true,
-   business_date:synthetic?null:today,max_forecast_origin:origin,current_finalization:null,source:synthetic||options.unknownSource?null:{source_id:'generated-first-shift',mapping_version:'fixture-v1',branch_id:branch}};
+   business_date:synthetic?null:today,max_forecast_origin:origin,current_finalization:null,source:synthetic||options.unknownSource?null:{source_id:'generated-first-shift',mapping_version:'fixture-v1',branch_id:branch,purpose:'test_fixture',version:1}};
   let json:any={items:[],total:0,next_cursor:null};
   if(path==='/session/me')json={user:{id:'manager-fixture',organization_id:'first-week-fixture',email:'fixture@example.invalid',role:options.role||'manager',branch_ids:options.branches?['first','second']:['first']},csrf_token:'fixture-only'};
   if(path==='/settings')json={organization:{id:'first-week-fixture',name:'Generated café fixture',status:'active',timezone:metadata.timezone,currency:'KZT',data_policy:synthetic?'synthetic_only':'real_only'},onboarding:{branch_count:options.branches?2:1,data_policy:synthetic?'synthetic_only':'real_only'},data_context:{...context,branch_id:url.searchParams.get('branch_id')}};
   if(path==='/branches')json={items:[{branch_id:'first',branch_name:'Первое кафе'},...(options.branches?[{branch_id:'second',branch_name:'Второе кафе'}]:[])],total:options.branches?2:1};
   if(path==='/dashboard')json={as_of:days?origin:null,...metadata,sold_portions:days?7:null,revenue:days?'8750.70':null,history:[],top_meals:[],inventory_known:true,inventory_date:yesterday,warnings:[{code:'EXPIRING_LOTS',count:1}],latest_forecast:options.forecast?{id:'existing',branch_id:branch,target_date:reference,input_freshness:'changed',predictions:[]}:null,latest_plans:[]};
+  if(path==='/dashboard')Object.assign(json,{branch_id:branch,planning_basis:planningFixture(context,'first-week-fixture',json.latest_forecast)});
   if(path==='/workday-tasks'){
    if(options.taskFailure)return route.fulfill({status:503,json:{code:'UNAVAILABLE'}});
    json={branch_id:branch,business_date:options.wrongDay?yesterday:reference,...metadata,items:[

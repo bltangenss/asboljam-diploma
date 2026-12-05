@@ -55,6 +55,8 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
  const manager=await browser.newContext({baseURL:base}),warehouse=await browser.newContext({baseURL:base}),analyst=await browser.newContext({baseURL:base});
  try{
   const m=await manager.newPage(),w=await warehouse.newPage(),a=await analyst.newPage();
+  const warehouseReads:string[]=[];
+  w.on('request',req=>{if(req.method()==='GET')warehouseReads.push(new URL(req.url()).pathname)});
   const managerHeaders=await login(m,email('manager'),password,'manager');
   const whHeaders=await login(w,email('warehouse'),password,'warehouse');
   await login(a,email('analyst'),password,'analyst');
@@ -122,8 +124,12 @@ test('an approved supplier order reconciles measured partial receipts, excess, e
   await expect(m.getByTestId('attach-stock-order')).toBeEnabled();
   expect((await read(m,historyPath)).total).toBe(0);
   // Open the receiving screen with a warehouse account, choose the document and check actuals.
-  await w.goto('/inventory');
-  await w.locator('[data-stock-task="orders"]').click();
+  await w.goto('/dashboard');
+  const warehouseHome=w.getByTestId('warehouse-today');
+  await expect(warehouseHome.getByRole('button',{name:'Оформить приход'})).toBeVisible();
+  await warehouseHome.getByRole('button',{name:/Заявки к проверке/}).click();
+  expect(warehouseReads).not.toContain('/api/v1/dashboard');
+  expect(warehouseReads).toContain('/api/v1/stock/order-receipt-register');
   const registerRow=(actor:Page)=>actor.getByTestId('stock-order-register').getByRole('row').filter({hasText:planId});
   await expect(registerRow(w)).toContainText('Нет действующих приходов');
   await expect(registerRow(w).locator('td').nth(1)).toHaveText('2');
