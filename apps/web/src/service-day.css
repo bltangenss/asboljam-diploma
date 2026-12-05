@@ -4,3 +4,8 @@
 .day-unserved-list{list-style:none;padding:0;margin:0;overflow-wrap:anywhere}
 .day-unserved-list li+li{margin-top:6px}
 .day-unserved-caption{display:block;font-size:12px;margin-top:4px}
+.day-close-page{grid-template-columns:minmax(0,1fr)}
+.day-close-comparison,.day-close-card.is-closed{min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.day-close-comparison .table-frame{margin-block:.5rem;border:1px solid var(--p-line);border-radius:10px}
+.day-close-comparison .table-scroll{min-width:0;border-radius:inherit}
+.day-close-comparison .table-scroll-hint{margin:0}

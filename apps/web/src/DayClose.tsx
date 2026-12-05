@@ -5,6 +5,9 @@ import {ApiError} from '../../../packages/api-client';
 import KitchenAccounting,{type KitchenEntry,kitchenCheck,kitchenLabels} from './KitchenAccounting';
 import DayCloseTransfer,{type TransferControl} from './DayCloseTransfer';
 import DayCloseMenu from './DayCloseMenu';
+import DayCloseCooking,{WorkingPlanHint} from './DayCloseCooking';
+import DayCloseHandoff from './DayCloseHandoff';
+import CurrentShiftTime from './CurrentShiftTime';
 import './service-day.css';
 
 // Closing the day on a phone: every dish is explicitly sold or not offered, an empty field stays
@@ -209,6 +212,11 @@ function DayCloseWorkspace({context:c}:{context:Context}){
      setTransferSummary(rows);setError(null);setNotice(copy('Кассадағы сатылым жобаға қосылды. Мекеме жұмысын, тағамдар мен қалған фактілерді тексеріңіз.','Продажи кассы добавлены в черновик. Проверьте работу заведения, блюда и остальные факты.'));await c.refreshWorkspace();
     }}
     onReload={async()=>{receipt.current=null;transferReloadVersion.current=data.version;setTransferReloading(true);setError(null);setNotice(copy('Жоба өзгерді. Сақталған нұсқасын жүктеп жатырмыз. Сатылымды қайта тексеріңіз.','Черновик изменился. Загружаем сохранённую версию. Проверьте продажи заново.'));await c.refreshWorkspace()}}/>}
+   <WorkingPlanHint reference={data.plan_reference} lang={c.lang}/>
+   <DayCloseCooking key={JSON.stringify([c.branch,data.business_date,c.dataContext?.source,c.dataContext?.data_origin,c.dataContext?.usage_mode])}
+    context={c} day={data.business_date} reference={data.plan_reference} closed={closed} dirty={dirty}
+    facts={meals.map(meal=>({meal_id:meal.meal_id,meal_name:meal.meal_name,state:lines[meal.meal_id]?.state??null,
+     prepared:lines[meal.meal_id]?.kitchen?.prepared_portions??null}))}/>
    {closed?<section className="day-close-card is-closed" aria-labelledby="day-closed-title">
      <Lock size={20} aria-hidden="true"/><h2 id="day-closed-title">{copy('Күн жабылды','День закрыт')}</h2>
      <p>{data.closed_at?new Date(data.closed_at).toLocaleString(kk?'kk-KZ':'ru-RU'):'—'} · {data.closed_by||'—'}</p>
@@ -222,6 +230,7 @@ function DayCloseWorkspace({context:c}:{context:Context}){
      {data.finalization&&<div className="day-close-note"><strong>{data.finalization.active?copy('Күннің аяқталғаны расталды','Завершение дня подтверждено'):copy('Растау қайтарып алынды','Подтверждение отозвано')}</strong><p>{data.finalization.mode==='service_end_declared'?copy('Қызмет көрсету осы күн аяқталмай тұрып аяқталды деп белгіленді.','Окончание обслуживания заявлено до окончания календарного дня.'):copy('Өткен күннің деректері расталды.','Подтверждены факты прошедшего календарного дня.')} {copy('Нұсқа','Версия')}: {data.finalization.closure_version} · {data.finalization.declared_by} · {new Date(data.finalization.declared_at_utc).toLocaleString(kk?'kk-KZ':'ru-RU')}.</p>{data.finalization.reason&&<p>{data.finalization.reason}</p>}{data.finalization.revoked_reason&&<p>{data.finalization.revoked_reason}</p>}</div>}
      {data.finalization?.active&&c.dataContext?.current_finalization?.id===data.finalization.id&&c.dataContext?.target_date&&<div className="day-close-actions"><button className="button primary" onClick={()=>c.go('/forecasts')}>{copy('Болжамға өту: ','Перейти к прогнозу на ')}{date(c.dataContext.target_date)}</button></div>}
      {data.is_open===1&&data.menu_basis!=='unavailable'&&<div className="kitchen-closed-summary"><strong>{copy('Асүй есебі','Учёт кухни')}: {progress.measured} / {progress.sold} {copy('тағам','блюд')}</strong><p>{progress.measured?copy(`Есепке алынған тағамдар: ${fmt(progress.waste)} порция шығарылды, күн соңында ${fmt(progress.leftover)} порция қалды.`,`По учтённым блюдам: списано ${fmt(progress.waste)} порций, остаток на конец — ${fmt(progress.leftover)} порций.`):copy('Дайындау мен шығыс өлшенбеген. Бұл нөлдік шығын дегенді білдірмейді.','Приготовление и расход не измерены. Это не означает нулевые потери.')}</p><button className="text-button" onClick={()=>c.go('/kitchen-losses?date_from='+data.business_date+'&date_to='+data.business_date)}>{copy('Шығын есебін ашу','Открыть отчёт о потерях')}</button></div>}
+     <DayCloseHandoff context={c} data={data} day={day||data.business_date}/>
      {canWrite&&!reopening&&<button className="button secondary" onClick={()=>{setReopening(true);setReason('')}}><RotateCcw size={16}/>{copy('Түзету үшін ашу','Открыть для исправления')}</button>}
      {reopening&&<div className="day-close-reopen"><label>{copy('Неге қайта ашасыз?','Почему открываете снова?')}<textarea value={reason} disabled={!canEdit} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label>
       {data.finalization?.active&&<p className="day-close-note">{copy('Қайта ашу осы растауға сүйенген болжам мен дайындау жоспарын ескіртеді. Жаңа есеп үшін күнді қайта жабыңыз.','Повторное открытие сделает прогнозы и планы приготовления на этом подтверждении устаревшими. Для нового расчёта закройте день снова.')}</p>}
@@ -286,8 +295,12 @@ function DayCloseWorkspace({context:c}:{context:Context}){
          <button type="button" className="text-button" onClick={()=>setClearStockout(null)}>{copy('Жазбаны қалдыру','Оставить запись')}</button>
         </div></div>}
         {entry.stockout_flag===1&&<div className="day-close-times">
-         <label>{copy('Қашан бітті','Когда закончилось')}<input type="time" value={entry.stockout_time??''} disabled={!canEdit} onChange={event=>setLine(id,{stockout_time:event.target.value||null})}/></label>
-         <label>{copy('Қайта толтырылды','Пополнили')}<input type="time" value={entry.replenished_time??''} disabled={!canEdit} onChange={event=>setLine(id,{replenished_time:event.target.value||null})}/></label>
+         <div><label>{copy('Қашан бітті','Когда закончилось')}<input type="time" value={entry.stockout_time??''} disabled={!canEdit} onChange={event=>setLine(id,{stockout_time:event.target.value||null})}/></label>
+          <CurrentShiftTime context={c} day={data.business_date} kind="stockout" value={entry.stockout_time} before={entry.replenished_time}
+           disabled={!canEdit} onChoose={value=>setLine(id,{stockout_time:value})}/></div>
+         <div><label>{copy('Қайта толтырылды','Пополнили')}<input type="time" value={entry.replenished_time??''} disabled={!canEdit} onChange={event=>setLine(id,{replenished_time:event.target.value||null})}/></label>
+          <CurrentShiftTime context={c} day={data.business_date} kind="replenished" value={entry.replenished_time} after={entry.stockout_time}
+           disabled={!canEdit} onChoose={value=>setLine(id,{replenished_time:value})}/></div>
          <div className="day-unserved-observation"><label>{copy('Сұралғанымен берілмеген порциялар','Запрошено, но не выдано, порций')}
           <input inputMode="numeric" value={entry.unserved_portions??''} disabled={!canEdit} aria-describedby={'unserved-hint-'+encodeURIComponent(id)}
            onChange={event=>{const value=count(event.target.value);if(value!==undefined)setLine(id,{unserved_portions:value})}}/></label>

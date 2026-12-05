@@ -67,6 +67,33 @@ test('two kitchen users see the same progress and revisit completed work before 
   const result=await get(worker,'/cooking-queue?'+q);
   expect(result.rows).toMatchObject([{meal_id:f.meal_id,state:'in_progress',revision:1,actor_id:session.user.id,planned_portions:30}]);
   expect(result.previous_rows).toMatchObject([{meal_id:f.meal_id,state:'ready',revision:2,actor_id:session.user.id,planned_portions:25}]);
+  // A later saved alternative is not the selected plan shown during day closure.
+  await post('/production-plans',{branch_id:branch,forecast_id:forecastId,
+   portions:forecast.predictions.map((dish:{meal_id:string})=>({meal_id:dish.meal_id,portions:dish.meal_id===f.meal_id?99:0})),
+   name:'Невыбранный вариант',reason:'Отдельный вариант для сравнения'},201);
+  await page.goto('/day-close');
+  const comparison=page.getByTestId('day-close-cooking'),meal=page.locator('[data-menu-meal="'+f.meal_id+'"]');
+  await expect(page.getByText('Выбранный рабочий план для справки',{exact:false})).toContainText('План на 30 порций');
+  await page.getByRole('button',{name:'Да, работало',exact:true}).click();
+  await meal.getByRole('button',{name:'Продавалось',exact:true}).click();
+  await meal.getByRole('checkbox',{name:'Учитывать приготовление и остатки'}).check();
+  await expect(meal.getByLabel('Приготовлено за день',{exact:true})).toHaveValue('');
+  await comparison.locator('summary').first().click();
+  await expect(comparison.locator('tbody tr')).toHaveCount(1);
+  await expect(comparison.locator('tbody tr')).toContainText('Не измерено');
+  await meal.getByLabel('Приготовлено за день',{exact:true}).fill('28');
+  await expect(comparison.locator('tbody tr')).toContainText('На 2 меньше');
+  await comparison.getByText('Отметки по прежним планам',{exact:false}).click();
+  await expect(comparison.locator('li')).toContainText('25 порц. по плану');
+  await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Черновик сохранён'})).toBeVisible();
+  const closure=await get(page,'/day-close?'+new URLSearchParams({branch_id:branch,business_date:f.baseline_date}));
+  expect(closure.plan_reference).toMatchObject({selection_version:2,freshness:'unchanged',reason:null});
+  const measured=closure.meals.find((row:{meal_id:string})=>row.meal_id===f.meal_id);
+  expect(measured.reference.planned_portions).toBe(30);
+  expect(measured.entry.kitchen.prepared_portions).toBe(28);
+  expect(measured.entry.kitchen.leftover_portions).toBeNull();
+  expect((await get(page,'/cooking-queue?'+q)).rows[0].state).toBe('in_progress');
   expect(failures).toEqual([]);
  }finally{await reader.close()}
 });
