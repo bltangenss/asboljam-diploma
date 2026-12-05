@@ -94,6 +94,16 @@ test('saved kitchen and warehouse views reconcile shared raw material after a re
     reason:'Отменена ошибочная запись расхода',reverses_id:movement.movement_id});
   await refresh.click();await expect(kitchen).toContainText('По учтённым остаткам сырья хватает');
   expect((await read(p,'/stock/movements?branch_id='+branch)).total).toBe(3);
+  await p.goto('/inventory?task=recipes');
+  const recipes=p.locator('#stock-active-recipes');
+  await expect(recipes).toHaveAttribute('open','');
+  await recipes.getByRole('combobox').first().selectOption(f.meal_id);
+  const batch=p.getByTestId('recipe-batch');await batch.locator('summary').click();
+  await batch.getByLabel('Количество порций').fill('25');
+  await batch.getByRole('button',{name:'Рассчитать',exact:true}).click();
+  await expect(batch).toContainText('kitchen-v1');
+  await expect(batch.getByRole('row').last()).toContainText('2,5 kg');
+  expect((await read(p,'/stock/movements?branch_id='+branch)).total).toBe(3);
   expect(errors).toEqual([]);
  }finally{await manager.close();await warehouse.close()}
 });
