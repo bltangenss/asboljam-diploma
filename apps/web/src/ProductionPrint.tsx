@@ -3,11 +3,11 @@ import {createPortal} from 'react-dom';
 import {Printer} from 'lucide-react';
 import {BRAND} from './Logo';
 import KitchenPlanMessage from './KitchenPlanMessage';
+import {acquirePrintSlot,releasePrintSlot} from './printSlot';
 import {type Context,type Lang,type Row,date,name} from './shared';
 import './production-print.css';
 
 type PrintSnapshot={plan:Row;branchName:string;lang:Lang;timeZone:string};
-let printOwner:string|null=null;
 function printTimeZone(plan:Row,c:Context){
  for(const value of [plan.execution_context?.timezone,c.organization?.timezone,'UTC']){
   if(typeof value!=='string'||!value)continue;
@@ -28,14 +28,17 @@ const validSavedPlan=(plan:Row,branch:string)=>Boolean(
 export default function ProductionPrint({plan,context:c}:{plan:Row;context:Context}){
  const id=useId(),mounted=useRef(false),pending=useRef(false),closeSnapshot=useRef<()=>void>(()=>{}),[snapshot,setSnapshot]=useState<PrintSnapshot|null>(null),[failed,setFailed]=useState(false);
  const eligible=validSavedPlan(plan,c.branch),w=(kk:string,ru:string)=>c.lang==='kk'?kk:ru;
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
+ useEffect(()=>{mounted.current=true;return()=>{
+  mounted.current=false;pending.current=false;
+  if(releasePrintSlot(id))document.body.classList.remove('production-print-active');
+ }},[id]);
  useEffect(()=>{
   if(!snapshot)return;
   let finished=false,firstFrame=0,secondFrame=0;
   document.body.classList.add('production-print-active');
   const finish=()=>{
    if(finished)return;finished=true;pending.current=false;
-   if(printOwner===id){printOwner=null;document.body.classList.remove('production-print-active')}
+   if(releasePrintSlot(id))document.body.classList.remove('production-print-active');
    if(mounted.current)setSnapshot(null);
   };
   closeSnapshot.current=finish;
@@ -50,14 +53,14 @@ export default function ProductionPrint({plan,context:c}:{plan:Row;context:Conte
   return()=>{cancelAnimationFrame(firstFrame);cancelAnimationFrame(secondFrame);window.removeEventListener('afterprint',finish);if(closeSnapshot.current===finish)closeSnapshot.current=()=>{};finish()};
  },[snapshot,id]);
  function print(){
-  if(!eligible||pending.current||printOwner!==null)return;
-  pending.current=true;printOwner=id;setFailed(false);
+  if(!eligible||pending.current||!acquirePrintSlot(id))return;
+  pending.current=true;setFailed(false);
   try{
    // Copy only public JSON already shown to this user, before opening the dialog.
    const saved=JSON.parse(JSON.stringify(plan));
    setSnapshot({plan:saved,branchName:c.branchName||String(saved.branch_id),lang:c.lang,timeZone:printTimeZone(saved,c)});
   }catch{
-   pending.current=false;if(printOwner===id)printOwner=null;setFailed(true);
+   pending.current=false;releasePrintSlot(id);setFailed(true);
   }
  }
  return <div className="production-print-action">

@@ -4,6 +4,7 @@ import {useWorkdayData} from './workdayData';
 import './kitchen-picklist.css';
 import KitchenScreenAwake from './KitchenScreenAwake';
 import {PicklistMealUses,picklistUses} from './PicklistMealUses';
+import PicklistPrint from './PicklistPrint';
 
 const reasons:Record<string,[string,string]>={
  outside_business_day:['Партияларды тек бөлімшенің ағымдағы жұмыс күнінде таңдауға болады.','Подбор доступен в рабочую дату плана. В другой день остатки могут отличаться.'],
@@ -111,6 +112,7 @@ function PicklistRead({c,id,day,revision,workingVersion,checklist}:{c:Context;id
    <p className={r.status==='shortage'?'alert warning':'production-help'} role="status">{r.status==='shortage'?w('Жарамды қор толық жетпейді. Кестеде жетіспейтін мөлшер көрсетілген.','Сырья не хватает. В таблице указан непокрытый остаток потребности.'):w('Тіркелген қалдық жоспардағы порцияларға жеткілікті.','По учтённым остаткам сырья хватает на выбранные порции.')}</p>
    <p>{w('Барлық тағамға ортақ өнім бірге есептелді. Алдымен жарамдылық мерзімі ерте бітетін партияны алыңыз.','Общее сырьё для всех блюд посчитано один раз. Первыми указаны партии с ближайшим сроком годности.')}</p>
    <PicklistTable key={scope} c={c} rows={r.rows} meals={r.meals} proof={r.recipe_evidence} scope={scope!} checklist={checklist}/>
+   <PicklistPrint key={scope} report={r} context={c} workingVersion={workingVersion}/>
    <p>{w('Тексерілген уақыт','Проверено')} <time dateTime={r.checked_at}>{new Date(r.checked_at).toLocaleTimeString(c.lang==='kk'?'kk-KZ':'ru-RU',{timeZone:c.dataContext?.timezone||'UTC'})}</time>{' · '}
     {w('Қойма журналының нұсқасы','Версия складского журнала')} {r.source.journal_version} · {r.source.through_sequence>0?
     <>{w('ескерілген соңғы қозғалыс','последнее учтённое движение')} №{r.source.through_sequence}</>:w('қозғалыс әлі тіркелмеген','движений ещё не было')}.{' '}

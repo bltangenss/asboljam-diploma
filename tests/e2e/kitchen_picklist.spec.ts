@@ -37,6 +37,85 @@ async function setup(page:Page,lang='ru'){
  return {tool,data,state,refresh:tool.getByRole('button',{name:lang==='kk'?'Қалдықты жаңарту':'Обновить остатки'})};
 }
 
+async function printStub(page:Page,mode='noevent'){
+ await page.addInitScript(mode=>{
+  const state=window as typeof window&{pickPrints:any[]};state.pickPrints=[];
+  window.print=()=>{
+   const sheet=document.querySelector<HTMLElement>('[data-testid="picklist-print-sheet"]')!;
+   state.pickPrints.push({text:sheet.textContent,rows:Array.from(sheet.querySelectorAll('table')).map(table=>Array.from(table.querySelectorAll('tbody tr')).map(row=>Array.from(row.querySelectorAll('th,td')).map(cell=>cell.textContent))),
+    display:getComputedStyle(sheet).display,app:getComputedStyle(document.getElementById('root')!).display,
+    checks:sheet.querySelectorAll('.picklist-paper-check').length});
+   if(mode==='throws')throw new Error('Print fixture unavailable');
+   if(mode==='afterprint')window.dispatchEvent(new Event('afterprint'));
+  };
+ },mode);
+}
+const printCaptures=(page:Page)=>page.evaluate(()=>(window as typeof window&{pickPrints:any[]}).pickPrints);
+
+test('paper picklist keeps every FEFO lot and exact kg/L deficits despite completed screen checks',async({page})=>{
+ await printStub(page);
+ const {tool,data,refresh,state}=await setup(page);
+ data.report.status='shortage';data.report.rows.push({ingredient_id:'oil',ingredient_name:'Oil',unit:'L',gross_required:'0.000000002',available_qty:'0',pick_qty:'0',short_qty:'0.000000002',lots:[]});
+ await refresh.click();await expect(tool).toContainText('Сырья не хватает');
+ await tool.getByRole('checkbox',{name:'Партия собрана · Rice · early',exact:true}).check();
+ await tool.getByRole('checkbox',{name:'Только оставшиеся партии и дефицит',exact:true}).check();
+ await expect(tool.getByRole('checkbox',{name:'Партия собрана · Rice · early',exact:true})).toHaveCount(0);
+ await page.emulateMedia({media:'print'});
+ await tool.getByRole('button',{name:'Распечатать лист отбора',exact:true}).click();
+ await expect.poll(async()=>(await printCaptures(page)).length).toBe(1);
+ const capture=(await printCaptures(page))[0];
+ expect(capture.display).toBe('block');expect(capture.app).toBe('none');expect(capture.checks).toBe(2);
+ expect(capture.rows[0][0].slice(1)).toEqual(['9007199,000000002 кг','9007203,000000001 кг','9007199,000000002 кг','0 кг']);
+ expect(capture.rows[0][1].slice(1)).toEqual(['0,000000002 л','0 л','0 л','0,000000002 л']);
+ expect(capture.rows[1].map((row:string[])=>row[2])).toEqual(['early01.01.2026','later05.01.2026','Пригодных партий нет']);
+ for(const value of ['SYNTHETIC / DEMO','полная копия','Сырья не хватает','не резервирует и не списывает','saved-shift','ledger · v2','№1',hash,'Asia/Almaty','13:12:30'])expect(capture.text).toContain(value);
+ expect(state.requests.every(r=>r.method==='GET')).toBe(true);
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(0);
+ await expect(page.locator('body')).not.toHaveClass(/production-print-active/);
+});
+
+test('Kazakh paper sheet cleans up after browser failure and route changes',async({page})=>{
+ await printStub(page,'throws');
+ const {tool,state}=await setup(page,'kk');
+ const button=tool.getByRole('button',{name:'Іріктеу парағын басып шығару',exact:true});await expect(button).toBeVisible();
+ await button.click();await expect.poll(async()=>(await printCaptures(page)).length).toBe(1);
+ await expect(tool.getByRole('alert')).toContainText('Баспа көшірмесін дайындау мүмкін болмады');
+ await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(0);await expect(button).toBeEnabled();
+ await page.evaluate(()=>window.print=()=>{});await button.click();await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(1);
+ await expect(page.getByTestId('picklist-print-sheet')).toContainText('Шикізатты іріктеу парағы');
+ await tool.getByRole('button',{name:'Баспа көшірмесін жабу',exact:true}).click();
+ await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(0);
+ await button.click();await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(1);
+ await page.locator('nav.app-nav').getByRole('button',{name:'Деректер',exact:true}).click();
+ await expect(page).toHaveURL(/\/data$/);await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(0);
+ await expect(page.locator('body')).not.toHaveClass(/production-print-active/);
+ await page.locator('nav.app-nav').getByRole('button',{name:'Қойма',exact:true}).click();
+ await tool.locator('summary').first().click();await button.click();await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(1);
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(0);
+ expect(state.requests.every(r=>r.method==='GET')).toBe(true);
+});
+
+test('paper rows wrap long ingredient and lot codes without hiding exact quantities',async({page})=>{
+ await printStub(page);await page.setViewportSize({width:794,height:1123});
+ const {tool,data,refresh}=await setup(page);
+ const title='Рис для большой группы: ингредиент с длинным названием и пояснением кухни';
+ data.report.rows[0].ingredient_name=title;data.report.rows[0].ingredient_id='ING'+'1'.repeat(61);
+ data.report.rows[0].lots[0].lot_id='LOT'+'2'.repeat(61);
+ data.report.rows[0].lots[1].lot_id='LOT'+'3'.repeat(61);
+ await refresh.click();await expect(tool).toContainText(title);
+ await tool.getByRole('button',{name:'Распечатать лист отбора',exact:true}).click();
+ await expect.poll(async()=>(await printCaptures(page)).length).toBe(1);await page.emulateMedia({media:'print'});
+ const bounds=await page.getByTestId('picklist-print-sheet').locator('tbody tr').evaluateAll(rows=>rows.map(row=>({
+  header:getComputedStyle(row.closest('table')!.querySelector('thead')!).display,breakInside:getComputedStyle(row).breakInside,
+  cells:Array.from(row.querySelectorAll('th,td')).map(cell=>{const range=document.createRange();range.selectNodeContents(cell);
+   return {right:Math.max(...Array.from(range.getClientRects()).map(rect=>rect.right)),cellRight:cell.getBoundingClientRect().right}})
+ })));
+ for(const row of bounds){expect(row.header).toBe('table-header-group');expect(row.breakInside).toBe('avoid');for(const cell of row.cells)expect(cell.right).toBeLessThanOrEqual(cell.cellRight)}
+ await page.screenshot({path:'.cache/dec06-picklist-print-long.png',fullPage:true});
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+});
+
 test('offline immediately hides the sheet and reconnect waits for a newly scoped stock request',async({page,context})=>{
  const {tool,data,refresh,state}=await setup(page);
  await expect(tool.getByRole('table')).toBeVisible();

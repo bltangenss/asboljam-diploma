@@ -181,3 +181,27 @@ test('snapshot copy failure releases print ownership for a later attempt',async(
  await expect(page.locator('.production-print-action').getByRole('alert')).toContainText('Не удалось открыть окно печати');await cleaned(page);expect(await captures(page)).toEqual([]);
  await page.getByRole('button',{name:buttonName(),exact:true}).click();await expect.poll(async()=>(await captures(page)).length).toBe(1);await cleaned(page);
 });
+
+test('cooking and picklist copies share one print slot and release it explicitly',async({page})=>{
+ const state=await install(page,{mode:'noevent'}),hash='d'.repeat(64);
+ await page.route('**/api/v1/production-plans/'+productionId+'/picklist?*',route=>route.fulfill({json:{
+  plan_id:productionId,branch_id:'1',target_date:'2026-01-01',business_today:'2026-01-01',status:'ready',reason:null,
+  checked_at:'2026-01-01T08:00:00Z',name:fixture.name,data_origin:'SYNTHETIC',usage_mode:'DEMO',
+  source:{fingerprint:hash,plan_sha256:hash,recipes_sha256:hash,counted_sha256:hash,position_sha256:hash,ledger_id:'ledger',anchor_id:null,journal_version:1,through_sequence:0},
+  meals:[{meal_id:'meal-a',meal_name:'Бауырдақ',portions:15,recipe_version:'v1'}],
+  rows:[{ingredient_id:'flour',ingredient_name:'Flour',unit:'kg',gross_required:'1',available_qty:'2',pick_qty:'1',short_qty:'0',
+   lots:[{lot_id:'L1',expiry_date:'2026-01-01',on_hand_qty:'2',pick_qty:'1'}]}]
+ }}));
+ const pick=page.getByTestId('kitchen-picklist');await pick.locator('summary').first().click();await expect(pick.getByRole('table')).toBeVisible();
+ await page.evaluate(()=>{document.body.dataset.printCount='0';window.print=()=>{document.body.dataset.printCount=String(Number(document.body.dataset.printCount)+1)}});
+ const cooking=page.getByRole('button',{name:buttonName(),exact:true}),picking=pick.getByRole('button',{name:'Распечатать лист отбора',exact:true});
+ await cooking.click();await expect(page.locator('body')).toHaveAttribute('data-print-count','1');
+ await picking.click();await expect(pick).toContainText('Сначала закройте другую подготовленную печатную копию');
+ await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(0);
+ await page.getByRole('button',{name:'Закрыть печатную копию',exact:true}).click();await cleaned(page);
+ await picking.click();await expect(page.locator('body')).toHaveAttribute('data-print-count','2');
+ await cooking.click();await expect(page.getByTestId('production-print-sheet')).toHaveCount(0);await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(1);
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await expect(page.getByTestId('picklist-print-sheet')).toHaveCount(0);
+ await cooking.click();await expect(page.locator('body')).toHaveAttribute('data-print-count','3');
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await cleaned(page);expect(state.mutations).toEqual([]);
+});

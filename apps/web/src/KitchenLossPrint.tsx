@@ -4,10 +4,10 @@ import {Printer} from 'lucide-react';
 import {BRAND} from './Logo';
 import {type Context,type Lang,type Row,date,name} from './shared';
 import {wasteReasons} from './KitchenAccounting';
+import {acquirePrintSlot,releasePrintSlot} from './printSlot';
 import './kitchen-loss-print.css';
 
 type Snapshot={report:Row;branchName:string;lang:Lang};
-let printOwner:string|null=null;
 const quantities=[
  ['opening_portions','Басында','На начало'],['prepared_portions','Дайындалды','Приготовлено'],
  ['sold_portions','Сатылды','Продано'],['leftover_portions','Соңында','На конец'],
@@ -27,7 +27,7 @@ export default function KitchenLossPrint({report,context:c,loading=false}:{repor
  const eligible=!loading&&['admin','manager','analyst'].includes(c.user.role)&&eligibleReport(report,c.branch);
  useEffect(()=>{mounted.current=true;return()=>{
   mounted.current=false;pending.current=false;
-  if(printOwner===id){printOwner=null;document.body.classList.remove('kitchen-loss-print-active')}
+  if(releasePrintSlot(id))document.body.classList.remove('kitchen-loss-print-active');
  }},[id]);
  useEffect(()=>{
   if(!snapshot)return;
@@ -35,7 +35,7 @@ export default function KitchenLossPrint({report,context:c,loading=false}:{repor
   document.body.classList.add('kitchen-loss-print-active');
   const finish=()=>{
    if(finished)return;finished=true;pending.current=false;
-   if(printOwner===id){printOwner=null;document.body.classList.remove('kitchen-loss-print-active')}
+   if(releasePrintSlot(id))document.body.classList.remove('kitchen-loss-print-active');
    if(mounted.current)setSnapshot(null);
   };
   close.current=finish;window.addEventListener('afterprint',finish);
@@ -47,10 +47,10 @@ export default function KitchenLossPrint({report,context:c,loading=false}:{repor
   return()=>{cancelAnimationFrame(firstFrame);cancelAnimationFrame(secondFrame);window.removeEventListener('afterprint',finish);if(close.current===finish)close.current=()=>{};finish()};
  },[snapshot,id]);
  function print(){
-  if(!eligible||pending.current||printOwner!==null)return;
-  pending.current=true;printOwner=id;setFailed(false);
+  if(!eligible||pending.current||!acquirePrintSlot(id))return;
+  pending.current=true;setFailed(false);
   try{setSnapshot({report:JSON.parse(JSON.stringify(report)),branchName:c.branchName||c.branch,lang:c.lang})}
-  catch{pending.current=false;if(printOwner===id)printOwner=null;setFailed(true)}
+  catch{pending.current=false;releasePrintSlot(id);setFailed(true)}
  }
  return <div className="kitchen-loss-print-action">
   <button type="button" className="button secondary" disabled={!eligible||!!snapshot} onClick={print}><Printer size={17} aria-hidden="true"/>{w('Асүй есебін басып шығару','Распечатать отчёт кухни')}</button>
